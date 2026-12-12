@@ -1,0 +1,19 @@
+[package]
+name = "nona-head"
+description = "nonad, the Nona Head daemon"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "nonad"
+path = "src/main.rs"
+
+[dependencies]
+nona-proto = { path = "../nona-proto" }
+
+[lints]
+workspace = true
