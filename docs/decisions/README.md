@@ -1,0 +1,79 @@
+# Decision records
+
+One short record per decision. Why this practice exists: [ADR-0001](0001-record-decisions.md).
+
+- **Accepted** records were decided by the owner, in the restart request or in the design questions of 12 December 2026.
+- **Proposed** records are recommendations that follow from those decisions and from the research. Work proceeds on them, and they await the owner's review.
+- Many records are both: the owner decided the principle and the mechanics are proposed. The status column says which part is which.
+
+Numbering restarted at 0001 on 12 December 2026. The records 0000 to 0023 of the earlier single-apartment design were removed; [ADR-0002](0002-restart-as-a-perimeter-project.md) says what became of each.
+
+## The owner's decisions
+
+| # | Decision | Status |
+|---|---|---|
+| [0001](0001-record-decisions.md) | Record every decision as a short Markdown record | Accepted |
+| [0002](0002-restart-as-a-perimeter-project.md) | Restart as a perimeter project; what was kept and what was removed | Accepted |
+| [0003](0003-node-roles-and-vocabulary.md) | Node roles and vocabulary: Head, Extension, Client, realm, site, perimeter | Accepted (the owner's three terms), Proposed (the rest) |
+| [0004](0004-realms-and-grants.md) | Each household is a realm with its own root key; realms join by grants | Accepted (the model), Proposed (the mechanics) |
+| [0005](0005-home-head-and-leases.md) | Each Extension has one home Head, held by a lease the node enforces | Accepted (one home Head), Proposed (the lease) |
+| [0006](0006-extension-autonomy.md) | Extensions run a signed rule table; programs come later | Accepted (rules first), Proposed (the format) |
+| [0007](0007-ai-proposes-gate-decides.md) | The AI proposes, a deterministic gate decides | Accepted (the principle), Proposed (the mechanics) |
+| [0008](0008-threats-in-scope.md) | Four attackers are in scope | Accepted |
+| [0009](0009-links.md) | Four classes of link behind one link contract | Accepted (the set), Proposed (the contract and the order) |
+| [0010](0010-control-and-files-first.md) | Control messages and files first; live media later | Accepted |
+| [0011](0011-egress-through-a-head.md) | Everything that leaves the perimeter goes through a Head, under policy | Accepted (the four classes), Proposed (the mechanics) |
+| [0012](0012-interoperability-order.md) | No bought devices at first, then Zigbee through a bridge | Accepted (the order), Proposed (the bridge) |
+| [0013](0013-licence.md) | Permissive licence: MIT or Apache-2.0 for code, CC BY 4.0 for the specification and documents | Accepted (permissive), Proposed (how it is applied to the C code) |
+| [0014](0014-protocol-strategy.md) | IETF building blocks with a thin Nona layer | Accepted (the strategy), Proposed (the profile and the fallback test) |
+| [0015](0015-rust-head-c-firmware.md) | A Rust Head and C firmware, with the specification as the contract | Accepted |
+| [0020](0020-inter-site-connectivity.md) | Only Heads join sites, over three carriers the owner controls | Accepted (the carriers), Proposed (the mechanics) |
+| [0024](0024-human-interfaces.md) | A command-line tool first, then a web app served by a Head | Accepted (the order), Proposed (the mechanics) |
+
+## Proposed architecture
+
+| # | Decision | Status |
+|---|---|---|
+| [0016](0016-firmware-foundation.md) | The node core is a portable C library; ESP-IDF hosts it first, Zephyr second | Proposed |
+| [0017](0017-credentials-and-revocation.md) | Credentials are signed CBOR claims; revocation by registry, epochs and short lifetimes | Proposed |
+| [0018](0018-capability-descriptors.md) | One capability descriptor per node, compiled by the Head | Proposed |
+| [0019](0019-policy-engine.md) | Cedar is the policy engine, in process | Proposed |
+| [0021](0021-onboarding.md) | One onboarding ceremony, over the USB cable first | Proposed |
+| [0022](0022-node-key-protection.md) | Two key-protection profiles: development by default, hardened by choice | Proposed |
+| [0023](0023-firmware-update.md) | Updates use the platform's two slots and are confirmed only after the session returns | Proposed |
+| [0025](0025-repository-layout.md) | One repository; layout, toolchains and checks | Proposed |
+
+## Adding a record
+
+1. Copy the template below to `NNNN-short-title.md` with the next free number.
+2. Add a row to one of the tables above.
+3. If it replaces an older record, set that record's status to "Superseded by ADR-NNNN". Do not rewrite the older record.
+
+```markdown
+# ADR-NNNN: Title that states the decision
+
+**Status:** Proposed · **Date:** YYYY-MM-DD · **Decided by:** who, and where
+
+## Context
+
+What forces are at play, and what was found out.
+
+## Decision
+
+What we do, stated so that someone could act on it.
+
+## Alternatives considered
+
+| Option | Why not |
+|---|---|
+
+## Consequences
+
+What becomes easier, what becomes harder, what we now owe.
+
+## Revisit when
+
+The condition that should reopen this decision.
+
+Evidence: links to research notes, measurements or sources.
+```

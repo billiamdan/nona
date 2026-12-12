@@ -1,0 +1,62 @@
+# Project brief
+
+**Date:** 12 December 2026. This brief restates the owner's request and answers. The decision records in [decisions/](decisions/README.md) hold the reasoning.
+
+## What is being built
+
+Nona is software for assembling secure, lean and extendable smart environments. The first use is a smart home. The owner asked for three things, all independent of any particular hardware: a communication protocol, an architecture and a stack.
+
+The owner's five points:
+
+1. **Head nodes.** Nodes that run AI, predominantly local and multimodal.
+2. **Extension nodes.** Many satellite devices on cheap controllers (ESP32 and the like) that operate sensors, motors, actuators and radio channels.
+3. **What a Head is responsible for.** Context management, policies, distribution of tasks to the Extension nodes inside the secure perimeter, and requests that go outside the secure perimeter. A small household has only a few Heads.
+4. **No fixed hardware.** An Extension node is not tied to one hardware architecture. Work starts on widely available ESP32 controllers such as the M5Stack devices.
+5. **A perimeter wider than a network.** The secure perimeter is not limited to one local network. Two households, each with its own network and its own devices, can be integrated into a single structure.
+
+## What the owner decided
+
+Answers given on 12 December 2026. Each has a record.
+
+| Question | Answer | Record |
+|---|---|---|
+| Who trusts whom across households | Each household keeps its own root key and administration. Joining is a mutual, scoped, revocable grant. One owner with two homes is the full-trust case of the same model. | [ADR-0004](decisions/0004-realms-and-grants.md) |
+| How several Heads share the nodes | Each Extension node has one home Head. | [ADR-0005](decisions/0005-home-head-and-leases.md) |
+| What a node does with no Head in reach | It runs local rules. Programs come later. | [ADR-0006](decisions/0006-extension-autonomy.md) |
+| How much authority the AI has | The AI proposes, policy decides. | [ADR-0007](decisions/0007-ai-proposes-gate-decides.md) |
+| Which attackers the design must resist | A hostile device on the LAN, an attacker on the internet, a stolen or opened node, a manipulated AI. | [ADR-0008](decisions/0008-threats-in-scope.md) |
+| Which links belong in the first milestones | Wi-Fi and IP, ESP-NOW or Bluetooth LE, LoRa and other sub-GHz radio, wired serial, RS-485 and CAN. | [ADR-0009](decisions/0009-links.md) |
+| What travels first | Control messages and files. Live audio and video come later. | [ADR-0010](decisions/0010-control-and-files-first.md) |
+| What may cross the perimeter, through a Head and under policy | The owner's remote access, cloud AI as a fallback, internet data lookups, notifications and messaging. | [ADR-0011](decisions/0011-egress-through-a-head.md) |
+| Which bought devices must work | None at first, then Zigbee devices. | [ADR-0012](decisions/0012-interoperability-order.md) |
+| Licence | Permissive open source. | [ADR-0013](decisions/0013-licence.md) |
+| Protocol strategy | IETF building blocks with a thin Nona layer on top. | [ADR-0014](decisions/0014-protocol-strategy.md) |
+| Implementation languages | A Rust Head and C firmware. | [ADR-0015](decisions/0015-rust-head-c-firmware.md) |
+| How sites find each other | A forwarded port or public IPv6, a relay on a server the owner rents, Tor onion services. No relay run by a third party. | [ADR-0020](decisions/0020-inter-site-connectivity.md) |
+| First interface for people | A command-line tool, then a web app served by a Head. | [ADR-0024](decisions/0024-human-interfaces.md) |
+| The old repository | Start again, keep a backup of the old history. | [ADR-0002](decisions/0002-restart-as-a-perimeter-project.md) |
+
+## The first hardware
+
+| Device | Chip | What it carries | First role |
+|---|---|---|---|
+| M5Stack StickS3 | ESP32-S3, 8 MB flash, 8 MB PSRAM | Small display, button, microphone, speaker, motion sensor, infrared transmitter and receiver, 250 mAh battery | The first real Extension node (Phase 1) |
+| M5Stack Cardputer-Adv with the LoRa cap | ESP32-S3, 8 MB flash | Keyboard, display, microphone, speaker; SX1262 LoRa radio (868 to 923 MHz) and a satellite-positioning receiver on the cap | Gateway and long-range link (Phase 3) |
+
+A Head runs on the development laptop until the owner chooses an always-on machine ([open questions](open-questions.md)). Hardware details: [radio and controller notes](../research_notes/Local%20smart%20home%20stack%20options/radio_mcu_sensors.md), section 4.
+
+## Constraints of the owner's own site
+
+These bind the owner's installation. They are not rules of the software.
+
+- The first site is a rented apartment in the EU on 230 V. The installation must be fully reversible: no rewiring.
+- Anything that switches mains voltage is a bought, certified product. Self-built hardware stays at low voltage.
+- Sub-GHz radio follows the EU rules for the 868 MHz band, including its duty-cycle limits.
+
+## Out of scope for the first version
+
+Live audio and video, voice, cameras, programs that run on nodes, bridges to Matter, ESPHome or Home Assistant, native phone apps and post-quantum cryptography. The [architecture](architecture.md#21-not-in-the-first-version) lists these with the reason for each.
+
+## The first milestone
+
+One simulated Extension node and one Head on a development machine. The command-line tool creates a household's root key, admits the node, reads one property and invokes one action through the policy gate, over an authenticated and encrypted session. The Rust and C sides pass the same test vectors. Details: Phase 0 of the [roadmap](roadmap.md).

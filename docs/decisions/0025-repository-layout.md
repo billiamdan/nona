@@ -1,0 +1,51 @@
+# ADR-0025: One repository; layout, toolchains and checks
+
+**Status:** Proposed · **Date:** 2026-12-12 · **Decided by:** proposed by the assistant; awaits the owner's review
+
+## Context
+
+The project has a specification and two implementations in two languages that must change together ([ADR-0015](0015-rust-head-c-firmware.md)). The skeleton was created on 12 December 2026 on a machine with Rust 1.99.1, CMake and a C compiler, and without ESP-IDF or Zephyr.
+
+## Decision
+
+**Layout.** One repository:
+
+| Path | Holds |
+|---|---|
+| `spec/` | The specification and its test vectors |
+| `crates/nona-proto` | A library: wire types and constants for the Rust side |
+| `crates/nona-head` | The Head daemon; its binary is `nonad` |
+| `crates/nona-cli` | The command-line tool; its binary is `nona` |
+| `firmware/core`, `firmware/ports`, `firmware/boards` | The C node core, its platform ports and the boards ([ADR-0016](0016-firmware-foundation.md)) |
+| `docs/`, `reports/`, `research_notes/` | Design documents, decision records and the research |
+
+**Rust.** One workspace. The toolchain is pinned in `rust-toolchain.toml` (1.99.1), the edition is 2024, and `Cargo.lock` is committed. `unsafe` is forbidden in every crate, missing documentation is a warning, and CI treats Clippy warnings as errors. A new crate is added when a boundary is real, not ahead of it.
+
+**C.** CMake 3.20 or later and C11 without extensions. The core builds with `-Wall -Wextra -Wpedantic -Wconversion -Werror`. On the host, tests run under AddressSanitizer and UndefinedBehaviorSanitizer by default.
+
+**Checks.** The same four on a developer's machine and in CI (GitHub Actions, two jobs): `cargo fmt --all --check`, `cargo clippy` with warnings denied, `cargo test`, and the CMake build of the core with its tests.
+
+**Dependencies.** The skeleton has none. Each arrives with the phase that needs it and is recorded with its version and licence ([ADR-0013](0013-licence.md)).
+
+**Versions.** Packages are at 0.0.0 until the exit demo of Phase 0. The protocol version is 0, declared once on each side and kept equal by a test.
+
+**Git.** The repository on GitHub was created with the SHA-256 object format, and the local repository matches it.
+
+## Alternatives considered
+
+| Option | Why not |
+|---|---|
+| Separate repositories for the specification, the Head and the firmware | A change to the wire would span three repositories and three histories |
+| Link the C core into a Rust crate for tests | It would need `unsafe` bindings. The two are tested against each other as separate processes instead |
+| One build tool over both languages | Cargo and CMake each do their part; a third tool is not needed yet |
+
+## Consequences
+
+- A change to the protocol can touch the specification, the vectors and both implementations in one commit.
+- Tools that support only SHA-1 repositories cannot clone this one.
+- CI needs `actions/checkout` v6.0.3 or later, the first release that can check out a SHA-256 repository. The first run, on 12 December 2026, used v5 and stopped at checkout; the workflow now uses v7.
+- The firmware for a microcontroller will need its own job in CI once ESP-IDF is in use.
+
+## Revisit when
+
+The workspace grows a boundary that deserves its own crate, the microcontroller build arrives, or the first CI run fails for a reason of layout.

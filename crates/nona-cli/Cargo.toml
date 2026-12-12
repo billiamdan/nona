@@ -1,0 +1,19 @@
+[package]
+name = "nona-cli"
+description = "nona, the command line for a Nona realm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "nona"
+path = "src/main.rs"
+
+[dependencies]
+nona-proto = { path = "../nona-proto" }
+
+[lints]
+workspace = true
