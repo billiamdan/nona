@@ -43,7 +43,7 @@ The project has a specification and two implementations in two languages that mu
 
 - A change to the protocol can touch the specification, the vectors and both implementations in one commit.
 - Tools that support only SHA-1 repositories cannot clone this one.
-- CI has not run yet, because nothing has been pushed. Its first run will show whether the hosted runners handle the pinned toolchain and the repository format as expected.
+- CI needs `actions/checkout` v6.0.3 or later, the first release that can check out a SHA-256 repository. The first run, on 12 December 2026, used v5 and stopped at checkout; the workflow now uses v7.
 - The firmware for a microcontroller will need its own job in CI once ESP-IDF is in use.
 
 ## Revisit when
