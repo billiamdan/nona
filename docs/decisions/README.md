@@ -2,7 +2,7 @@
 
 One short record per decision. Why this practice exists: [ADR-0001](0001-record-decisions.md).
 
-- **Accepted** records were decided by the owner, in the restart request or in the design questions of 12 December 2026.
+- **Accepted** records were decided by the owner: in the restart request, in the design questions of 12 December 2026, or later by accepting a proposal.
 - **Proposed** records are recommendations that follow from those decisions and from the research. Work proceeds on them, and they await the owner's review.
 - Many records are both: the owner decided the principle and the mechanics are proposed. The status column says which part is which.
 
@@ -25,10 +25,15 @@ Numbering restarted at 0001 on 12 December 2026. The records 0000 to 0023 of the
 | [0011](0011-egress-through-a-head.md) | Everything that leaves the perimeter goes through a Head, under policy | Accepted (the four classes), Proposed (the mechanics) |
 | [0012](0012-interoperability-order.md) | No bought devices at first, then Zigbee through a bridge | Accepted (the order), Proposed (the bridge) |
 | [0013](0013-licence.md) | Permissive licence: MIT or Apache-2.0 for code, CC BY 4.0 for the specification and documents | Accepted (permissive), Proposed (how it is applied to the C code) |
-| [0014](0014-protocol-strategy.md) | IETF building blocks with a thin Nona layer | Accepted (the strategy), Proposed (the profile and the fallback test) |
+| [0014](0014-protocol-strategy.md) | IETF building blocks with a thin Nona layer | Accepted (the strategy). Its libraries and profile are superseded by 0026 and 0027 |
 | [0015](0015-rust-head-c-firmware.md) | A Rust Head and C firmware, with the specification as the contract | Accepted |
 | [0020](0020-inter-site-connectivity.md) | Only Heads join sites, over three carriers the owner controls | Accepted (the carriers), Proposed (the mechanics) |
 | [0024](0024-human-interfaces.md) | A command-line tool first, then a web app served by a Head | Accepted (the order), Proposed (the mechanics) |
+| [0026](0026-own-protocol-libraries.md) | Nona writes its own protocol libraries and borrows every cryptographic primitive. Amends 0014 | Accepted |
+| [0027](0027-post-quantum-sessions.md) | Sessions start from a pre-shared key, and a hybrid post-quantum exchange joins in the same method. Replaces the profile in 0014 | Accepted |
+| [0028](0028-two-signatures-on-long-lived-records.md) | Records that outlive a session can carry two signatures. Amends 0017 and 0023 | Accepted |
+| [0030](0030-symmetric-cryptography.md) | RustCrypto on the Head and Mbed TLS on the node supply the symmetric cryptography | Accepted (the libraries), Proposed (the interface and the upkeep) |
+| [0032](0032-proofs-of-the-protocol-code.md) | CBMC and Kani prove the code that runs, and the replay rules hold for every number | Accepted (the tools), Proposed (the method) |
 
 ## Proposed architecture
 
@@ -42,6 +47,8 @@ Numbering restarted at 0001 on 12 December 2026. The records 0000 to 0023 of the
 | [0022](0022-node-key-protection.md) | Two key-protection profiles: development by default, hardened by choice | Proposed |
 | [0023](0023-firmware-update.md) | Updates use the platform's two slots and are confirmed only after the session returns | Proposed |
 | [0025](0025-repository-layout.md) | One repository; layout, toolchains and checks | Proposed |
+| [0029](0029-one-strict-encoding.md) | One strict form of CBOR for everything, and readers refuse the rest | Proposed |
+| [0031](0031-how-nona-uses-oscore.md) | Every message has its own number, a node accepts only rising ones, and a restart needs proof | Proposed |
 
 ## Adding a record
 

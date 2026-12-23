@@ -55,7 +55,11 @@ These bind the owner's installation. They are not rules of the software.
 
 ## Out of scope for the first version
 
-Live audio and video, voice, cameras, programs that run on nodes, bridges to Matter, ESPHome or Home Assistant, native phone apps and post-quantum cryptography. The [architecture](architecture.md#21-not-in-the-first-version) lists these with the reason for each.
+Live audio and video, voice, cameras, programs that run on nodes, bridges to Matter, ESPHome or Home Assistant, and native phone apps. The [architecture](architecture.md#21-not-in-the-first-version) lists these with the reason for each.
+
+## Added on 22 December 2026
+
+The owner said that implementation time is not a limit and only the quality of the solution counts, that Nona may create its own libraries and framework where the existing ones are too young, and that post-quantum protection is a big plus because it will probably be required later. On 23 December the owner accepted the plan that answers this: [ADR-0026](decisions/0026-own-protocol-libraries.md), [ADR-0027](decisions/0027-post-quantum-sessions.md) and [ADR-0028](decisions/0028-two-signatures-on-long-lived-records.md).
 
 ## The first milestone
 

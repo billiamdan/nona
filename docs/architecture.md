@@ -1,6 +1,6 @@
 # Architecture
 
-**Status (12 December 2026):** a first design; nothing here is built yet. Statements that rest on the owner's decisions are settled. Statements marked *proposed* are recommendations under review, and the spikes in the [roadmap](roadmap.md) test the risky ones. Section 22 says which is which. The reasoning is in the [decision records](decisions/README.md).
+**Status (23 December 2026):** a first design. Only the encoding and the protection of messages are built so far. Statements that rest on the owner's decisions are settled. Statements marked *proposed* are recommendations under review, and the spikes in the [roadmap](roadmap.md) test the risky ones. Section 22 says which is which. The reasoning is in the [decision records](decisions/README.md).
 
 ## 1. The idea
 
@@ -76,20 +76,27 @@ The owner chose IETF building blocks with a thin Nona layer on top ([ADR-0014](d
 |---|---|---|
 | Capability model | The vocabulary of SDF (RFC 9880): properties, actions, events | The descriptor: one compact CBOR record per node, with a risk tier on every action |
 | Node interface | CoAP (RFC 7252), Observe (RFC 7641), block-wise transfer (RFC 7959) | A fixed set of resources: descriptor, properties, actions, events, lease, rules, update |
-| Payloads | CBOR (RFC 8949), specified in CDDL (RFC 8610) | The message schemas |
-| Message protection | OSCORE (RFC 8613) | A profile: the algorithms, and how the state survives sleep |
-| Key establishment | EDHOC (RFC 9528), used with CoAP and OSCORE as in RFC 9668 | A profile: method, cipher suite, credential type |
+| Payloads | CBOR (RFC 8949), specified in CDDL (RFC 8610) | One strict form of it, which every reader enforces ([ADR-0029](decisions/0029-one-strict-encoding.md), *proposed*), and the message schemas |
+| Message protection | OSCORE (RFC 8613) | A profile: the algorithms, rising numbers, and what a node does after a restart ([ADR-0031](decisions/0031-how-nona-uses-oscore.md), *proposed*) |
+| Key establishment | EDHOC (RFC 9528) with its pre-shared-key method (a finished draft), used with CoAP and OSCORE as in RFC 9668 | Two profiles: method, cipher suite, credential type |
 | Credentials and signed records | CBOR Web Tokens (RFC 8392) with proof-of-possession keys (RFC 8747), signed with COSE (RFC 9052, RFC 9053) | The claims: realm, role, tags, epoch. Leases, rule tables, grants and update manifests as signed records |
 | Framing | CoAP over UDP on IP links | The link contract for links that are not IP: frames, fragmentation, relaying |
 | Links | Wi-Fi and Ethernet, ESP-NOW, Bluetooth LE, LoRa, serial, RS-485, CAN | One adapter per link |
 
-The proposed first profile, `nona-0`, uses EDHOC method 3 (both sides authenticate with a static Diffie-Hellman key) and cipher suite 2 (P-256, ES256, AES-CCM-16-64-128, SHA-256). One curve then serves key agreement and signatures, and it is the suite the Rust EDHOC library documents. In this mode RFC 9528 counts 101 bytes for the three handshake messages when each side names its credential by a key identifier, which both can do after onboarding because each already stores the other's credential. A handshake of that size fits the narrow links in scope, where a certificate chain would not.
+There are two session profiles ([ADR-0027](decisions/0027-post-quantum-sessions.md)). Both use EDHOC with a pre-shared key, one key for each pair of node and Head:
+
+- **`nona-0`** adds a P-256 exchange (cipher suite 2: AES-CCM-16-64-128, SHA-256). Its four messages take 92 bytes, which fits every link in scope.
+- **`nona-1`** adds P-256 and ML-KEM-768 together. It takes about 2.4 KB and keeps recorded traffic secret even from someone who later steals the shared key and has a quantum computer. It is meant for Wi-Fi, cables and the paths between Heads, and now and then for the narrow links.
+
+The profile first proposed, with static Diffie-Hellman keys on both sides, has no way to become post-quantum. It was dropped before anything was built on it.
+
+The code for CBOR, CoAP, OSCORE and EDHOC is Nona's own, in Rust and in C, because no existing library covers what is needed. It is held to a written [quality bar](quality-bar.md) and tested against other people's implementations. The cryptographic primitives are always borrowed ([ADR-0026](decisions/0026-own-protocol-libraries.md)): the ciphers and the key derivation come from RustCrypto on the Head and from Mbed TLS on the node ([ADR-0030](decisions/0030-symmetric-cryptography.md)).
 
 The recorded fallback is a Noise handshake with a Nona message layer. Everything above the session (credentials, descriptor, lease, rules, grants) is specified so that it does not depend on which handshake carries it.
 
 ## 6. What is borrowed and what is designed
 
-Everything in the "Standard" column above is borrowed whole, and so are the policy language, NAT traversal, model serving, the update mechanism and the Zigbee stack. Eight things are designed, because no existing system supplies them together ([report](../reports/Secure%20perimeter%20protocol%20and%20stack%20options.md)):
+Every standard in the table above is borrowed whole, and so are the cryptographic primitives, the policy language, NAT traversal, model serving, the update mechanism and the Zigbee stack. Eight things are designed, because no existing system supplies them together ([report](../reports/Secure%20perimeter%20protocol%20and%20stack%20options.md)):
 
 | Design | What is new in it | Record |
 |---|---|---|
@@ -118,7 +125,8 @@ A session is an OSCORE security context between an Extension and its home Head, 
 
 - **The Extension starts it.** It knows where its Head is, and it may be asleep when the Head would want to call. After that, either side sends requests: OSCORE lets both ends act as client and server under one context.
 - **The session ends at the Head.** A gateway in between relays ciphertext. OSCORE is built to pass through intermediaries.
-- **A session outlives sleep.** A battery node keeps its context in memory that survives deep sleep and wakes without a new handshake. If that memory is lost, OSCORE's rules for sequence numbers and the replay window apply (RFC 8613, Appendix B.1).
+- **A session outlives sleep.** A battery node keeps its context in memory that survives deep sleep and wakes without a new handshake. If that memory is lost, the key is still in flash, and with it a number above all that the node has used. The node goes on from there. It has forgotten which requests it has carried out, so it acts on nothing until the other side has proved that a request is new. That costs one extra round trip ([ADR-0031](decisions/0031-how-nona-uses-oscore.md), *proposed*).
+- **It starts from a key that only the two share,** created at onboarding and replaced after every handshake. One stolen node exposes its own pair and nothing else. A node meets a further Head through its home Head's introduction or through a full handshake with credentials ([ADR-0027](decisions/0027-post-quantum-sessions.md)).
 - **Credentials travel by value once, by reference afterwards.** The full credential crosses the link at onboarding. Later handshakes name it by key identifier.
 - **The same session joins Heads and Clients to Heads**, over carriers and local networks, with the same credentials. Whether it is good enough for bulk synchronisation between Heads is something spike S4 checks.
 
@@ -130,7 +138,7 @@ The link contract assumes nothing of what is below it: frames may be small, lost
 |---|---|---|
 | UDP over Wi-Fi or Ethernet | A datagram | Phase 0 (host), Phase 1 |
 | USB serial | A byte stream, framed by the adapter | Phase 1 (onboarding) |
-| ESP-NOW | 250 bytes | Phase 3 |
+| ESP-NOW | 250 bytes, or 1,470 between nodes that both support the newer version | Phase 3 |
 | LoRa | Tens of bytes, under a duty-cycle limit | Phase 3 |
 | RS-485, CAN | A byte stream or very small frames | Phase 3 |
 | Bluetooth LE | Depends on the mode | After Phase 3 |
@@ -288,13 +296,13 @@ The same core, built for a development machine with the POSIX port, is the simul
 | The hardened key profile | Irreversible on the chip; the owned devices are inspected first |
 | Bridges to Matter, ESPHome and Home Assistant | Zigbee is the only bought-device family asked for ([ADR-0012](decisions/0012-interoperability-order.md)) |
 | Native phone apps | A web app served by a Head comes first ([ADR-0024](decisions/0024-human-interfaces.md)) |
-| Post-quantum cryptography | Its messages are too large for the narrow links today. Recorded as a known gap in the [threat model](threat-model.md) |
+| A post-quantum exchange on every reconnection over LoRa | About 2.4 KB costs minutes of waiting there. It runs now and then instead; the everyday handshake rests on the shared key ([ADR-0027](decisions/0027-post-quantum-sessions.md)) |
 | A Zephyr port | It is the second host, after ESP-IDF |
 
 ## 22. What is settled and what is proposed
 
-**Settled by the owner:** the node roles; one root per household with grants between households; one home Head per Extension; local rules first; the AI proposes and policy decides; the four attackers in scope; the set of links; control and files before media; the four kinds of egress; Zigbee as the first bought-device family; a permissive licence; IETF building blocks with a thin Nona layer; a Rust Head and C firmware; the three carriers; a command-line tool, then a web app.
+**Settled by the owner:** the node roles; one root per household with grants between households; one home Head per Extension; local rules first; the AI proposes and policy decides; the four attackers in scope; the set of links; control and files before media; the four kinds of egress; Zigbee as the first bought-device family; a permissive licence; IETF building blocks with a thin Nona layer; Nona's own protocol libraries over borrowed cryptography; the session profiles `nona-0` and `nona-1`; two signatures on long-lived records; a Rust Head and C firmware; the three carriers; a command-line tool, then a web app.
 
-**Proposed, awaiting review:** the vocabulary beyond the owner's terms; the `nona-0` profile; the credential format and the epoch scheme; the mechanics of leases, rule tables, grants and onboarding; the descriptor's shape; Cedar as the policy engine; the risk tiers and their defaults; ESP-IDF and Zephyr as hosts; the key-protection profiles; the update flow; the repository layout.
+**Proposed, awaiting review:** the vocabulary beyond the owner's terms; the strict form of CBOR; how Nona uses OSCORE; the credential format and the epoch scheme; the mechanics of leases, rule tables, grants and onboarding; the descriptor's shape; Cedar as the policy engine; the risk tiers and their defaults; ESP-IDF and Zephyr as hosts; the key-protection profiles; the update flow; the repository layout.
 
-**Still to be tested:** whether EDHOC and OSCORE interoperate between the Rust and C sides and fit an ESP32-S3 comfortably (spike S1); a session through a gateway with fragmentation and sleep (S3); the carriers behind real home routers (S4); Cedar's cost in process (S5); the fuse state of the owned boards (S6).
+**Still to be tested:** what a classical and a post-quantum handshake cost on an ESP32-S3 in time and memory (spike S1); a session through a gateway with fragmentation and sleep (S3); the carriers behind real home routers (S4); Cedar's cost in process (S5); the fuse state of the owned boards (S6).

@@ -1,6 +1,8 @@
 # ADR-0014: IETF building blocks with a thin Nona layer
 
-**Status:** Accepted (the strategy) · Proposed (the profile, the test and its thresholds) · **Date:** 2026-12-12 · **Decided by:** the owner, in the design questions; profile proposed by the assistant
+**Status:** Accepted (the strategy) · Superseded by [ADR-0026](0026-own-protocol-libraries.md) (the libraries) and [ADR-0027](0027-post-quantum-sessions.md) (the profile, the test and its thresholds) · **Date:** 2026-12-12 · **Decided by:** the owner, in the design questions; profile proposed by the assistant
+
+> **Note, 23 December 2026.** [ADR-0026](0026-own-protocol-libraries.md) and [ADR-0027](0027-post-quantum-sessions.md) replace this record's libraries, its profile `nona-0` and the limits of spike S1. The strategy stays. Two statements below turned out to be incomplete: lakers' unreleased main branch does more than static-key authentication, and a working-group draft with post-quantum suites exists. See the [library audit](../../research_notes/Own%20protocol%20libraries%20and%20post-quantum/library_audit.md) and the [post-quantum notes](../../research_notes/Own%20protocol%20libraries%20and%20post-quantum/post_quantum.md).
 
 ## Context
 

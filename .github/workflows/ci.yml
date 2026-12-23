@@ -26,6 +26,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # Downloads TF-PSA-Crypto and compares its checksum (ADR-0030).
       - run: cmake -S firmware/core -B build/firmware-core
-      - run: cmake --build build/firmware-core
+      - run: cmake --build build/firmware-core --parallel 4
       - run: ctest --test-dir build/firmware-core --output-on-failure
+
+  both-sides:
+    name: Rust against C
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: cmake -S firmware/core -B build/firmware-core
+      - run: cmake --build build/firmware-core --parallel 4
+      # The tests that talk to the C core are marked "ignored" on the Rust side.
+      - run: cargo test --workspace --locked -- --ignored

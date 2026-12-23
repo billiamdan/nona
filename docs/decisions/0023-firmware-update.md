@@ -2,6 +2,8 @@
 
 **Status:** Proposed · **Date:** 2026-12-12 · **Decided by:** proposed by the assistant from the research; awaits the owner's review
 
+> **Note, 23 December 2026.** [ADR-0028](0028-two-signatures-on-long-lived-records.md) amends the signature format of this record.
+
 ## Context
 
 Nodes will be updated often during development and must never be left dead or outside the perimeter by a bad image. ESP-IDF already provides the mechanics: two application slots, rollback unless the new image confirms itself, and optional protection against downgrades in the chip's fuses. The IETF's manifest format for updates, SUIT, is still an Internet-Draft.

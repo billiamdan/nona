@@ -1,0 +1,19 @@
+; SPDX-License-Identifier: CC-BY-4.0
+;
+; Chapter 0, section 1: what can be expressed (RFC 8610).
+;
+; Every message, stored record and signed structure is one `item` or a
+; sequence of them. The later chapters define narrower types; each of them is
+; also an `item`. CDDL has no means to state the rest of the strict form:
+; shortest lengths, the order of keys and the limit of 16 levels. Those rules
+; are in 00-conventions.md.
+
+item = int64 / bstr / tstr / list / table / bool / null
+
+int64 = -9223372036854775808 .. 9223372036854775807
+
+list = [* item]
+
+table = {* label => item}
+
+label = int64 / tstr

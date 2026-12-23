@@ -2,6 +2,8 @@
 
 **Status:** Proposed · **Date:** 2026-12-12 · **Decided by:** proposed by the assistant from the research; awaits the owner's review
 
+> **Note, 23 December 2026.** [ADR-0028](0028-two-signatures-on-long-lived-records.md) amends the signature format of this record.
+
 ## Context
 
 Every node needs its own identity that can be scoped and withdrawn ([ADR-0004](0004-realms-and-grants.md), [ADR-0008](0008-threats-in-scope.md)). Matter has the best model found: a household root, a certificate per node bound to a key made on the node, and group tags. Its certificates and stack are tied to Matter. X.509 is large for narrow links and needs a heavy parser; its CBOR encoding is still a draft. EDHOC accepts CBOR Web Tokens as credentials, which keeps the whole node on one codec.

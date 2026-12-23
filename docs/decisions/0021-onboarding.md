@@ -2,6 +2,8 @@
 
 **Status:** Proposed · **Date:** 2026-12-12 · **Decided by:** proposed by the assistant from the research; awaits the owner's review
 
+> **Note, 23 December 2026.** Under [ADR-0027](0027-post-quantum-sessions.md), this ceremony also creates the key that the node and its Head share.
+
 ## Context
 
 A blank node has to receive a credential, the settings of its link and its first rules, from an owner who is sure it is the right device. Existing ceremonies each deliver part of this. Matter starts from a printed passcode, runs a password-authenticated exchange, attests the device and issues its certificate. HomeKit does the same from an eight-digit code. ESP-IDF's provisioning offers such an exchange over Bluetooth or a temporary access point, for network settings. None hands a headless microcontroller a perimeter credential, its network settings and its first rules in one authenticated flow over whichever link is at hand.

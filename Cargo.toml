@@ -13,9 +13,33 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/billiamdan/nona"
 publish = false
 
+[workspace.dependencies]
+nona-cbor = { path = "crates/nona-cbor" }
+nona-coap = { path = "crates/nona-coap" }
+nona-crypto = { path = "crates/nona-crypto" }
+nona-testkit = { path = "crates/nona-testkit" }
+
+# The borrowed cryptography (ADR-0030). Only nona-crypto may use it.
+aes = { version = "0.9.4", default-features = false, features = ["zeroize"] }
+ccm = { version = "0.6.1", default-features = false }
+hkdf = { version = "0.13.0", default-features = false }
+sha2 = { version = "0.11.3", default-features = false, features = ["zeroize"] }
+zeroize = { version = "1.9.2", default-features = false }
+
+# The tests go through millions of messages and orders of events. This makes
+# them several times faster and leaves the checks for overflow on.
+[profile.dev]
+opt-level = 1
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"
+# Kani sets it when it proves something. See docs/quality-bar.md.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+
+# For the proofs: Kani may replace a function by what it promises.
+[workspace.metadata.kani.unstable]
+stubbing = true

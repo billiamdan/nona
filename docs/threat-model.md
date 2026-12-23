@@ -1,6 +1,6 @@
 # Threat model
 
-**Status (12 December 2026):** a first model, written before any code. The owner put four attackers in scope ([ADR-0008](decisions/0008-threats-in-scope.md)). The controls below are the design's answers; most are *proposed* and none is built or tested yet. Terms are defined in the [architecture](architecture.md#2-vocabulary).
+**Status (23 December 2026):** a first model, written before any code. The owner put four attackers in scope ([ADR-0008](decisions/0008-threats-in-scope.md)). The controls below are the design's answers; most are *proposed*, and only the strict encoding and the protection of messages are built and tested so far. Terms are defined in the [architecture](architecture.md#2-vocabulary).
 
 ## What is protected
 
@@ -15,7 +15,7 @@
 
 ## What is trusted and what is not
 
-**Trusted:** the owner of a realm; the realm's Heads, each of which can command every node it is home to; the cryptographic primitives; the libraries that implement them, as far as pinned versions, shared test vectors and (later) fuzzing can justify.
+**Trusted:** the owner of a realm; the realm's Heads, each of which can command every node it is home to; the cryptographic primitives; the libraries that implement them, as far as pinned versions, shared test vectors and (later) fuzzing can justify; Nona's own protocol code, as far as the quality bar of [ADR-0026](decisions/0026-own-protocol-libraries.md) can justify.
 
 **Not trusted:** any network, link, gateway, relay or carrier; any Extension beyond its own narrow rights; any model, and anything a model reads; another realm beyond the grant it holds; a bought device behind a bridge.
 
@@ -28,13 +28,22 @@ A compromised phone, television or guest laptop on the same network. It can list
 | It tries to | The design answers with |
 |---|---|
 | Read traffic between a node and its Head | Every message is encrypted and integrity-protected end to end (OSCORE) |
-| Replay or alter a command | Sequence numbers and a replay window in every session |
-| Pose as a Head to a node, or as a node to a Head | Mutual authentication in every handshake (EDHOC) with credentials signed inside the realm. There is no shared network key to steal |
+| Replay or alter a command | Every message is authenticated and has a number, and a node accepts rising numbers only. After a restart it does nothing before the sender has proved that the request is new ([ADR-0031](decisions/0031-how-nona-uses-oscore.md), *proposed*) |
+| Hold a command back and deliver it when it suits | The command is refused as soon as a newer one has arrived |
+| Pose as a Head to a node, or as a node to a Head | Mutual authentication in every handshake (EDHOC) with a key that only the two share, or with credentials signed inside the realm. There is no shared network key to steal |
 | Admit itself as a new node | Onboarding needs the USB cable in the first version; an admission is approved by the owner and recorded |
 | Take over a fresh node before the owner does | A node that has not been admitted only waits; it listens on no network |
+| Stop or mislead a node or a Head with a malformed message | A message has one permitted form and is checked as a whole before any part is used ([ADR-0029](decisions/0029-one-strict-encoding.md), *proposed*). The code that reads it allocates nothing and has to pass the [quality bar](quality-bar.md) |
 | Reach the web app | The app is served over TLS and every Client authenticates with its own credential |
 
-**What remains:** it can jam, flood and observe who talks when and how much. Flooding a Head with handshake attempts costs the Head public-key work; bounding that is a task for Phase 1.
+**What remains:**
+
+- It can jam, flood and observe who talks when and how much.
+- If it holds back a command and everything after it, it can still deliver them later, in order. Nothing tells the node yet that they are old ([open question 32](open-questions.md#to-find-out)).
+- If a node loses power before its answer gets through, nobody knows whether the last command was carried out. Nona never repeats such a command by itself, but a person might ([open question 36](open-questions.md#to-find-out)).
+- With 16,384 forged messages it can wear out a key and force the two nodes to agree on a new one ([open question 34](open-questions.md#to-find-out)).
+- After a restart it can make a node answer old requests that it recorded, one in ten seconds. The answer is a challenge, and nothing is carried out. The first new request may have to wait ten seconds because of it.
+- Flooding a Head with handshake attempts costs the Head public-key work. Bounding that is a task for Phase 1.
 
 ### 2. An attacker on the internet
 
@@ -94,11 +103,12 @@ A model that follows instructions hidden in what it reads: a web page, a message
 | The supply chain | A compromised dependency, toolchain or build machine. Versions are pinned; that is mitigation, not a solution |
 | The security of bought devices behind a bridge | They live in the trust zone of the Head that owns the radio |
 | Privacy between members of one household | Roles for people arrive in Phase 4 |
-| An attacker who records traffic now and breaks it with a quantum computer later | A known gap. Post-quantum handshakes are too large for the narrow links today |
+| An attacker who records traffic now and breaks it with a quantum computer later | Answered in part ([ADR-0027](decisions/0027-post-quantum-sessions.md)). Sessions rest on a shared key that such a computer does not break. What remains with the small profile: someone who also steals the current shared key can read the newest sessions |
 
 ## Open items
 
 - Where the root key lives and how it is recovered ([open questions](open-questions.md)).
 - The recovery procedure after a Head is compromised or stolen.
-- A bound on handshake flooding of a Head.
+- A bound on handshake flooding of a Head, and on forged messages that wear out a key.
+- How a node recognises a command that comes too late, or one that it has carried out before a loss of power.
 - Whether nodes should hold a Wi-Fi password at all where another link is available.

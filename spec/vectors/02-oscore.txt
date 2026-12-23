@@ -1,0 +1,967 @@
+# Test vectors for message protection: chapter 2 of the specification, section 1.
+# README.md in this folder explains the notation.
+#
+# A story begins with its title, and nothing carries over from the one before.
+# Each line after it is something that a node does, and what comes out:
+#
+#   context NODE SECRET SALT ID_CONTEXT SENDER_ID RECIPIENT_ID STORED = ok
+#   reserve NODE COUNT = NUMBER                    the number to store
+#   stored NODE NUMBER = ok                        it is stored now
+#   protect-request NODE SLOT MESSAGE OUTER = BYTES
+#   verify-request NODE SLOT BYTES = accepted MESSAGE, or unproven
+#   protect-response NODE SLOT MESSAGE = BYTES
+#   challenge NODE SLOT = BYTES
+#   verify-response NODE SLOT BYTES = accepted MESSAGE
+#
+# Any of them can also end in "refused NAME", and reading in "unreadable NAME".
+# The last line gives the number of cases, which is every line with a "=" except
+# in comments.
+
+# The RFC shows whole CoAP messages. Here the first four bytes and the token are left out.
+story RFC 8613, C.4 and C.7: a request, and a response without a number
+context client 0102030405060708090a0b0c0d0e0f10 9e7ca92223786340 none - 01 20 = ok
+reserve client 1 = 21
+stored client 21 = ok
+protect-request client 1 01b3747631 396c6f63616c686f7374 = 02396c6f63616c686f7374620914ff612f1092f1776f1c1668b3825e
+verify-response client 1 4490ffdbaad1e9a7e7b2a813d3c31524378303cdafae119106 = accepted 45ff48656c6c6f20576f726c6421
+
+story RFC 8613, C.4 and C.8: the same request at the server, and a response with a number
+context server 0102030405060708090a0b0c0d0e0f10 9e7ca92223786340 none 01 - 0 = ok
+reserve server 1 = 1
+stored server 1 = ok
+verify-request server 1 02396c6f63616c686f7374620914ff612f1092f1776f1c1668b3825e = accepted 01b3747631
+protect-response server 1 45ff48656c6c6f20576f726c6421 = 44920100ff4d4c13669384b67354b2b6175ff4b8658c666a6cf88e
+
+story RFC 8613, C.5: no salt, and a sender with a name
+context client 0102030405060708090a0b0c0d0e0f10 - none 00 01 20 = ok
+reserve client 1 = 21
+stored client 21 = ok
+protect-request client 1 01b3747631 396c6f63616c686f7374 = 02396c6f63616c686f737463091400ff4ed339a5a379b0b8bc731fffb0
+context server 0102030405060708090a0b0c0d0e0f10 - none 01 00 0 = ok
+reserve server 1 = 1
+stored server 1 = ok
+verify-request server 1 02396c6f63616c686f737463091400ff4ed339a5a379b0b8bc731fffb0 = accepted 01b3747631
+protect-response server 1 45ff1819 = 44920100ffa002f35d11c9b4cea4341959
+verify-response client 1 44920100ffa002f35d11c9b4cea4341959 = accepted 45ff1819
+
+story RFC 8613, C.6: with an ID Context
+context client 0102030405060708090a0b0c0d0e0f10 9e7ca92223786340 37cbf3210017a2d3 - 01 20 = ok
+reserve client 1 = 21
+stored client 21 = ok
+protect-request client 1 01b3747631 396c6f63616c686f7374 = 02396c6f63616c686f73746b19140837cbf3210017a2d3ff72cd7273fd331ac45cffbe55c3
+context server 0102030405060708090a0b0c0d0e0f10 9e7ca92223786340 37cbf3210017a2d3 01 - 0 = ok
+reserve server 1 = 1
+stored server 1 = ok
+verify-request server 1 02396c6f63616c686f73746b19140837cbf3210017a2d3ff72cd7273fd331ac45cffbe55c3 = accepted 01b3747631
+protect-response server 1 45ff1819 = 44920100ffd2aa8800f19706b6e40ba24d
+verify-response client 1 44920100ffd2aa8800f19706b6e40ba24d = accepted 45ff1819
+
+story Both nodes ask and answer, each with one counter for everything
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 8
+stored node 8 = ok
+protect-request head 1 03b36c6564fff5 - = 0293090002ff49b94637f03dd47dde083179ffe503
+verify-request node 1 0293090002ff49b94637f03dd47dde083179ffe503 = accepted 03b36c6564fff5
+protect-response node 1 44 = 44920100ffb32a8fa4a23d3eca28
+verify-response head 1 44920100ffb32a8fa4a23d3eca28 = accepted 44
+protect-request node 2 02b56576656e74ff01 - = 0293090101ff02b265c209871d9da5a6e710c2ebdbd1ec
+verify-request head 2 0293090101ff02b265c209871d9da5a6e710c2ebdbd1ec = accepted 02b56576656e74ff01
+protect-response head 2 44 = 44920101ff30855023baa82ef3a3
+verify-response node 2 44920101ff30855023baa82ef3a3 = accepted 44
+protect-request head 3 03b36c6564fff4 - = 0293090202ff627fd0c2635190156f42c4fdab6872
+verify-request node 3 0293090202ff627fd0c2635190156f42c4fdab6872 = accepted 03b36c6564fff4
+
+story Numbers of one, two and three bytes, without leading zeros
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 254 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve head 4 = 258
+stored head 258 = ok
+reserve node 4 = 4
+stored node 4 = ok
+protect-request head 0 01b3747631 - = 029309fe02ff8303ced727f3a210c684bf8236
+verify-request node 0 029309fe02ff8303ced727f3a210c684bf8236 = accepted 01b3747631
+protect-request head 1 01b3747631 - = 029309ff02ff9b3163143d8168a93c1f269b87
+verify-request node 1 029309ff02ff9b3163143d8168a93c1f269b87 = accepted 01b3747631
+protect-request head 2 01b3747631 - = 02940a010002fffa30270660ee1f57411e5645ca
+verify-request node 2 02940a010002fffa30270660ee1f57411e5645ca = accepted 01b3747631
+protect-request head 3 01b3747631 - = 02940a010102ff6dcc41082b8901ab44078a3a8d
+verify-request node 3 02940a010102ff6dcc41082b8901ab44078a3a8d = accepted 01b3747631
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 65535 = ok
+reserve head 2 = 65537
+stored head 65537 = ok
+protect-request head 0 01b3747631 - = 02940affff02ff2a56d7da808cb090a5e027b492
+verify-request node 0 02940affff02ff2a56d7da808cb090a5e027b492 = accepted 01b3747631
+protect-request head 1 01b3747631 - = 02950b01000002ffa51483d3bdb232a60a174c3435
+verify-request node 1 02950b01000002ffa51483d3bdb232a60a174c3435 = accepted 01b3747631
+
+# Another implementation may count further than 2^20. The RFC allows up to 2^40 - 1.
+story Numbers beyond those that Nona uses
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 8
+stored node 8 = ok
+verify-request node 0 02950b10000002ffc23ac42e666f8d3434bb10b9eb = accepted 01b3747631
+verify-request node 1 02960c0100000002ff68f25263b8d7e3f7021ef8ec31 = accepted 01b3747631
+verify-request node 2 02960cffffffff02ff55edce4c23ae2c867058cff794 = accepted 01b3747631
+verify-request node 3 02970d010000000002ffd9dcffbb0fc523ea94c612e77d = accepted 01b3747631
+verify-request node 4 02970dffffffffff02ff858668180c3e5b8888278a3e88 = accepted 01b3747631
+verify-request node 9 02970dfffffffffe02ffa0d9d03a3c05ff5e3260a95e47 = refused not-new
+
+story The longest IDs, and an ID Context of 32 bytes
+context a 404142434445464748494a4b4c4d4e4f - 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f a0a1a2a3a4a5a6 b0b1b2b3b4b5b6 0 = ok
+context b 404142434445464748494a4b4c4d4e4f - 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f b0b1b2b3b4b5b6 a0a1a2a3a4a5a6 0 = ok
+reserve a 8 = 8
+stored a 8 = ok
+reserve b 8 = 8
+stored b 8 = ok
+protect-request a 1 01b3747631 - = 029d1d190020000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1fa0a1a2a3a4a5a6ff5f1c1fd3edea84ff0584ed36eb
+verify-request b 1 029d1d190020000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1fa0a1a2a3a4a5a6ff5f1c1fd3edea84ff0584ed36eb = accepted 01b3747631
+protect-response b 1 45ff1819 = 44920100ff757db88f80c49eee5066e896
+verify-response a 1 44920100ff757db88f80c49eee5066e896 = accepted 45ff1819
+
+story An empty ID Context is not the same as none
+context a 404142434445464748494a4b4c4d4e4f - - 02 01 0 = ok
+context b 404142434445464748494a4b4c4d4e4f - - 01 02 0 = ok
+context c 404142434445464748494a4b4c4d4e4f - none 01 02 0 = ok
+reserve a 8 = 8
+stored a 8 = ok
+reserve b 8 = 8
+stored b 8 = ok
+reserve c 8 = 8
+stored c 8 = ok
+protect-request a 1 01b3747631 - = 029419000002ff6d3d78b4f003e0dee0403db036
+verify-request c 1 029419000002ff6d3d78b4f003e0dee0403db036 = refused unknown-context
+verify-request b 1 029419000002ff6d3d78b4f003e0dee0403db036 = accepted 01b3747631
+
+# Nothing here uses up a number.
+story What a node does not protect: requests
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 8
+stored node 8 = ok
+protect-request head 1 45 - = refused bad-content
+protect-request head 1 00 - = refused bad-content
+protect-request head 1 20 - = refused bad-content
+protect-request head 1 e1 - = refused bad-content
+protect-request head 1 013161 - = refused bad-content
+protect-request head 1 01721633 - = refused bad-content
+protect-request head 1 0190 - = refused bad-content
+protect-request head 1 01d816636f61703a2f2f61 - = refused bad-content
+protect-request head 1 01d41a636f6170 - = refused bad-content
+protect-request head 1 016102 - = refused bad-content
+protect-request head 1 016100 - = refused bad-content
+protect-request head 1 016000 - = refused bad-content
+# Outside the protection only Uri-Host, Uri-Port and Proxy-Scheme are allowed.
+protect-request head 1 01b3747631 90 = refused bad-content
+protect-request head 1 01b3747631 60 = refused bad-content
+protect-request head 1 01b3747631 b3747631 = refused bad-content
+protect-request head 1 01b3747631 d816636f61703a2f2f61 = refused bad-content
+protect-request head 1 01b3747631 d0ef = refused bad-content
+protect-request head 1 01b3747631 3161421633d413636f6170 = 02316142163323090002d411636f6170ff4bb95e24a5f7c3b9deb78ebfec
+verify-request node 1 02316142163323090002d411636f6170ff4bb95e24a5f7c3b9deb78ebfec = accepted 01b3747631
+
+story What a node does not protect: responses
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 8
+stored node 8 = ok
+protect-request head 1 01b3747631 - = 0293090002ff4bb95e24a5f7c3b9deb78ebfec
+verify-request node 1 0293090002ff4bb95e24a5f7c3b9deb78ebfec = accepted 01b3747631
+protect-response node 1 01 = refused bad-content
+protect-response node 1 00 = refused bad-content
+protect-response node 1 20 = refused bad-content
+protect-response node 1 60 = refused bad-content
+protect-response node 1 c0 = refused bad-content
+protect-response node 1 e1 = refused bad-content
+protect-response node 1 453161 = refused bad-content
+protect-response node 1 4590 = refused bad-content
+protect-response node 1 45d11661 = refused bad-content
+protect-response node 1 4560 = refused bad-content
+protect-response node 1 81d7ef00000000000000 = refused bad-content
+protect-response node 1 81d0ef = refused bad-content
+protect-response node 1 81d8ef00000000000000000108 = refused bad-content
+protect-response node 1 81d8ef0000000000000000080000000000000000 = refused bad-content
+protect-response node 1 81ddef1c0000000000000000000000000000000000000000000000000000000000000000000000000000000000 = refused bad-content
+protect-response node 1 81d8ef0001020304050607 = 44920100ff76f2c3eb8d66bacab6b567bd376a4bcc555f2a
+verify-response head 1 44920100ff76f2c3eb8d66bacab6b567bd376a4bcc555f2a = accepted 81d8ef0001020304050607
+protect-response node 1 81ddef1b00000000000000000000000000000000000000000000000000000000000000000000000000000000 = 44920101ff81daefaf6ce96962a41e72f71e08913d32dceaf0531483d0c08ee84918f9745eb90510750b3abb4033138920848a17e649ce4cfd
+
+# The message itself would be authentic. None of these uses up its number.
+story An OSCORE option that is missing, repeated or malformed
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 8
+stored node 8 = ok
+verify-request node 1 01b3747631 = refused not-protected
+verify-request node 1 02ff0000000000000000000000000000000000000000 = refused not-protected
+verify-request node 1 029309050203090502fffe03bd13e8bad30823032095 = refused malformed
+verify-request node 1 0290ff8afe03bd13e8bad30823032095 = refused malformed
+verify-request node 1 029100ff8afe03bd13e8bad30823032095 = refused malformed
+verify-request node 1 029109ff8afe03bd13e8bad30823032095 = refused malformed
+verify-request node 1 02940c050505ff8afe03bd13e8bad30823032095 = refused malformed
+verify-request node 1 02940a000502ff8afe03bd13e8bad30823032095 = refused malformed
+verify-request node 1 02950b00000502ff8afe03bd13e8bad30823032095 = refused malformed
+verify-request node 1 02940a000002ff8afe03bd13e8bad30823032095 = refused malformed
+verify-request node 1 02980e05050505050502ff8afe03bd13e8bad30823032095 = refused malformed
+verify-request node 1 02990f0505050505050502ff8afe03bd13e8bad30823032095 = refused malformed
+verify-request node 1 0293290502ff8afe03bd13e8bad30823032095 = refused malformed
+verify-request node 1 0293490502ff8afe03bd13e8bad30823032095 = refused malformed
+verify-request node 1 0293890502ff8afe03bd13e8bad30823032095 = refused malformed
+verify-request node 1 0293f90502ff8afe03bd13e8bad30823032095 = refused malformed
+verify-request node 1 02920802ff8afe03bd13e8bad30823032095 = refused malformed
+verify-request node 1 02920105ff8afe03bd13e8bad30823032095 = refused malformed
+verify-request node 1 0293010502ff8afe03bd13e8bad30823032095 = refused malformed
+verify-request node 1 02921905ff8afe03bd13e8bad30823032095 = refused malformed
+verify-request node 1 0295190503aabbff8afe03bd13e8bad30823032095 = refused malformed
+verify-request node 1 029d0a1905ffaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaff8afe03bd13e8bad30823032095 = refused malformed
+verify-request node 1 0295110501aa02ff8afe03bd13e8bad30823032095 = refused malformed
+verify-request node 1 029110ff8afe03bd13e8bad30823032095 = refused malformed
+verify-request node 1 029118ff8afe03bd13e8bad30823032095 = refused malformed
+# No ciphertext, and one that is all tag.
+verify-request node 1 0293090502 = refused malformed
+verify-request node 1 0293090502ffe8bad30823032095 = refused malformed
+verify-request node 1 0293090502ff8afe03bd13e8bad30823032095 = accepted 01b3747631
+
+story Requests for another context
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 8
+stored node 8 = ok
+verify-request node 1 0293090503ff8afe03bd13e8bad30823032095 = refused unknown-context
+verify-request node 1 02920905ff8afe03bd13e8bad30823032095 = refused unknown-context
+verify-request node 1 029409050202ff8afe03bd13e8bad30823032095 = refused unknown-context
+verify-request node 1 029b0905000000000000000002ff8afe03bd13e8bad30823032095 = refused unknown-context
+verify-request node 1 029419050002ff8afe03bd13e8bad30823032095 = refused unknown-context
+verify-request node 1 0295190501aa02ff8afe03bd13e8bad30823032095 = refused unknown-context
+verify-request node 1 0293090502ff8afe03bd13e8bad30823032095 = accepted 01b3747631
+
+story An ID Context may be left out, but not be wrong
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 aabb 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 aabb 01 02 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 8
+stored node 8 = ok
+verify-request node 1 0295190501aa02ffbc378a01a07042ea577fabf84a = refused unknown-context
+verify-request node 1 0297190503aabbcc02ffbc378a01a07042ea577fabf84a = refused unknown-context
+verify-request node 1 029419050002ffbc378a01a07042ea577fabf84a = refused unknown-context
+verify-request node 1 0293090502ffbc378a01a07042ea577fabf84a = accepted 01b3747631
+verify-request node 2 0296190602aabb02ffb8a41c014187e0fd9c31349d79 = accepted 01b3747631
+
+story Messages that are not authentic
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 8
+stored node 8 = ok
+verify-request node 1 0293090502ff0afe03bd13e8bad30823032095 = refused not-authentic
+verify-request node 1 0293090502ff8afe03bd12e8bad30823032095 = refused not-authentic
+verify-request node 1 0293090502ff8afe03bd1368bad30823032095 = refused not-authentic
+verify-request node 1 0293090502ff8afe03bd13e8bad30823032094 = refused not-authentic
+verify-request node 1 0293090602ff8afe03bd13e8bad30823032095 = refused not-authentic
+verify-request node 1 0293090502ff8afe03bd13e8bad308230320 = refused not-authentic
+verify-request node 1 0293090502ff8afe03bd13e8bad3082303209500 = refused not-authentic
+verify-request node 1 0293090502ff000000000000000000 = refused not-authentic
+# The node's own request, sent back to it as if the other one had sent it.
+protect-request node 1 01b3747631 - = 0293090001fff699589dbdf5cc870299439d45
+verify-request node 1 0293090001fff699589dbdf5cc870299439d45 = refused unknown-context
+verify-request node 1 0293090002fff699589dbdf5cc870299439d45 = refused not-authentic
+# What stands outside the protection does not matter, neither the code nor the options.
+verify-request node 1 04346576696c11782033090502e106eb79ff8afe03bd13e8bad30823032095 = accepted 01b3747631
+
+story Requests out of order, and twice
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 8
+stored node 8 = ok
+protect-request head 0 03b36c6564fff5 - = 0293090002ff49b94637f03dd47dde083179ffe503
+protect-request head 1 03b36c6564fff4 - = 0293090102ff7716f009ab52e9bfa4cf33c9ad82a1
+protect-request head 2 03b36c6564fff5 - = 0293090202ff627fd0c26351914e517f1c1ba9e2b9
+verify-request node 1 0293090102ff7716f009ab52e9bfa4cf33c9ad82a1 = accepted 03b36c6564fff4
+verify-request node 0 0293090002ff49b94637f03dd47dde083179ffe503 = refused not-new
+verify-request node 1 0293090102ff7716f009ab52e9bfa4cf33c9ad82a1 = refused not-new
+verify-request node 2 0293090202ff627fd0c26351914e517f1c1ba9e2b9 = accepted 03b36c6564fff5
+verify-request node 9 0293090002ff49b94637f03dd47dde083179ffe503 = refused not-new
+verify-request node 9 0293090102ff7716f009ab52e9bfa4cf33c9ad82a1 = refused not-new
+verify-request node 9 0293090202ff627fd0c26351914e517f1c1ba9e2b9 = refused not-new
+
+# Each of these uses up its number.
+story Authentic, but not a CoAP request inside
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 8
+stored node 8 = ok
+verify-request node 1 0293090002ff0fc3c05603ca83c8d5 = refused bad-content
+verify-request node 1 0293090102ff74629d5475dd1a0791 = refused bad-content
+verify-request node 1 0293090202ff411fb86d0a3be459be = refused bad-content
+verify-request node 1 0293090302ffe7b6aa2437042d9025 = refused bad-content
+verify-request node 1 0293090402ff47cb793ff7c23453e5f8 = refused bad-content
+verify-request node 1 0293090502ff8a9d5e7986617a7c4f85 = refused bad-content
+verify-request node 1 0293090602fff76001e7495f3cc34a4d = refused bad-content
+verify-request node 1 0293090702ff1f13b6662ad6e6e77a9d = refused bad-content
+verify-request node 1 0293090802ff36fa36bc2f1783ae35ff27 = refused bad-content
+verify-request node 1 0293090902ff1593d401bf045c7af7a66e45bf8a9741d1 = refused bad-content
+verify-request node 1 0293090a02ff82b60d1cb5d93d61950f8602d5fa = refused bad-content
+verify-request node 1 0293090b02ff00b901300a738132d05e42df = refused bad-content
+verify-request node 1 0293090b02ff00ea8ab9e7992079726fae2d23 = refused not-new
+verify-request node 1 0293090c02ffce3bd6f783b759b75fef0cf7df = accepted 01b3747631
+
+story An answer belongs to one question
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 8
+stored node 8 = ok
+protect-request head 1 01b3747631 - = 0293090002ff4bb95e24a5f7c3b9deb78ebfec
+protect-request head 2 01b3747631 - = 0293090102ff7516e81afe817449f2a1ddf966
+verify-request node 1 0293090002ff4bb95e24a5f7c3b9deb78ebfec = accepted 01b3747631
+verify-request node 2 0293090102ff7516e81afe817449f2a1ddf966 = accepted 01b3747631
+protect-response node 1 45ff01 = 44920100ffb2d52d730048e0ecc4148a
+protect-response node 2 45ff02 = 44920101ff45f80252c1f3e923115b86
+verify-response head 1 44920101ff45f80252c1f3e923115b86 = refused not-authentic
+verify-response head 2 44920100ffb2d52d730048e0ecc4148a = refused not-authentic
+verify-response head 2 44920101ff45f80252c1f3e923115b86 = accepted 45ff02
+verify-response head 1 44920100ffb2d52d730048e0ecc4148a = accepted 45ff01
+verify-response head 1 44920100ffb2d52d730048e0ecc4148a = refused not-new
+# A second answer to the same question, with a higher number.
+protect-response node 1 45ff03 = 44920102ff08b7f2e6a1687f02f2b29d
+verify-response head 1 44920102ff08b7f2e6a1687f02f2b29d = refused not-new
+
+# Requests are in order among themselves. An answer does not count there.
+story A request that arrives after a later answer
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 8
+stored node 8 = ok
+protect-request node 1 01b3747631 - = 0293090001fff699589dbdf5cc870299439d45
+verify-request head 1 0293090001fff699589dbdf5cc870299439d45 = accepted 01b3747631
+protect-request head 1 03b36c6564fff5 - = 0293090002ff49b94637f03dd47dde083179ffe503
+protect-response head 1 45ff1819 = 44920101ff315a847548f6f076db36b0ad
+verify-response node 1 44920101ff315a847548f6f076db36b0ad = accepted 45ff1819
+verify-request node 1 0293090002ff49b94637f03dd47dde083179ffe503 = accepted 03b36c6564fff5
+
+# A refused answer does not end the wait for the right one.
+story Hostile answers
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 8
+stored node 8 = ok
+protect-request head 1 01b3747631 - = 0293090002ff4bb95e24a5f7c3b9deb78ebfec
+verify-request node 1 0293090002ff4bb95e24a5f7c3b9deb78ebfec = accepted 01b3747631
+verify-response head 1 45ff1819 = refused not-protected
+verify-response head 1 449100ffb2d534f203169875e7a8ec33 = refused malformed
+verify-response head 1 449102ffb2d534f203169875e7a8ec33 = refused malformed
+verify-response head 1 449706050505050505ffb2d534f203169875e7a8ec33 = refused malformed
+verify-response head 1 44922100ffb2d534f203169875e7a8ec33 = refused malformed
+verify-response head 1 4493010001ffb2d534f203169875e7a8ec33 = refused malformed
+verify-response head 1 449118ffb2d534f203169875e7a8ec33 = refused malformed
+verify-response head 1 4493110001ffb2d534f203169875e7a8ec33 = refused malformed
+verify-response head 1 4493020003ffb2d534f203169875e7a8ec33 = refused malformed
+verify-response head 1 449100 = refused malformed
+verify-response head 1 44920103ff84eb05e8fd625d9d20dc756c = refused not-authentic
+verify-response head 1 44920103ff04eb05e8fd625d9d20dc756d = refused not-authentic
+verify-response head 1 44920104ff04eb05e8fd625d9d20dc756c = refused not-authentic
+verify-response head 1 4490ff04eb05e8fd625d9d20dc756c = refused not-authentic
+verify-response head 1 44920103ff04eb05e86ff68b4172c41c36 = refused not-authentic
+verify-response head 1 44920104ff682eb1009b73018bde = refused bad-content
+verify-response head 1 44920104ff694a7f09857bd6a142 = refused bad-content
+verify-response head 1 44920104ff4932b09149a7e58e90 = refused bad-content
+verify-response head 1 44920104ff0914d100ee7a044ad1 = refused bad-content
+verify-response head 1 44920104ffa90d6e02edec67802c = refused bad-content
+verify-response head 1 44920104ff886274688293d365fc = refused bad-content
+verify-response head 1 44920104ff2c18046b0fd0a76e4649 = refused bad-content
+verify-response head 1 44920104ff2c7711ae8298a44a89b6 = refused bad-content
+verify-response head 1 44920104ff2c87a421d539f309531dbe07 = refused bad-content
+# An answer need not state its sender or an ID Context. What it states has to be right.
+verify-response head 1 44920903ff04eb05e8fd625d9d20dc756c = refused unknown-context
+verify-response head 1 4493090302ff04eb05e8fd625d9d20dc756c = refused unknown-context
+verify-response head 1 449409030100ff04eb05e8fd625d9d20dc756c = refused unknown-context
+verify-response head 1 4493080102ff04eb05e8fd625d9d20dc756c = refused unknown-context
+verify-response head 1 449108ff04eb05e8fd625d9d20dc756c = refused unknown-context
+verify-response head 1 44921000ff04eb05e8fd625d9d20dc756c = refused unknown-context
+verify-response head 1 4493110300ff04eb05e8fd625d9d20dc756c = refused unknown-context
+verify-response head 1 449419030001ff04eb05e8fd625d9d20dc756c = refused unknown-context
+# The outer code and other outer options do not matter.
+verify-response head 1 a0417820320103ff04eb05e8fd625d9d20dc756c = accepted 45ff1819
+
+# RFC 8613 allows it, and some implementations do it.
+story Answers that state their sender
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 8
+stored node 8 = ok
+protect-request head 1 01b3747631 - = 0293090002ff4bb95e24a5f7c3b9deb78ebfec
+verify-request node 1 0293090002ff4bb95e24a5f7c3b9deb78ebfec = accepted 01b3747631
+protect-request head 2 01b3747631 - = 0293090102ff7516e81afe817449f2a1ddf966
+verify-request node 2 0293090102ff7516e81afe817449f2a1ddf966 = accepted 01b3747631
+verify-response head 1 4493090301ff04eb05e8fd625d9d20dc756c = accepted 45ff1819
+verify-response head 2 44920801ffc2089d3244b4d1588f95fef4 = accepted 45ff1819
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 aabb 02 - 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 aabb - 02 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+protect-request head 0 01b3747631 - = 0296190002aabb02ff9cfbdfe3adeb868b2dea32a9ca
+protect-request head 1 01b3747631 - = 0296190102aabb02ff4c51126ec6da5f316af035712a
+protect-request head 2 01b3747631 - = 0296190202aabb02ffbe484fdfdc175adb777b640029
+protect-request head 3 01b3747631 - = 0296190302aabb02ff2acb919c7ad5f9e42ecdabe9a0
+verify-response head 0 4495110302aabcffebd11d70d5016d061cc068dd = refused unknown-context
+verify-response head 0 4494110301aaffebd11d70d5016d061cc068dd = refused unknown-context
+verify-response head 0 4493110300ffebd11d70d5016d061cc068dd = refused unknown-context
+verify-response head 0 4496190302aabb02ffebd11d70d5016d061cc068dd = refused unknown-context
+verify-response head 0 4495110302aabbffebd11d70d5016d061cc068dd = accepted 45ff1819
+verify-response head 1 4495190402aabbff0a189dd68f184e3371de0eb3 = accepted 45ff1819
+verify-response head 2 44920905ff82e5a361d7671ef1a537a07d = accepted 45ff1819
+verify-response head 3 44941802aabbffea7941d3fc11654ebb9f21e2 = accepted 45ff1819
+
+story Following a resource
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 254 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 262
+stored node 262 = ok
+protect-request head 1 01605474656d70 - = 056033090002ff4b6a7e26f1af51984e073550b99052
+# The node has been restarted once, so it asks for a proof first (section 1.5).
+verify-request node 1 056033090002ff4b6a7e26f1af51984e073550b99052 = unproven
+challenge node 1 = 449201feff78043f99735a313e19e13f08
+verify-response head 1 449201feff78043f99735a313e19e13f08 = accepted 81d1effe
+protect-request head 1 01605474656d70d1e4fe - = 056033090102ff75c5c818aac06d6f3fb37431663971fe5e1c
+verify-request node 1 056033090102ff75c5c818aac06d6f3fb37431663971fe5e1c = accepted 01605474656d70d1e4fe
+protect-response node 1 4560ff15 = 4561ff3201ffff1bad2d45fe2b2f3c048b0219
+protect-response node 1 4560ff16 = 4562010033020100ff67ad6b7bc61b8799c57499fe
+protect-response node 1 4560ff17 = 4562010133020101ff111ca9b8cffe154962a11744
+protect-response node 1 4560ff18 = 4562010233020102ffc417c57ecc1df141be13cbce
+verify-response head 1 4561ff3201ffff1bad2d45fe2b2f3c048b0219 = accepted 4560ff15
+verify-response head 1 4562010133020101ff111ca9b8cffe154962a11744 = accepted 4560ff17
+verify-response head 1 4562010033020100ff67ad6b7bc61b8799c57499fe = refused not-new
+verify-response head 1 4562010133020101ff111ca9b8cffe154962a11744 = refused not-new
+verify-response head 1 4562010233020102ffc417c57ecc1df141be13cbce = accepted 4560ff18
+# The option in a notification is empty, and there is one only.
+protect-response node 1 456101 = refused bad-content
+protect-response node 1 456000 = refused bad-content
+# An answer without the option ends it.
+protect-response node 1 4560ff19 = 4562010333020103ffc8bd28d857a4159e8fe43c55
+protect-response node 1 84 = 4493020104ff899b785e33a1dd3150
+protect-response node 1 4560ff1a = 4562010533020105ffe7373c93617d4e4edcb1cf06
+verify-response head 1 4493020104ff899b785e33a1dd3150 = accepted 84
+verify-response head 1 4562010333020103ffc8bd28d857a4159e8fe43c55 = refused not-new
+verify-response head 1 4562010533020105ffe7373c93617d4e4edcb1cf06 = refused not-new
+
+story Notifications with numbers of two and three bytes
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 65535 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 65543
+stored node 65543 = ok
+protect-request head 1 01605474656d70 - = 056033090002ff4b6a7e26f1af51984e073550b99052
+verify-request node 1 056033090002ff4b6a7e26f1af51984e073550b99052 = unproven
+challenge node 1 = 449302ffffff4d9b54fc23e377a1b57fd19b85
+verify-response head 1 449302ffffff4d9b54fc23e377a1b57fd19b85 = accepted 81d2efffff
+protect-request head 2 01605474656d70d2e4ffff - = 056033090102ff75c5c818aac06d6c3fb2bd6bb941075d0b0b65
+verify-request node 2 056033090102ff75c5c818aac06d6c3fb2bd6bb941075d0b0b65 = accepted 01605474656d70d2e4ffff
+protect-response node 2 4560ff15 = 45630100003403010000ff27a2b8fe8a71ec1f2da34bad
+verify-response head 2 45630100003403010000ff27a2b8fe8a71ec1f2da34bad = accepted 4560ff15
+
+# The first one may do without a number. It counts as the oldest.
+story Notifications of another implementation
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 8
+stored node 8 = ok
+protect-request head 1 01605474656d70 - = 056033090002ff4b6a7e26f1af51984e073550b99052
+verify-response head 1 456030ff8f92918b7c00887d38bca950 = accepted 4560ff15
+verify-response head 1 456030ff8f92918b7c00887d38bca950 = refused not-new
+verify-response head 1 45920100ffb24ad3fd90b36289446f6e15 = accepted 4560ff16
+verify-response head 1 456030ff8f92918b7c00887d38bca950 = refused not-new
+protect-request head 2 01605474656d70 - = 056033090102ff75c5c818aac06d665ee5a65af2ff3f
+verify-response head 2 4563000000320101ff4567ffa373580752dabfbeff = accepted 4560ff17
+verify-response head 2 4490ffc2977a33ca4d4eff0622c5a4 = refused not-new
+# The option inside should be empty. What counts is that it is there.
+verify-response head 2 44920102ff0829f623b8bd006f421a2014f3 = accepted 456107ff19
+verify-response head 2 44920103ff0474e2ebe2c428635ea45966 = accepted 4560ff1a
+
+story Notifications that nobody asked for
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 8
+stored node 8 = ok
+protect-request head 1 0161015474656d70 - = 05610133090002ff4b6b2b06e0a74c61a44b7879dfdaaf4a
+verify-request node 1 05610133090002ff4b6b2b06e0a74c61a44b7879dfdaaf4a = accepted 0161015474656d70
+protect-response node 1 4560ff15 = refused bad-content
+verify-response head 1 44920100ffb24ad3fe5f3651a833dd4c0b = refused bad-content
+protect-response node 1 45ff1819 = 44920100ffb2d534f203169875e7a8ec33
+verify-response head 1 44920100ffb2d534f203169875e7a8ec33 = accepted 45ff1819
+# How a node reads the option in a request: 0 in any length up to 3 bytes means follow,
+# other values mean nothing, longer ones are not this option, and the first one counts.
+verify-request node 1 0293090102ff75c49c3e28d626abf977fa = accepted 016100
+protect-response node 1 4560ff15 = 456101320101ff4567ffa1ea73d305ca567553
+verify-request node 1 0293090202ff60afbca707311821348cd4df8f = accepted 0163000000
+protect-response node 1 4560ff15 = 456102320102ff08280ec9f5694c1103021052
+verify-request node 1 0293090302ff07d9e1e74d79c8477e538137 = accepted 01620001
+protect-response node 1 4560ff15 = refused bad-content
+verify-request node 1 0293090402ff4755e36ed7a96ddaf8b17b = accepted 016105
+protect-response node 1 4560ff15 = refused bad-content
+verify-request node 1 0293090502ff8a2977cb2214edf850b3455504af = accepted 016400000000
+protect-response node 1 4560ff15 = refused bad-content
+verify-request node 1 0293090602fff7f0a986413cbb9ae92b9236 = accepted 01600101
+protect-response node 1 4560ff15 = 456103320103ff0474e2e4ecc3b9dc9f57c556
+verify-request node 1 0293090702ff1fe2253cbb47d35088a21ab9 = accepted 01610100
+protect-response node 1 4560ff15 = refused bad-content
+
+# Uri-Host (3), Observe (6), Uri-Port (7), OSCORE (9) and Proxy-Scheme (39).
+story The options outside stand in the order of their numbers
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 8
+stored node 8 = ok
+protect-request head 1 01605474656d70 396c6f63616c686f7374421633d413636f6170 = 05396c6f63616c686f73743012163323090002d411636f6170ff4b6a7e26f1af51984e073550b99052
+verify-request node 1 05396c6f63616c686f73743012163323090002d411636f6170ff4b6a7e26f1af51984e073550b99052 = accepted 01605474656d70
+protect-request head 2 01b3747631 396c6f63616c686f7374421633d413636f6170 = 02396c6f63616c686f737442163323090102d411636f6170ff7516e81afe817449f2a1ddf966
+verify-request node 2 02396c6f63616c686f737442163323090102d411636f6170ff7516e81afe817449f2a1ddf966 = accepted 01b3747631
+
+story A number is stored before it is used
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+protect-request head 1 01b3747631 - = 0293090002ff4bb95e24a5f7c3b9deb78ebfec
+protect-request node 1 01b3747631 - = refused store-first
+verify-request node 1 0293090002ff4bb95e24a5f7c3b9deb78ebfec = refused store-first
+# At least one number is reserved, even if none is asked for.
+reserve node 0 = 1
+reserve node 1 = 1
+reserve node 2 = 2
+# Reserved is not stored.
+protect-request node 1 01b3747631 - = refused store-first
+verify-request node 1 0293090002ff4bb95e24a5f7c3b9deb78ebfec = refused store-first
+stored node 2 = ok
+verify-request node 1 0293090002ff4bb95e24a5f7c3b9deb78ebfec = accepted 01b3747631
+protect-response node 1 44 = 44920100ffb32a8fa4a23d3eca28
+protect-response node 1 44 = 44920101ff44b494bd8e40117025
+protect-response node 1 44 = refused store-first
+reserve node 2 = 4
+stored node 4 = ok
+protect-response node 1 44 = 44920102ff098c57e684b263f051
+# A block that is larger than what is asked for stays as it is.
+stored node 20 = ok
+reserve node 1 = 20
+reserve node 0 = 20
+reserve node 18 = 21
+# Whoever asked before may be storing that number at this moment, so no lower one comes out.
+reserve node 1 = 21
+reserve node 1000 = 1003
+reserve node 10 = 1003
+# The same if the higher number is stored already. The report on a lower one may still come in later.
+stored node 1003 = ok
+stored node 4 = ok
+reserve node 1 = 1003
+protect-response node 1 44 = 44920103ff05e291929173ecb96e
+protect-response node 1 44 = 44920104ff2db21753e43167bfe2
+
+story After a restart: a challenge
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 8
+stored node 8 = ok
+protect-request head 1 03b36c6564fff5 - = 0293090002ff49b94637f03dd47dde083179ffe503
+protect-request head 2 03b36c6564fff4 - = 0293090102ff7716f009ab52e9bfa4cf33c9ad82a1
+verify-request node 1 0293090002ff49b94637f03dd47dde083179ffe503 = accepted 03b36c6564fff5
+verify-request node 2 0293090102ff7716f009ab52e9bfa4cf33c9ad82a1 = accepted 03b36c6564fff4
+protect-response node 1 44 = 44920100ffb32a8fa4a23d3eca28
+verify-response head 1 44920100ffb32a8fa4a23d3eca28 = accepted 44
+# The power fails. The node knows only the number it has stored.
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 8 = ok
+verify-request node 1 0293090002ff49b94637f03dd47dde083179ffe503 = refused store-first
+reserve node 8 = 16
+stored node 16 = ok
+# Someone repeats an old command. It is challenged once, and never acted upon.
+verify-request node 1 0293090002ff49b94637f03dd47dde083179ffe503 = unproven
+challenge node 1 = 44920108fff01da36cf06046da1dfb9cee
+verify-response head 1 44920108fff01da36cf06046da1dfb9cee = refused not-new
+verify-request node 1 0293090002ff49b94637f03dd47dde083179ffe503 = refused not-new
+# The node carried out this one, too, before the power failed. But the head never got an answer,
+# and the challenge does not tell it.
+verify-request node 2 0293090102ff7716f009ab52e9bfa4cf33c9ad82a1 = unproven
+challenge node 2 = 44920109ff94b56364295416c5e4e7b458
+verify-response head 2 44920109ff94b56364295416c5e4e7b458 = accepted 81d1ef08
+# The head's next request is challenged as well. The answer to the challenge proves it.
+protect-request head 3 03b36c6564fff5 - = 0293090202ff627fd0c26351914e517f1c1ba9e2b9
+verify-request node 3 0293090202ff627fd0c26351914e517f1c1ba9e2b9 = unproven
+challenge node 3 = 4492010aff56b644d89bb0058112d8f438
+verify-response head 3 4492010aff56b644d89bb0058112d8f438 = accepted 81d1ef08
+protect-request head 4 03b36c6564d1e408fff5 - = 0293090302ff05088d8366349e3ca77c269cecac1603ec4b
+verify-request node 4 0293090302ff05088d8366349e3ca77c269cecac1603ec4b = accepted 03b36c6564d1e408fff5
+protect-response node 4 44 = 4492010bff526459df1f48f1e63e
+verify-response head 4 4492010bff526459df1f48f1e63e = accepted 44
+verify-request node 5 0293090202ff627fd0c26351914e517f1c1ba9e2b9 = refused not-new
+verify-request node 5 0293090302ff05088d8366349e3ca77c269cecac1603ec4b = refused not-new
+# From now on requests need no proof.
+protect-request head 5 03b36c6564fff4 - = 0293090402ff45878a081c31f13991cdd303d64fb4
+verify-request node 5 0293090402ff45878a081c31f13991cdd303d64fb4 = accepted 03b36c6564fff4
+# After another restart the old proof is worth nothing.
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 16 = ok
+reserve node 8 = 24
+stored node 24 = ok
+verify-request node 4 0293090302ff05088d8366349e3ca77c269cecac1603ec4b = unproven
+protect-request head 6 01b3747631 - = 0293090502ff8afe03bd13e8bad30823032095
+verify-request node 6 0293090502ff8afe03bd13e8bad30823032095 = unproven
+challenge node 6 = 44920110ff828fb4c3d05c00f9e966d0fd
+verify-response head 6 44920110ff828fb4c3d05c00f9e966d0fd = accepted 81d1ef10
+
+story After a restart: the next request brings the value back, whatever it asks for
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 300 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 308
+stored node 308 = ok
+# A POST. Its sender must not repeat it by itself, because nobody knows whether it was carried out before.
+protect-request head 1 02b467617465fff5 - = 0293090002ff48be4d33e0a7dee4cb936896a7e3235c
+verify-request node 1 0293090002ff48be4d33e0a7dee4cb936896a7e3235c = unproven
+challenge node 1 = 449302012cff4dbe39e208d3fe7119d2130671
+verify-response head 1 449302012cff4dbe39e208d3fe7119d2130671 = accepted 81d2ef012c
+# Without the value, a request that asks for the state of the gate gets no further.
+protect-request head 2 01b467617465 - = 0293090102ff7511fb0dbbc8fab83b14d054972c
+verify-request node 2 0293090102ff7511fb0dbbc8fab83b14d054972c = unproven
+# With it, the start is proven.
+protect-request head 3 01b467617465d2e4012c - = 0293090202ff6078dbc673cbb6fa86bb4db724afc43b8540
+verify-request node 3 0293090202ff6078dbc673cbb6fa86bb4db724afc43b8540 = accepted 01b467617465d2e4012c
+protect-response node 3 45ff1819 = 449302012dffb41bb988fed7af70a21a7ab1
+verify-response head 3 449302012dffb41bb988fed7af70a21a7ab1 = accepted 45ff1819
+protect-request head 4 02b467617465fff5 - = 0293090302ff040f8687768085c1adbec6480f6e8e0e
+verify-request node 4 0293090302ff040f8687768085c1adbec6480f6e8e0e = accepted 02b467617465fff5
+
+# There is one in ten seconds at most, so the last request that came in between is challenged later (section 1.5).
+story After a restart: a challenge that has to wait
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 8
+stored node 8 = ok
+protect-request head 1 03b36c6564fff5 - = 0293090002ff49b94637f03dd47dde083179ffe503
+verify-request node 1 0293090002ff49b94637f03dd47dde083179ffe503 = accepted 03b36c6564fff5
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 8 = ok
+reserve node 8 = 16
+stored node 16 = ok
+verify-request node 1 0293090002ff49b94637f03dd47dde083179ffe503 = unproven
+challenge node 1 = 44920108fff01da36cf06046da1dfb9cee
+# Two new requests come in at once. From then on every older one is refused.
+protect-request head 2 03b36c6564fff4 - = 0293090102ff7716f009ab52e9bfa4cf33c9ad82a1
+verify-request node 2 0293090102ff7716f009ab52e9bfa4cf33c9ad82a1 = unproven
+protect-request head 3 01b3747631 - = 0293090202ff607fc8d13682d7e360a947a026
+verify-request node 3 0293090202ff607fc8d13682d7e360a947a026 = unproven
+verify-request node 1 0293090002ff49b94637f03dd47dde083179ffe503 = refused not-new
+# The ten seconds are over. The value is the same for all, so one challenge is enough.
+challenge node 3 = 44920109ff94b56364052a6171001188ac
+verify-response head 3 44920109ff94b56364052a6171001188ac = accepted 81d1ef08
+protect-request head 4 03b36c6564d1e408fff5 - = 0293090302ff05088d8366349e3ca77c269cecac1603ec4b
+verify-request node 4 0293090302ff05088d8366349e3ca77c269cecac1603ec4b = accepted 03b36c6564d1e408fff5
+# The node is restarted once more. While a request waits, the answer to a question of the node's own proves the start.
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 16 = ok
+reserve node 8 = 24
+stored node 24 = ok
+protect-request head 5 03b36c6564fff4 - = 0293090402ff45878a081c31f13991cdd303d64fb4
+verify-request node 5 0293090402ff45878a081c31f13991cdd303d64fb4 = unproven
+protect-request node 6 01b3747631 - = 0293091001ff02ed2fa52679ec987a86bb3c45
+verify-request head 6 0293091001ff02ed2fa52679ec987a86bb3c45 = accepted 01b3747631
+protect-response head 6 45ff1819 = 44920105ffceb26fd2bde28e51d5988cfd
+verify-response node 6 44920105ffceb26fd2bde28e51d5988cfd = accepted 45ff1819
+# The request was not acted upon, so it still gets its challenge. After that, requests with the value and without are new.
+challenge node 5 = 44920111ff75638ecefcfc8d5f857a4383
+verify-response head 5 44920111ff75638ecefcfc8d5f857a4383 = accepted 81d1ef10
+protect-request head 7 03b36c6564d1e410fff5 - = 0293090602fff523c4e2a7e2b9205e6abf3da3c71d2d4c93
+verify-request node 7 0293090602fff523c4e2a7e2b9205e6abf3da3c71d2d4c93 = accepted 03b36c6564d1e410fff5
+protect-request head 8 03b36c6564fff4 - = 0293090702ff1d304859e62634c4de007389b80474
+verify-request node 8 0293090702ff1d304859e62634c4de007389b80474 = accepted 03b36c6564fff4
+
+# If there are several, the first one counts.
+story After a restart: wrong answers to the challenge
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 300 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 308
+stored node 308 = ok
+verify-request node 1 0293090002ff4bb95e24a513c53db856d6c07700f455 = unproven
+verify-request node 1 0293090102ff7516e81afe7ff9bff658b33492fed8638f = unproven
+verify-request node 1 0293090202ff607fc8d1367d801e86bb12682712a49fe65b = unproven
+verify-request node 1 0293090302ff0708959033359e9e4ffa511dc5caf3 = unproven
+verify-request node 1 0293090402ff4787921b491de1527f3fa97613e00954fa66 = unproven
+verify-request node 1 0293090502ff8afe03bd13c5dc6bdd9b2ebc08e2cb902b8d76 = unproven
+challenge node 1 = 449302012cff4dbe39e208af7097af724a2b8f
+verify-request node 1 0293090602fff723dcf1f2e1b9318d9ed74cebfe87fe7dfd4f = accepted 01b3747631d2e4012c0178
+
+# Here a block has 100 numbers, so 100 (64 in hexadecimal) is where a node often starts again.
+story After a restart: a value from another key
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+reserve head 100 = 100
+stored head 100 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 100 = ok
+reserve node 100 = 200
+stored node 200 = ok
+protect-request head 1 03b46c6f636bfff4 - = 0293090002ff49be463df7a9dee564ee0301f26cf497
+verify-request node 1 0293090002ff49be463df7a9dee564ee0301f26cf497 = unproven
+challenge node 1 = 44920164ffd8e0cd4f6647c219d747d0f6
+verify-response head 1 44920164ffd8e0cd4f6647c219d747d0f6 = accepted 81d1ef64
+# Before the head repeats its request, the two agree on a new key. The value does not belong there.
+context head 505152535455565758595a5b5c5d5e5f 5051525354555657 none 02 01 0 = ok
+reserve head 100 = 100
+stored head 100 = ok
+context node 505152535455565758595a5b5c5d5e5f 5051525354555657 none 01 02 0 = ok
+reserve node 100 = 100
+stored node 100 = ok
+protect-request head 1 03b46c6f636bd1e464fff4 - = refused bad-content
+protect-request head 1 03b46c6f636bfff4 - = 0293090002ff98286b04702274e6b8e82b3ffa591e68
+verify-request node 1 0293090002ff98286b04702274e6b8e82b3ffa591e68 = accepted 03b46c6f636bfff4
+protect-request head 2 03b46c6f636bfff5 - = 0293090102fff0f2380632e0f3335a863cc0ffd788dc
+verify-request node 2 0293090102fff0f2380632e0f3335a863cc0ffd788dc = accepted 03b46c6f636bfff5
+# Now the node starts again with 100, this time under the new key. No request from before can contain the proof.
+context node 505152535455565758595a5b5c5d5e5f 5051525354555657 none 01 02 100 = ok
+reserve node 100 = 200
+stored node 200 = ok
+verify-request node 1 0293090002ff98286b04702274e6b8e82b3ffa591e68 = unproven
+verify-request node 2 0293090102fff0f2380632e0f3335a863cc0ffd788dc = unproven
+# The next one can, as soon as the head has been asked for it.
+protect-request head 3 03b46c6f636bd1e464fff4 - = refused bad-content
+protect-request head 3 03b46c6f636bfff4 - = 0293090202ff4e2fa8fe63aa2c7f50fdab432f21c476
+verify-request node 3 0293090202ff4e2fa8fe63aa2c7f50fdab432f21c476 = unproven
+challenge node 3 = 44920164ff3a6b869387c293849b3c0bd9
+verify-response head 3 44920164ff3a6b869387c293849b3c0bd9 = accepted 81d1ef64
+protect-request head 4 03b46c6f636bd1e464fff4 - = 0293090302ff66ab47ff1c197577486951ef4a87aaebadbaea
+verify-request node 4 0293090302ff66ab47ff1c197577486951ef4a87aaebadbaea = accepted 03b46c6f636bd1e464fff4
+
+# Values of 8 bytes and more belong to the applications. Shorter ones may only go back to where they came from.
+story Which Echo values a request may contain
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve head 64 = 64
+stored head 64 = ok
+reserve node 64 = 64
+stored node 64 = ok
+protect-request head 9 01b3747631d1e464 - = refused bad-content
+protect-request head 9 01b3747631d0e4 - = refused bad-content
+protect-request head 9 01b3747631d7e401020304050607 - = refused bad-content
+protect-request head 9 01b3747631d8e40001020304050607 - = 0293090002ff4bb95e24a51ac511d9ac4971dc0e4f5df8d661b43ca7e7
+protect-request head 9 01b3747631dde41b00000000000000000000000000000000000000000000000000000000000000000000000000000000 - = 0293090102ff7516e81afe70f9a5db4d4268da0612eea914d3fd0366ce6b0154b86ef0627ad2c5419e76c0f892fb36cdfc2ad55aa91ac3152f0a4f1cb493
+protect-request head 9 01b3747631dde41c0000000000000000000000000000000000000000000000000000000000000000000000000000000000 - = refused bad-content
+# There is room for one only.
+protect-request head 9 01b3747631d8e400010203040506070164 - = refused bad-content
+protect-request head 9 01b3747631d8e40001020304050607080001020304050607 - = refused bad-content
+protect-request head 9 01b3747631d0e4080001020304050607 - = refused bad-content
+# Another implementation may send one with any code.
+protect-request head 1 01b3747631 - = 0293090202ff607fc8d13682d7e360a947a026
+verify-response head 1 44920102ff08991eb82e4c3520cdb30e31 = accepted 45d1ef64
+protect-request head 9 01b3747631d1e464 - = 0293090302ff0708959033349e507314c870d8de4758
+protect-request head 9 01b3747631d8e40001020304050607 - = 0293090402ff4787921b4916e153523d4d906349d5d22806f30be21bbc
+protect-request head 9 01b3747631d1e465 - = refused bad-content
+protect-request head 9 01b3747631d2e40064 - = refused bad-content
+protect-request head 9 01b3747631d2e46400 - = refused bad-content
+protect-request head 9 01b3747631d0e4 - = refused bad-content
+protect-request head 9 01b3747631d1e4640164 - = refused bad-content
+protect-request head 9 01b3747631d1e464080001020304050607 - = refused bad-content
+protect-request head 9 01b3747631d8e400010203040506070164 - = refused bad-content
+protect-request head 9 01b3747631d1e4640165 - = refused bad-content
+# Only the last one may go back, and only as a whole.
+protect-request head 1 01b3747631 - = 0293090502ff8afe03bd13e8bad30823032095
+verify-response head 1 44920105ffc4a1219fdb21c7c6a9fe16d94f8045217352 = accepted 81d7ef01020304050607
+protect-request head 9 01b3747631d7e401020304050607 - = 0293090602fff723dcf1f2e4b931a39cab355d26146aac92417f7922
+protect-request head 9 01b3747631d1e464 - = refused bad-content
+protect-request head 9 01b3747631d6e4010203040506 - = refused bad-content
+protect-request head 9 01b3747631d6e4020304050607 - = refused bad-content
+# Values of no bytes, or of 8 and more, change nothing. If there are several, the first one counts.
+protect-request head 1 01b3747631 - = 0293090702ff1f30504ab3b45ea21a603893e8
+verify-response head 1 44920107ffbefe88544cf40f5d5cc005 = accepted 45d0ef
+protect-request head 9 01b3747631d7e401020304050607 - = 0293090802ff36d84b4fb18d99e135ad618b7d57c99da256a9da2ddf
+protect-request head 1 01b3747631 - = 0293090902ff15b3a9728cb0ab0af7cb4315d8
+verify-response head 1 44920109ff94bc636c3b0a1e2596e9212a331e7664237bbf = accepted 81d8ef0001020304050607
+protect-request head 9 01b3747631d7e401020304050607 - = 0293090a02ff82b60d1cb5f1cb28241897587a3a526523a82a10e726
+protect-request head 1 01b3747631 - = 0293090b02ff00ea8ab9e7992079726fae2d23
+verify-response head 1 4492010bff53aaf3d9a5c7420dfc95a5bd914777de2985069e97 = accepted 45d8ef00010203040506070164
+protect-request head 1 01b3747631 - = 0293090c02ffce3bd6f783b759b75fef0cf7df
+verify-response head 1 4492010cffbe7b8381d96ef7aec744140969 = accepted 45d0ef0164
+protect-request head 9 01b3747631d7e401020304050607 - = 0293090d02ff68a64192537663781980145d450e5283079ea9355520
+protect-request head 9 01b3747631d1e464 - = refused bad-content
+protect-request head 1 01b3747631 - = 0293090e02ff06520d5049cd7761a0fdad92d0
+verify-response head 1 4492010efffa83863c062025184c5862d8949bca4e055c11ab = accepted 45d7ef010203040506070164
+protect-request head 9 01b3747631d7e401020304050607 - = 0293090f02ff59c5d895b9f63ef92549b7772bab93d0d82fc7ef20d0
+protect-request head 9 01b3747631d1e464 - = refused bad-content
+# Neither does anything that is refused.
+protect-request head 1 01b3747631 - = 0293091002ff70586f21fd4d734efd878ea6d7
+verify-response head 1 44920110ff468fb4b76fc02499c956ffee = refused not-authentic
+protect-request head 1 01b3747631 - = 0293091102ffd82e3b93e019508bd678949eb0
+verify-response head 1 44920111ffb1d2b037464ddc675a9c4b7745 = refused bad-content
+protect-request head 1 01b3747631 - = 0293091202fff1c342a05d2ada11758389f541
+verify-response head 1 44920112ff3b361921006aa97044b8e8f3 = refused bad-content
+protect-request head 9 01b3747631d7e401020304050607 - = 0293091302ff380487dc5623077c41e2b17aacbffa379bc977966ce5
+protect-request head 9 01b3747631d1e464 - = refused bad-content
+protect-request head 1 01b3747631 - = 0293091402ffcd435a084b2c246a6125bc2e4c
+verify-response head 1 44920114ff01e11380e2d11292ed429c17 = accepted 45d1ef64
+protect-request head 9 01b3747631d1e464 - = 0293091502ff0a08f29847d961666887c48daef8ddd8
+protect-request head 9 01b3747631d7e401020304050607 - = refused bad-content
+# After a restart of its own the head has forgotten it.
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 64 = ok
+reserve head 8 = 72
+stored head 72 = ok
+protect-request head 9 01b3747631d1e464 - = refused bad-content
+protect-request head 9 01b3747631d8e40001020304050607 - = 0293094002ffd7bc26ffe52a0508da36debe430b88902796c10f98c6a1
+
+story After a restart: the answer to a question of its own
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 8
+stored node 8 = ok
+protect-request head 1 03b36c6564fff5 - = 0293090002ff49b94637f03dd47dde083179ffe503
+verify-request node 1 0293090002ff49b94637f03dd47dde083179ffe503 = accepted 03b36c6564fff5
+protect-request head 2 03b36c6564fff4 - = 0293090102ff7716f009ab52e9bfa4cf33c9ad82a1
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 8 = ok
+reserve node 8 = 16
+stored node 16 = ok
+protect-request node 2 01b3747631 - = 0293090801ff707f3812e785cccb18178f2662
+verify-request head 2 0293090801ff707f3812e785cccb18178f2662 = accepted 01b3747631
+protect-response head 2 45ff1819 = 44920102ff2433a4bedee1f18f094adfa0
+# Before the answer is there, nothing is proven.
+verify-request node 3 0293090002ff49b94637f03dd47dde083179ffe503 = unproven
+verify-response node 2 44920102ff2433a4bedee1f18f094adfa0 = accepted 45ff1819
+# Whatever the head sent before its answer is too old now, also what never arrived.
+verify-request node 3 0293090002ff49b94637f03dd47dde083179ffe503 = refused not-new
+verify-request node 3 0293090102ff7716f009ab52e9bfa4cf33c9ad82a1 = refused not-new
+protect-request head 3 03b36c6564fff5 - = 0293090302ff05088d83661a8f2be20c2c3455bb7b
+verify-request node 3 0293090302ff05088d83661a8f2be20c2c3455bb7b = accepted 03b36c6564fff5
+
+story After a restart: the answer arrives after a later request
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 8
+stored node 8 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 8 = ok
+reserve node 8 = 16
+stored node 16 = ok
+protect-request node 1 01b3747631 - = 0293090801ff707f3812e785cccb18178f2662
+verify-request head 1 0293090801ff707f3812e785cccb18178f2662 = accepted 01b3747631
+protect-response head 1 45ff1819 = 44920100ff0ff5324b16a31d0b80ea77d0
+protect-request head 1 03b36c6564fff5 - = 0293090102ff7716f009ab52e866c673e8f76f351b
+verify-request node 2 0293090102ff7716f009ab52e866c673e8f76f351b = unproven
+verify-response node 1 44920100ff0ff5324b16a31d0b80ea77d0 = accepted 45ff1819
+# The number of that request stays used up.
+verify-request node 3 0293090102ff7716f009ab52e866c673e8f76f351b = refused not-new
+protect-request head 2 03b36c6564fff5 - = 0293090202ff627fd0c26351914e517f1c1ba9e2b9
+verify-request node 3 0293090202ff627fd0c26351914e517f1c1ba9e2b9 = accepted 03b36c6564fff5
+
+story After a restart: an answer without a number proves nothing
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 8
+stored node 8 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 8 = ok
+reserve node 8 = 16
+stored node 16 = ok
+protect-request node 1 01b3747631 - = 0293090801ff707f3812e785cccb18178f2662
+verify-response node 1 4490ff0018aeb60cf739e160c05652 = accepted 45ff1819
+protect-request head 1 03b36c6564fff5 - = 0293090002ff49b94637f03dd47dde083179ffe503
+verify-request node 2 0293090002ff49b94637f03dd47dde083179ffe503 = unproven
+# Neither does one that is refused.
+protect-request node 2 01b3747631 - = 0293090901ff14d7f81a0b538380dc63e99c08
+verify-response node 2 44920105ff8a6c30c74213963a57 = refused bad-content
+protect-request head 2 03b36c6564fff5 - = 0293090102ff7716f009ab52e866c673e8f76f351b
+verify-request node 3 0293090102ff7716f009ab52e866c673e8f76f351b = unproven
+
+story The last numbers of a key
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 1048574 = ok
+reserve head 8 = 1048576
+stored head 1048576 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve node 8 = 8
+stored node 8 = ok
+protect-request head 1 01b3747631 - = 02950b0ffffe02ff7a5101e61b1e5f65eab5d6497a
+verify-request node 1 02950b0ffffe02ff7a5101e61b1e5f65eab5d6497a = accepted 01b3747631
+protect-request head 2 01b3747631 - = 02950b0fffff02ff2af382bc0ec1a6e4878a676be2
+verify-request node 2 02950b0fffff02ff2af382bc0ec1a6e4878a676be2 = accepted 01b3747631
+protect-request head 3 01b3747631 - = refused worn-out
+reserve head 1 = refused worn-out
+# The end of a key is the highest number that can be stored.
+stored node 2000000 = ok
+reserve node 1 = 1048576
+# The key of the other direction is not affected. But without a number there is no challenge.
+protect-response node 2 44 = 44920100ffb33e8b5a1bd894751f
+verify-response head 2 44920100ffb33e8b5a1bd894751f = accepted 44
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 1048576 = ok
+protect-request node 4 01b3747631 - = 0293090101ff01b474c25dfe9cbf4105e2499b
+verify-request head 4 0293090101ff01b474c25dfe9cbf4105e2499b = refused store-first
+
+story Parameters that make no context
+context a 404142434445464748494a4b4c4d4e - none 02 01 0 = refused bad-parameter
+context a 404142434445464748494a4b4c4d4e4f - none 0202020202020202 01 0 = refused bad-parameter
+context a 404142434445464748494a4b4c4d4e4f - none 02 0101010101010101 0 = refused bad-parameter
+context a 404142434445464748494a4b4c4d4e4f - none 02 02 0 = refused bad-parameter
+context a 404142434445464748494a4b4c4d4e4f - none - - 0 = refused bad-parameter
+context a 404142434445464748494a4b4c4d4e4f - aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 02 01 0 = refused bad-parameter
+context a 404142434445464748494a4b4c4d4e4f - none 02 01 1048577 = refused bad-parameter
+
+# A ciphertext has at most 4,096 bytes, its tag included.
+story Messages that are too long
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 8 = 8
+stored node 8 = ok
+protect-request head 1 02ff61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161 - = refused too-long
+verify-request node 1 0293090002ff6161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161 = refused too-long
+verify-request node 1 0293090002ff61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161 = refused not-authentic
+# Whose message it is comes first.
+verify-request node 1 0293090003ff6161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161 = refused unknown-context
+protect-request head 1 01b3747631 - = 0293090002ff4bb95e24a5f7c3b9deb78ebfec
+verify-response head 1 4493090002ff6161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161 = refused unknown-context
+verify-response head 1 44920100ff6161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161 = refused too-long
+# The size comes after the content, and before the numbers.
+protect-request head 1 45ff61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161 - = refused bad-content
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+protect-request head 1 02ff61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161 - = refused too-long
+verify-request head 1 0293090001ff6161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161 = refused too-long
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 1048576 = ok
+protect-request head 1 02ff61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161 - = refused too-long
+protect-request head 1 01b3747631 - = refused worn-out
+
+# The number of cases above.
+cases 804

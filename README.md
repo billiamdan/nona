@@ -2,7 +2,7 @@
 
 Software for assembling a secure, lean and extendable smart environment. A few **Head** nodes run local AI, hold context and policy and hand out tasks. Many **Extension** nodes on cheap controllers operate sensors, actuators and radio channels. One **secure perimeter** spans them, and it is made of keys, not of networks: two households with their own networks can share one perimeter, or a scoped part of one.
 
-**Status (12 December 2026):** restarted from scratch; designed, not built. The repository holds the decisions, a first architecture and a skeleton that builds and passes its tests. The next step is Phase 0 of the [roadmap](docs/roadmap.md).
+**Status (23 December 2026):** designed, and Phase 0 of the [roadmap](docs/roadmap.md) has begun. The first two pieces of the session layer exist, each specified once and written twice, in Rust and in C: one strict form of CBOR, and OSCORE, which protects every message from end to end. Nothing runs on a device yet. The [quality bar](docs/quality-bar.md) says how far each piece has been checked.
 
 ## Principles
 
@@ -35,21 +35,26 @@ Software for assembling a secure, lean and extendable smart environment. A few *
 | Path | What it holds |
 |---|---|
 | [spec/](spec/README.md) | The protocol specification and its test vectors: the contract between the implementations |
-| [crates/](crates/) | The Rust workspace: `nona-proto` (wire types), `nona-head` (the daemon `nonad`), `nona-cli` (the tool `nona`) |
+| [crates/](crates/) | The Rust workspace: `nona-cbor` (the encoding), `nona-coap` (messages), `nona-crypto` (the borrowed cryptography), `nona-oscore` (the protection of messages), `nona-proto` (wire types), `nona-head` (the daemon `nonad`), `nona-cli` (the tool `nona`) |
 | [firmware/](firmware/README.md) | The C firmware: portable `core`, platform `ports`, `boards` |
 | [docs/](docs/) | Brief, architecture, threat model, roadmap, decision records, open questions |
 | [reports/](reports/), [research_notes/](research_notes/README.md) | The research behind the decisions |
 
 ## Build and test
 
-The skeleton has no third-party dependencies. It needs the Rust toolchain named in `rust-toolchain.toml`, a C compiler and CMake.
+You need the Rust toolchain named in `rust-toolchain.toml`, a C compiler and CMake. The ciphers are borrowed: Cargo fetches those of the Rust side from RustCrypto, and CMake fetches those of the C side from Mbed TLS, in the versions pinned here ([ADR-0030](docs/decisions/0030-symmetric-cryptography.md)). So the first build needs the internet.
 
 ```bash
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cmake -S firmware/core -B build/firmware-core && cmake --build build/firmware-core && ctest --test-dir build/firmware-core --output-on-failure
+cargo test --workspace -- --ignored
 ```
+
+The last line gives the same messages to the Rust side and to the C side and compares what they say. It needs the C core, which the line before it builds.
+
+Two scripts prove what tests can only try: [firmware/core/proofs/prove.py](firmware/core/proofs/prove.py) for the C code, with CBMC, and [crates/prove.py](crates/prove.py) for the Rust code, with Kani. Nobody needs these tools to build Nona ([ADR-0032](docs/decisions/0032-proofs-of-the-protocol-code.md)).
 
 ## Documents
 
@@ -59,6 +64,7 @@ cmake -S firmware/core -B build/firmware-core && cmake --build build/firmware-co
 | [docs/architecture.md](docs/architecture.md) | Vocabulary, protocol stack, trust model, flows, failure behaviour |
 | [docs/threat-model.md](docs/threat-model.md) | Who attacks, what is protected, which control answers which threat |
 | [docs/roadmap.md](docs/roadmap.md) | The phased plan with exit demos, and the spikes that test the risky choices |
+| [docs/quality-bar.md](docs/quality-bar.md) | Which checks the session layer's code has to pass, and which it has passed |
 | [docs/decisions/](docs/decisions/README.md) | Every decision, with context, alternatives and consequences |
 | [docs/open-questions.md](docs/open-questions.md) | What is not decided or not known yet |
 | [reports/Secure perimeter protocol and stack options.md](reports/Secure%20perimeter%20protocol%20and%20stack%20options.md) | The research report: what exists, what is worth designing, with sources |
