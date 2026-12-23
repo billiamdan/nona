@@ -1,0 +1,52 @@
+; SPDX-License-Identifier: CC-BY-4.0
+;
+; Chapter 2, section 1: message protection (RFC 8610).
+;
+; None of these structures is ever sent. Both ends build them and put them into
+; the key derivation or into the authentication of a message. They are those of
+; RFC 8613 and RFC 9052, with the values that Nona uses.
+
+; What a key or the Common IV is derived from: RFC 8613, section 3.2.1.
+info = key-info / iv-info
+
+key-info = [
+  id: node-id,               ; of the node that protects with this key
+  id_context: id-context / null,
+  alg_aead: aead,
+  type: "Key",
+  L: 16,                     ; the length of a key of the algorithm
+]
+
+iv-info = [
+  id: h'',
+  id_context: id-context / null,
+  alg_aead: aead,
+  type: "IV",
+  L: 13,                     ; the length of a nonce of the algorithm
+]
+
+; What is authenticated together with the ciphertext: RFC 9052, section 5.3.
+enc-structure = [
+  context: "Encrypt0",
+  protected: h'',
+  external_aad: bstr .cbor aad-array,
+]
+
+; RFC 8613, section 5.4. A response has the values of its request here, which
+; binds it to that request.
+aad-array = [
+  oscore_version: 1,
+  algorithms: [aead],
+  request_kid: node-id,      ; the node that sent the request
+  request_piv: partial-iv,   ; the number of the request
+  options: h'',
+]
+
+aead = 10                    ; AES-CCM-16-64-128
+
+node-id = bstr .size (0..7)
+
+id-context = bstr .size (0..32)
+
+; The number of a message, in the fewest bytes that hold it; 0 is h'00'.
+partial-iv = bstr .size (1..5)

@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! What changes in a context: the numbers, what has been accepted, and what may
+//! go back to the other node as a proof.
+//!
+//! These are the rules of `spec/02-session.md`, sections 1.3 to 1.5 and 1.7,
+//! and nothing else. There is no cryptography here, so that they can be tested
+//! by themselves.
+
+use nona_crypto::Limits;
+
+use crate::Refusal;
+use crate::bytes::{Few, Shortest};
+
+#[cfg(kani)]
+pub(crate) mod proofs;
+
+/// From this size on, an Echo value belongs to an application. The values that
+/// prove a start are shorter, so that neither is mistaken for the other.
+const MIN_ECHO_SIZE: usize = 8;
+/// No Echo value is longer (RFC 9175, section 2.2.1).
+const MAX_ECHO_SIZE: usize = 40;
+
+/// Whether this can be the Echo value of an application.
+pub(crate) fn is_of_application(echo: &[u8]) -> bool {
+    (MIN_ECHO_SIZE..=MAX_ECHO_SIZE).contains(&echo.len())
+}
+
+#[derive(Debug)]
+#[cfg_attr(test, derive(Clone, Hash))]
+pub(crate) struct State {
+    limits: Limits,
+    /// The stored number with which the node started.
+    start: u64,
+    /// The highest number known to be stored. All numbers below may be used.
+    stored: u64,
+    /// The highest number that the caller was told to store.
+    reserved: u64,
+    /// The number of the next message.
+    next: u64,
+    /// The lowest number that a request may still have.
+    lowest: u64,
+    /// No request from before the start has a number of `lowest` or higher.
+    proven: bool,
+    /// The last short Echo value that the other node sent, or nothing.
+    echo: Few<{ MIN_ECHO_SIZE - 1 }>,
+    /// How many messages were not authentic.
+    failures: u32,
+}
+
+impl State {
+    pub(crate) fn new(stored: u64, limits: Limits) -> Result<Self, Refusal> {
+        if stored > limits.messages {
+            return Err(Refusal::BadParameter);
+        }
+        Ok(State {
+            limits,
+            start: stored,
+            stored,
+            reserved: stored,
+            next: stored,
+            lowest: 0,
+            // A node that never stored a number has never accepted anything.
+            proven: stored == 0,
+            echo: Few::NONE,
+            failures: 0,
+        })
+    }
+
+    /// The number to store so that `count` more messages can be protected. No
+    /// lower one ever follows it, because it may be on its way to the storage.
+    pub(crate) fn reserve(&mut self, count: u32) -> Result<u64, Refusal> {
+        if self.next >= self.limits.messages {
+            return Err(Refusal::WornOut);
+        }
+        let end = self.next.saturating_add(count.max(1).into());
+        let end = end.min(self.limits.messages);
+        self.reserved = self.reserved.max(self.stored).max(end);
+        Ok(self.reserved)
+    }
+
+    /// This number is stored now.
+    pub(crate) fn stored(&mut self, number: u64) {
+        self.stored = self.stored.max(number.min(self.limits.messages));
+    }
+
+    /// The number of the next message, if it may be used.
+    pub(crate) fn next(&self) -> Result<u64, Refusal> {
+        if self.next >= self.limits.messages {
+            return Err(Refusal::WornOut);
+        }
+        if self.next >= self.stored {
+            return Err(Refusal::StoreFirst);
+        }
+        Ok(self.next)
+    }
+
+    /// The next message is about to be protected, so its number is used up.
+    pub(crate) fn use_next(&mut self) {
+        self.next = self.next.saturating_add(1);
+    }
+
+    /// Whether a message from the other node may be opened.
+    pub(crate) fn may_open(&self) -> Result<(), Refusal> {
+        if self.failures >= self.limits.failures {
+            return Err(Refusal::WornOut);
+        }
+        // Every start has to cost numbers. Otherwise two of them could look the
+        // same, and forged messages could be tried out without end.
+        if self.stored <= self.start {
+            return Err(Refusal::StoreFirst);
+        }
+        Ok(())
+    }
+
+    /// A message was not authentic.
+    pub(crate) fn failed(&mut self) {
+        self.failures = self.failures.saturating_add(1);
+    }
+
+    /// Whether a request with this number would be newer than all before it.
+    pub(crate) fn may_accept(&self, number: u64) -> Result<(), Refusal> {
+        if number < self.lowest {
+            return Err(Refusal::NotNew);
+        }
+        Ok(())
+    }
+
+    /// An authentic request had this number.
+    pub(crate) fn accepted(&mut self, number: u64) {
+        self.lowest = self.lowest.max(number.saturating_add(1));
+    }
+
+    /// Whether a request that was just accepted is certain to be from after the
+    /// start. `echo` is the value of its Echo option.
+    pub(crate) fn is_proven(&mut self, echo: Option<&[u8]>) -> bool {
+        self.proven = self.proven || echo == Some(self.challenge().as_slice());
+        self.proven
+    }
+
+    /// The value that proves a request when it comes back in an Echo option.
+    pub(crate) fn challenge(&self) -> Shortest {
+        Shortest::integer(self.start)
+    }
+
+    /// The other node has put this Echo value into an answer. If it is a short
+    /// one, it is the only one that may go back from now on.
+    pub(crate) fn note_echo(&mut self, value: &[u8]) {
+        match Few::join(&[value]) {
+            Some(short) if !value.is_empty() => self.echo = short,
+            _ => {}
+        }
+    }
+
+    /// Whether a request may contain this Echo value. Under another key, or
+    /// before it was asked for, a short one could prove an old request later.
+    pub(crate) fn may_echo(&self, value: &[u8]) -> bool {
+        is_of_application(value) || (!value.is_empty() && value == self.echo.as_slice())
+    }
+
+    /// The other node has answered request number `request` with a message that
+    /// has the number `response`. If the request was sent after the start, so
+    /// was the response, and with it everything that has a higher number.
+    pub(crate) fn answered(&mut self, request: u64, response: u64) {
+        if !self.proven && request >= self.start {
+            self.accepted(response);
+            self.proven = true;
+        }
+    }
+}

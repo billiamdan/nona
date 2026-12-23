@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# The repository uses the SHA-256 object format. actions/checkout supports it
+# from v6.0.3 on; earlier versions fail at checkout.
+jobs:
+  head:
+    name: Head (Rust)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # rustup reads rust-toolchain.toml and installs the pinned toolchain.
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+
+  firmware-core:
+    name: Firmware core (C, host build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Downloads TF-PSA-Crypto and compares its checksum (ADR-0030).
+      - run: cmake -S firmware/core -B build/firmware-core
+      - run: cmake --build build/firmware-core --parallel 4
+      - run: ctest --test-dir build/firmware-core --output-on-failure
+
+  both-sides:
+    name: Rust against C
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: cmake -S firmware/core -B build/firmware-core
+      - run: cmake --build build/firmware-core --parallel 4
+      # The tests that talk to the C core are marked "ignored" on the Rust side.
+      - run: cargo test --workspace --locked -- --ignored

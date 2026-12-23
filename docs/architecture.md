@@ -1,0 +1,308 @@
+# Architecture
+
+**Status (23 December 2026):** a first design. Only the encoding and the protection of messages are built so far. Statements that rest on the owner's decisions are settled. Statements marked *proposed* are recommendations under review, and the spikes in the [roadmap](roadmap.md) test the risky ones. Section 22 says which is which. The reasoning is in the [decision records](decisions/README.md).
+
+## 1. The idea
+
+Nona's perimeter is made of keys, not of networks. Every node holds its own key and a credential signed inside its owner's trust domain. Two nodes that need to talk authenticate each other and encrypt everything between them, whatever carries the bytes. A Wi-Fi network, a radio gateway, a cable and a relay on the internet are then only paths, and none of them is trusted. That is what lets one perimeter cover several networks, and lets two households join without merging their networks.
+
+## 2. Vocabulary
+
+"Head", "Extension" and "secure perimeter" are the owner's terms. The rest are proposed ([ADR-0003](decisions/0003-node-roles-and-vocabulary.md)).
+
+| Term | Meaning |
+|---|---|
+| **Head** | A node that runs the deterministic core: registry, sessions, policy gate, leases, event log, egress gate. It may also run local AI. A household has a few. |
+| **Extension** | A node on a cheap controller that operates sensors, actuators, motors and radio channels. |
+| **Client** | A person's device (phone, laptop, wall panel). It authenticates as that person. |
+| **Realm** | One trust domain: one root key and one owner, a person or a household. |
+| **Site** | A physical place with its own network. A realm can have several. |
+| **Perimeter** | The nodes that can act on each other: a realm's own nodes, plus the parts of other realms that grants open. |
+| **Grant** | A signed, scoped, expiring right that one realm gives another. |
+| **Capability** | One property, action or event that a node offers. |
+| **Descriptor** | A node's own description of its capabilities, as one compact record. |
+| **Home Head** | The one Head an Extension currently answers to. |
+| **Lease** | The signed, expiring record that says which Head is home, with an epoch number. |
+| **Rule table** | A signed, bounded list of rules that an Extension runs by itself. |
+| **Link** | Anything that carries frames between two nodes: Wi-Fi, ESP-NOW, Bluetooth LE, LoRa, serial, RS-485, CAN. |
+| **Gateway** | A node that relays frames between two links and cannot read them. |
+| **Carrier** | A path between Heads at different sites: a direct address, a relay, an onion service. |
+| **Bridge** | A service beside a Head that presents bought devices of another protocol as capabilities. |
+| **Gate** | The deterministic policy check that every request passes before it reaches a node. |
+| **Egress gate** | The single mediated exit for requests that leave the perimeter. |
+
+## 3. The shape of a perimeter
+
+```text
+                Realm A (root key A)                            Realm B (root key B)
+ +------------------- Site A1 --------------------+            +------- Site B1 -------+
+ |                                                |            |                       |
+ |  Client ---- Head A1 ==========================|== carrier =|=== Head B1            |
+ |  (phone)      |  |  \                          |   grants   |      |                |
+ |               |  |   bridge -- Zigbee devices  |  A->B B->A |   Extension           |
+ |               |  |                             |            |                       |
+ |               |  +-- Wi-Fi --- Extension       |            +-----------------------+
+ |               |
+ |               +----- Wi-Fi --- Extension (gateway) --- ESP-NOW --- Extension
+ |                                        \
+ |                                         +----- LoRa ----- Extension
+ +------------------------------------------------+
+        || carrier
+ +---- Site A2 ----+
+ |  Head A2        |
+ |    |            |
+ |  Extension      |
+ +-----------------+
+```
+
+Realm A is one owner with two sites: its Heads share one root and trust each other fully. Realm B is another household. The two realms are joined by a grant in each direction, and each can withdraw its own. Only Heads and Clients cross between sites. An Extension never does.
+
+## 4. Design rules
+
+1. **Security belongs to the two endpoints.** An Extension and its home Head authenticate each other and protect every message between them. Nothing in the middle is trusted.
+2. **An Extension answers to one Head.** Everyone else reaches it by asking that Head, so one gate sees every request.
+3. **The core is deterministic.** Manual control, schedules and rules work with every AI service stopped. A model only proposes.
+4. **One exit.** Whatever leaves the perimeter leaves through a Head's egress gate.
+5. **A site stands alone.** Links to other sites and to the internet add reach. Nothing needs them to operate.
+6. **Borrow the primitives, design the semantics.** Cryptography, encodings and transports are standards. Nona designs what ties them into a perimeter.
+7. **The node core is a library.** Chips, radios and operating systems sit behind ports.
+8. **The specification is the contract.** The Rust Head and the C firmware are both checked against it.
+
+## 5. The protocol stack
+
+The owner chose IETF building blocks with a thin Nona layer on top ([ADR-0014](decisions/0014-protocol-strategy.md)).
+
+| Layer | Standard | What Nona adds |
+|---|---|---|
+| Capability model | The vocabulary of SDF (RFC 9880): properties, actions, events | The descriptor: one compact CBOR record per node, with a risk tier on every action |
+| Node interface | CoAP (RFC 7252), Observe (RFC 7641), block-wise transfer (RFC 7959) | A fixed set of resources: descriptor, properties, actions, events, lease, rules, update |
+| Payloads | CBOR (RFC 8949), specified in CDDL (RFC 8610) | One strict form of it, which every reader enforces ([ADR-0029](decisions/0029-one-strict-encoding.md), *proposed*), and the message schemas |
+| Message protection | OSCORE (RFC 8613) | A profile: the algorithms, rising numbers, and what a node does after a restart ([ADR-0031](decisions/0031-how-nona-uses-oscore.md), *proposed*) |
+| Key establishment | EDHOC (RFC 9528) with its pre-shared-key method (a finished draft), used with CoAP and OSCORE as in RFC 9668 | Two profiles: method, cipher suite, credential type |
+| Credentials and signed records | CBOR Web Tokens (RFC 8392) with proof-of-possession keys (RFC 8747), signed with COSE (RFC 9052, RFC 9053) | The claims: realm, role, tags, epoch. Leases, rule tables, grants and update manifests as signed records |
+| Framing | CoAP over UDP on IP links | The link contract for links that are not IP: frames, fragmentation, relaying |
+| Links | Wi-Fi and Ethernet, ESP-NOW, Bluetooth LE, LoRa, serial, RS-485, CAN | One adapter per link |
+
+There are two session profiles ([ADR-0027](decisions/0027-post-quantum-sessions.md)). Both use EDHOC with a pre-shared key, one key for each pair of node and Head:
+
+- **`nona-0`** adds a P-256 exchange (cipher suite 2: AES-CCM-16-64-128, SHA-256). Its four messages take 92 bytes, which fits every link in scope.
+- **`nona-1`** adds P-256 and ML-KEM-768 together. It takes about 2.4 KB and keeps recorded traffic secret even from someone who later steals the shared key and has a quantum computer. It is meant for Wi-Fi, cables and the paths between Heads, and now and then for the narrow links.
+
+The profile first proposed, with static Diffie-Hellman keys on both sides, has no way to become post-quantum. It was dropped before anything was built on it.
+
+The code for CBOR, CoAP, OSCORE and EDHOC is Nona's own, in Rust and in C, because no existing library covers what is needed. It is held to a written [quality bar](quality-bar.md) and tested against other people's implementations. The cryptographic primitives are always borrowed ([ADR-0026](decisions/0026-own-protocol-libraries.md)): the ciphers and the key derivation come from RustCrypto on the Head and from Mbed TLS on the node ([ADR-0030](decisions/0030-symmetric-cryptography.md)).
+
+The recorded fallback is a Noise handshake with a Nona message layer. Everything above the session (credentials, descriptor, lease, rules, grants) is specified so that it does not depend on which handshake carries it.
+
+## 6. What is borrowed and what is designed
+
+Every standard in the table above is borrowed whole, and so are the cryptographic primitives, the policy language, NAT traversal, model serving, the update mechanism and the Zigbee stack. Eight things are designed, because no existing system supplies them together ([report](../reports/Secure%20perimeter%20protocol%20and%20stack%20options.md)):
+
+| Design | What is new in it | Record |
+|---|---|---|
+| Realm credential | A transport-neutral credential for Heads, Extensions and Clients, with roles, tags and epochs | [ADR-0017](decisions/0017-credentials-and-revocation.md) |
+| Grant between realms | A scoped, expiring right naming another realm, enforced only at the granting realm's Heads | [ADR-0004](decisions/0004-realms-and-grants.md) |
+| Onboarding ceremony | One flow that gives a blank node its credential, its link settings and its first rules, over any byte pipe | [ADR-0021](decisions/0021-onboarding.md) |
+| Home-Head lease and event log | Ownership the node itself enforces; handover and takeover without consensus | [ADR-0005](decisions/0005-home-head-and-leases.md) |
+| Rule table | A signed, versioned, bounded rule format in the node's own vocabulary | [ADR-0006](decisions/0006-extension-autonomy.md) |
+| Capability descriptor | One record compiled into model tools, a policy schema and the rule vocabulary | [ADR-0018](decisions/0018-capability-descriptors.md) |
+| Link contract | Framing, fragmentation and relay rules that assume nothing of the link | [ADR-0009](decisions/0009-links.md) |
+| Action gate and egress gate | Risk tiers, confirmation by an authenticated person, one mediated exit | [ADR-0007](decisions/0007-ai-proposes-gate-decides.md), [ADR-0011](decisions/0011-egress-through-a-head.md) |
+
+## 7. Identity and trust
+
+A realm is a root key pair. The root signs a credential for each Head. A Head signs a credential for each Extension and each Client it admits. The chain is never deeper than that. Every credential binds a public key that was generated on its own device to the realm, a role, a set of group tags and an epoch. Private keys never leave the device that made them.
+
+- **Heads can admit nodes by themselves**, so a site can grow while every other site is unreachable, and the root key can stay off the machines that are always on. Where the root key lives and how it is recovered is the most important open question.
+- **An Extension verifies one thing:** that the Head talking to it holds a credential signed by the root it stored at onboarding, at an epoch no older than the newest it has seen.
+- **A Head verifies an Extension** against the registry it shares with the realm's other Heads. Withdrawing a node is a registry change. Withdrawals replicate as a set that only grows, so a Head that was offline cannot bring a withdrawn right back.
+- **Extensions have no trustworthy clock.** On a node, validity is expressed in epochs and countdown timers. Heads have clocks and use short lifetimes for Clients.
+- **Hardware key protection is a profile, not a requirement.** The default keeps the key in flash. A hardened profile with secure boot, flash encryption and a sealed key is opt-in and irreversible ([ADR-0022](decisions/0022-node-key-protection.md)). The trust model limits the damage either way: an extracted key carries one node's narrow rights and is withdrawn at one Head.
+
+## 8. Sessions
+
+A session is an OSCORE security context between an Extension and its home Head, set up by an EDHOC handshake.
+
+- **The Extension starts it.** It knows where its Head is, and it may be asleep when the Head would want to call. After that, either side sends requests: OSCORE lets both ends act as client and server under one context.
+- **The session ends at the Head.** A gateway in between relays ciphertext. OSCORE is built to pass through intermediaries.
+- **A session outlives sleep.** A battery node keeps its context in memory that survives deep sleep and wakes without a new handshake. If that memory is lost, the key is still in flash, and with it a number above all that the node has used. The node goes on from there. It has forgotten which requests it has carried out, so it acts on nothing until the other side has proved that a request is new. That costs one extra round trip ([ADR-0031](decisions/0031-how-nona-uses-oscore.md), *proposed*).
+- **It starts from a key that only the two share,** created at onboarding and replaced after every handshake. One stolen node exposes its own pair and nothing else. A node meets a further Head through its home Head's introduction or through a full handshake with credentials ([ADR-0027](decisions/0027-post-quantum-sessions.md)).
+- **Credentials travel by value once, by reference afterwards.** The full credential crosses the link at onboarding. Later handshakes name it by key identifier.
+- **The same session joins Heads and Clients to Heads**, over carriers and local networks, with the same credentials. Whether it is good enough for bulk synchronisation between Heads is something spike S4 checks.
+
+## 9. Links and gateways
+
+The link contract assumes nothing of what is below it: frames may be small, lost, repeated, reordered and readable by anyone. On an IP link a CoAP message travels in a UDP datagram. On any other link the contract carries one CoAP message per frame and fragments it when the link's frame is smaller. Every adapter implements the same few operations.
+
+| Link | Frame it offers | Planned in |
+|---|---|---|
+| UDP over Wi-Fi or Ethernet | A datagram | Phase 0 (host), Phase 1 |
+| USB serial | A byte stream, framed by the adapter | Phase 1 (onboarding) |
+| ESP-NOW | 250 bytes, or 1,470 between nodes that both support the newer version | Phase 3 |
+| LoRa | Tens of bytes, under a duty-cycle limit | Phase 3 |
+| RS-485, CAN | A byte stream or very small frames | Phase 3 |
+| Bluetooth LE | Depends on the mode | After Phase 3 |
+
+A gateway is a node with a relay capability. It forwards frames between its links and its own Head, sees addresses and ciphertext, and holds no key for the traffic it relays. Live audio and video never use narrow links ([ADR-0010](decisions/0010-control-and-files-first.md)).
+
+## 10. What a node offers
+
+An Extension describes itself in one CBOR record, the descriptor: its properties (readable, writable, observable values), actions (things it can do, with typed and ranged arguments and a risk tier) and events, plus facts about the instance (board, firmware hash, links, sleep pattern). The Head compiles each descriptor into four things: tools for a model, the schema the gate checks requests against, the vocabulary of that node's rule table, and the controls in the app. The hash of a descriptor is pinned when the node is admitted. A node that later presents a different descriptor is set aside until the owner approves it.
+
+A node exposes a small, fixed set of CoAP resources. The exact paths belong to the specification; the shape is:
+
+| Resource | Methods | Purpose |
+|---|---|---|
+| Descriptor | GET | The node's capabilities |
+| Property | GET, PUT, Observe | Read, write or follow one value |
+| Action | POST | Invoke one action with arguments |
+| Events | Observe | The node's event stream |
+| Lease | GET, PUT | Read or renew the home Head's lease |
+| Rules | GET, PUT | Read or replace the rule table |
+| Update | PUT with block-wise transfer | Receive a firmware image and its manifest |
+
+A model never sees text that a node wrote. The Head generates tool names and descriptions from the descriptor's typed fields and from names the owner gave.
+
+## 11. Home Head, lease, several Heads
+
+Each Extension has exactly one home Head at a time ([ADR-0005](decisions/0005-home-head-and-leases.md)). The home Head holds a lease on the node: a signed record with an epoch number and a lifetime, renewed over the session. The node itself enforces it.
+
+- **Handover.** The old home signs a transfer that names the new home with the next epoch.
+- **Takeover.** When the lease has run out by the node's own timer, the node accepts another Head of its realm that presents a higher epoch, and from then on refuses the old one. The node is the lock on its own ownership, so the Heads never have to agree among themselves in real time and no consensus protocol is needed.
+- **Reaching a node from elsewhere.** Any other Head, and any other realm under a grant, asks the home Head. The home Head's gate decides.
+
+Heads of one realm share a signed, append-only event log: registry changes, policy, leases, withdrawals, requests and their outcomes. Each entry is signed by the Head that wrote it; the last writer wins per record. The log is also the audit trail.
+
+## 12. Autonomy
+
+A node with no Head in reach keeps working from its rule table ([ADR-0006](decisions/0006-extension-autonomy.md)): a bounded list of trigger, condition and action entries that refer only to the node's own capabilities, its timers and the state of its lease. A fixed interpreter in the firmware evaluates it; no code is shipped to the node. The home Head signs the table and numbers it so that an older table cannot be replayed, and the gate checks it before it is sent. Fail-safe behaviour is a rule like any other: a heater that switches off when its Head has been silent for an hour. Programs in a sandbox are a later tier for larger chips.
+
+## 13. The gate and the AI
+
+Every request to a node passes one gate, whoever makes it: a person through a Client, a schedule, a rule on the Head, a model acting for a person, another Head, another realm under a grant ([ADR-0007](decisions/0007-ai-proposes-gate-decides.md)). The gate evaluates policy written in Cedar ([ADR-0019](decisions/0019-policy-engine.md)) and answers permit, deny or hold for confirmation.
+
+- **A model is one more principal, with the narrowest rights.** It runs as a separate process and holds no key. Its only output is a typed request built from the descriptors.
+- **Confirmation comes from a person, on a separate channel.** The gate asks an authenticated Client and shows what will happen in words the Head generated. A model cannot assert its own approval.
+- **Every action carries a risk tier.** The proposed default: a model may read and may do routine things, needs confirmation for consequential things, and can never do critical ones.
+- **What a model writes for later is a proposal with its origin attached.** It never widens a permission.
+
+## 14. Egress
+
+Extensions never talk to the internet. Everything that leaves the perimeter goes through a Head's egress gate: denied by default, allowed by class under policy, and recorded ([ADR-0011](decisions/0011-egress-through-a-head.md)). The owner allowed four classes: the owner's own remote access, cloud AI as a fallback, internet data lookups, and notifications and messaging. Credentials for outside services live only on a Head, and the egress gate attaches them; a model never holds one. Each crossing leaves an audit entry with its metadata and a hash of its payload.
+
+## 15. Several sites, several realms
+
+Only Heads and Clients cross between sites, over carriers ([ADR-0020](decisions/0020-inter-site-connectivity.md)). The owner chose three: a direct address (a forwarded port or public IPv6), a relay on a server the owner rents, and Tor onion services. A carrier is as untrusted as any link, because the session between the two Heads is authenticated with realm credentials end to end.
+
+One owner's sites share a root, so their Heads replicate one log and can take over each other's nodes when frames can reach them. Separate owners join by grants ([ADR-0004](decisions/0004-realms-and-grants.md)). A grant is signed inside realm A and names realm B, a set of nodes and capabilities, limits and an expiry. B's Head presents it to A's Head. A's Head checks the grant and A's own policy and, if both allow, performs the action itself. Extensions never see a foreign credential. Withdrawing a grant is a local act in the realm that gave it.
+
+## 16. Onboarding, update, reset
+
+- **Onboarding** ([ADR-0021](decisions/0021-onboarding.md)). One ceremony, defined once for any byte pipe. The first implementation uses the USB cable, where physical possession is the authentication: the node generates its key, shows its descriptor, the owner approves, and the Head returns the credential, the realm's root public key, the first lease, link settings and the first rule table. A node that has not been admitted does nothing except wait.
+- **Update** ([ADR-0023](decisions/0023-firmware-update.md)). A signed manifest and an image arrive over the session. The platform's two-slot mechanism installs it. The node confirms the new image only after it has re-established its session with its home Head; otherwise it rolls back.
+- **Reset.** A physical action wipes key and credential and returns the node to the unadmitted state. Handing a node to another owner is a reset followed by onboarding; whether more is needed is an open question.
+
+## 17. Inside a Head
+
+```text
+   people                      models                     bridges
+   CLI, web app                (separate processes)       (separate processes)
+        |                           |                          |
+ +------v---------------------------v--------------------------v------+
+ |                       nonad (Rust, one process)                    |
+ |                                                                    |
+ |   interfaces --> gate (policy) --> dispatcher --> sessions --> links
+ |        ^              |    ^            |                          |
+ |   tool builder      audit  |         leases, rules                 |
+ |                            |                                       |
+ |          registry and event log (signed, replicated)               |
+ |                                                                    |
+ |   egress gate --> outside services      carriers --> other Heads   |
+ +--------------------------------------------------------------------+
+```
+
+Everything that holds a key or makes a decision is inside `nonad`. Models, speech services, bridges and the web interface's static files are replaceable processes around it, and they reach nodes only through the gate. A Head is defined by this core, not by its model, so a second Head can be a small board that runs the core alone.
+
+## 18. Inside an Extension
+
+```text
+ board    pins, drivers, the descriptor
+ -----    -------------------------------------------------------------
+ core     capabilities, rule interpreter, lease, session (EDHOC, OSCORE),
+          CoAP, link contract                     portable C, no platform headers
+ -----    -------------------------------------------------------------
+ port     time, randomness, storage, keys, link adapters
+ -----    -------------------------------------------------------------
+ host     ESP-IDF first, Zephyr later; POSIX for the simulated node
+```
+
+The same core, built for a development machine with the POSIX port, is the simulated node that the tests and the first milestone use ([ADR-0016](decisions/0016-firmware-foundation.md)).
+
+## 19. Flows
+
+**A person switches a light.**
+
+1. The person's Client authenticates to a Head with its credential and sends the request.
+2. The gate evaluates it: this person, this action, this node. Permit.
+3. If this Head is the node's home, it sends the action over the session. If not, it passes the request to the home Head, whose gate decides again.
+4. The node checks that the session is valid and the lease is current, acts, and replies. A change of state reaches observers.
+5. The Head records the request, the decision and the outcome in the event log.
+
+**A model proposes.**
+
+1. A person asks in plain language. Ordinary commands are matched by code, with no model.
+2. Otherwise the model receives the tools the gate would not always deny, and the current state, injected by code.
+3. The model emits one typed request.
+4. The gate evaluates it for the principal "model acting for this person". It permits, denies, or holds and asks the person on their Client.
+5. From there the flow is the one above.
+
+**No Head in reach.**
+
+1. The lease runs out by the node's own timer.
+2. The node keeps evaluating its rule table. Fail-safe rules fire.
+3. The node keeps trying its home Head and will accept another Head of its realm that presents a higher epoch.
+
+**Another household uses a granted capability.**
+
+1. B's Head connects to A's Head over a carrier. Each authenticates the other; A's Head knows B's root from the grant.
+2. B's Head sends the request and names the grant.
+3. A's gate checks the grant (scope, expiry, not withdrawn) and A's own policy.
+4. A's Head performs the action as itself and returns the result. Both sides record it.
+
+## 20. Failure behaviour
+
+| What fails | What keeps working | What stops |
+|---|---|---|
+| The internet connection | Everything inside each site | Egress, and reaching other sites over carriers that need the internet |
+| The carrier between two sites | Each site by itself | Requests across sites, grants in use, log replication until the carrier returns |
+| A node's home Head | The node's rule table, fail-safe rules included. After the lease runs out, another Head of the realm takes over if frames can reach the node | Remote control of that node until takeover |
+| Every Head at a site | The rule tables of that site's nodes | Everything else at that site |
+| The AI services | Manual control, schedules, rules, the app | Requests in plain language that code cannot match |
+| A gateway | Nodes that have another path | Nodes behind it fall back to their rule tables |
+| An Extension is stolen or opened | Everything else. Its credential is withdrawn at its Head | Nothing, apart from that node |
+| A Head is compromised | Other realms, and the root key if it was kept elsewhere | Trust in that Head until the realm raises its epoch and re-issues credentials |
+| The root key is lost | The running system | Admitting new Heads. Recovery is an open question |
+| Power is lost during an update | The previous firmware image | Nothing |
+
+## 21. Not in the first version
+
+| Left out | Why |
+|---|---|
+| Live audio and video, voice, cameras | Control and files come first ([ADR-0010](decisions/0010-control-and-files-first.md)) |
+| Programs running on nodes | The rule table covers the first need; a sandbox costs memory that small chips lack |
+| Rules that span two nodes with no Head | They need authenticated messages between nodes, and the group mode of OSCORE is not yet an RFC |
+| Relaying through more than one gateway | One hop covers the first sites |
+| Onboarding without a cable | Needs a password-authenticated exchange; the cable is enough to start |
+| The hardened key profile | Irreversible on the chip; the owned devices are inspected first |
+| Bridges to Matter, ESPHome and Home Assistant | Zigbee is the only bought-device family asked for ([ADR-0012](decisions/0012-interoperability-order.md)) |
+| Native phone apps | A web app served by a Head comes first ([ADR-0024](decisions/0024-human-interfaces.md)) |
+| A post-quantum exchange on every reconnection over LoRa | About 2.4 KB costs minutes of waiting there. It runs now and then instead; the everyday handshake rests on the shared key ([ADR-0027](decisions/0027-post-quantum-sessions.md)) |
+| A Zephyr port | It is the second host, after ESP-IDF |
+
+## 22. What is settled and what is proposed
+
+**Settled by the owner:** the node roles; one root per household with grants between households; one home Head per Extension; local rules first; the AI proposes and policy decides; the four attackers in scope; the set of links; control and files before media; the four kinds of egress; Zigbee as the first bought-device family; a permissive licence; IETF building blocks with a thin Nona layer; Nona's own protocol libraries over borrowed cryptography; the session profiles `nona-0` and `nona-1`; two signatures on long-lived records; a Rust Head and C firmware; the three carriers; a command-line tool, then a web app.
+
+**Proposed, awaiting review:** the vocabulary beyond the owner's terms; the strict form of CBOR; how Nona uses OSCORE; the credential format and the epoch scheme; the mechanics of leases, rule tables, grants and onboarding; the descriptor's shape; Cedar as the policy engine; the risk tiers and their defaults; ESP-IDF and Zephyr as hosts; the key-protection profiles; the update flow; the repository layout.
+
+**Still to be tested:** what a classical and a post-quantum handshake cost on an ESP32-S3 in time and memory (spike S1); a session through a gateway with fragmentation and sleep (S3); the carriers behind real home routers (S4); Cedar's cost in process (S5); the fuse state of the owned boards (S6).

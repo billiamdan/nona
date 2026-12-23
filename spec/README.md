@@ -1,0 +1,62 @@
+# The Nona specification
+
+**Status (23 December 2026):** an outline, and two written sections: the encoding, in [chapter 0](00-conventions.md), and the protection of messages, in [chapter 2](02-session.md). Protocol version 0 means that nothing is stable.
+
+This folder is the contract between the implementations: the Rust Head in [crates/](../crates/) and the C firmware in [firmware/](../firmware/README.md). Neither is the reference. A change to anything that crosses a wire or is signed starts here, with test vectors, and then reaches both ([ADR-0015](../docs/decisions/0015-rust-head-c-firmware.md)).
+
+## What the specification is
+
+A thin layer over IETF standards ([ADR-0014](../docs/decisions/0014-protocol-strategy.md)). It profiles them, which means it says which options are used, and it defines the eight things the standards do not: the realm credential, grants, onboarding, the lease, the rule table, the descriptor, the link contract and the gates' records. It defines no cipher and no handshake, and its encoding is a strict subset of CBOR.
+
+## Planned chapters
+
+| # | Chapter | Defines | First needed in |
+|---|---|---|---|
+| 0 | [Conventions](00-conventions.md) | The encoding (written); notation, identifiers, versioning, error reporting | Phase 0 |
+| 1 | Credentials | The claims of a realm credential; the chain from root to Head to node; epochs; withdrawal | Phase 0 |
+| 2 | [Session](02-session.md) | The protection of messages with OSCORE, and what a node does after a restart (written); the EDHOC profiles `nona-0` and `nona-1`; the shared key and its replacement; who initiates; state across sleep | Phase 0 |
+| 3 | Node interface | The CoAP resources of a node and their payloads | Phase 0 |
+| 4 | Descriptor | Properties, actions, events, risk tiers, instance facts; the registry of semantic types | Phase 0 |
+| 5 | Onboarding | The ceremony's messages over any byte pipe; reset | Phase 1 |
+| 6 | Lease | The lease record; renewal, handover, takeover | Phase 2 |
+| 7 | Rule table | The rule format, its limits, its versioning and signature | Phase 2 |
+| 8 | Update | The manifest; confirmation and rollback | Phase 2 |
+| 9 | Links | Frames, fragmentation, relaying; one section per link | Phase 3 |
+| 10 | Between Heads | The event log, its replication, the withdrawal set | Phase 6 |
+| 11 | Grants | The grant record; presentation and evaluation between realms | Phase 7 |
+| 12 | Audit | The records the action gate and the egress gate write | Phase 5 |
+
+## Conventions
+
+- **Schemas are CDDL** (RFC 8610), one `.cddl` file beside each chapter. Prose explains; the CDDL and the vectors decide.
+- **Every message body, record and signed structure is CBOR** (RFC 8949) in one strict form, with small integers as map keys. A reader refuses any other form ([chapter 0](00-conventions.md), [ADR-0029](../docs/decisions/0029-one-strict-encoding.md)).
+- **Every key and signature names its algorithm,** no length is fixed, and a signed record has room for more than one signature ([ADR-0028](../docs/decisions/0028-two-signatures-on-long-lived-records.md)).
+- **Every chapter ships with test vectors** in [vectors/](vectors/README.md), negative cases included.
+- **Version.** One number, carried where both sides can see it before they commit to anything. It is 0 until the first milestone is demonstrated, and it is declared in exactly two places that a test keeps equal: `PROTOCOL_VERSION` in `crates/nona-proto/src/lib.rs` and `NONA_PROTOCOL_VERSION` in `firmware/core/include/nona/nona.h`.
+- **Words of requirement** (must, must not, should, may) carry the meanings of RFC 2119 and RFC 8174.
+
+## Standards the specification builds on
+
+| Standard | Used for |
+|---|---|
+| RFC 7252 | CoAP, the request and response protocol of a node |
+| RFC 8132 | FETCH, PATCH and iPATCH, three more methods of CoAP |
+| RFC 7641 | Observe: following a property or the event stream |
+| RFC 7959 | Block-wise transfer: files, rule tables, firmware images |
+| RFC 8613 | OSCORE: protection of every message, end to end |
+| RFC 9175 | The Echo option: proof that a request is new, after a restart |
+| RFC 9528 | EDHOC: the handshake that sets up a session |
+| RFC 9668 | Using EDHOC with CoAP and OSCORE |
+| RFC 9529 | Traces of EDHOC, for the parts that every method shares |
+| RFC 8949, RFC 8742, RFC 8610 | CBOR, sequences of CBOR items, and CDDL |
+| RFC 9052, RFC 9053 | COSE: signatures on credentials and records |
+| RFC 8392, RFC 8747 | CBOR Web Tokens and their proof-of-possession keys: the credential format |
+| RFC 9880 | SDF: the vocabulary of properties, actions and events |
+
+Drafts it follows, as decided in [ADR-0027](../docs/decisions/0027-post-quantum-sessions.md): EDHOC with a pre-shared key (draft-ietf-lake-edhoc-psk, with its own test vectors) and the post-quantum suites for EDHOC (draft-ietf-lake-pqsuites). From a third one it takes the limits of a key (draft-ietf-core-oscore-key-limits, [ADR-0031](../docs/decisions/0031-how-nona-uses-oscore.md)).
+
+Candidates not yet adopted: ACE (RFC 9200) and AIF (RFC 9237) for grants, SCHC (RFC 8724, RFC 8824) for header compression on narrow links, and the SUIT manifest for updates once it is published.
+
+## Licence
+
+The specification is licensed under CC BY 4.0 ([LICENSE-DOCS.md](../LICENSE-DOCS.md)). Anyone may implement it.

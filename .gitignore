@@ -1,0 +1,17 @@
+# Rust build output
+/target/
+
+# CMake and ESP-IDF build output
+/build/
+firmware/**/build/
+firmware/**/sdkconfig
+firmware/**/sdkconfig.old
+firmware/**/managed_components/
+
+# Keys and credentials never belong in the repository
+*.key
+*.pem
+.env
+
+# Operating system and editors
+.DS_Store

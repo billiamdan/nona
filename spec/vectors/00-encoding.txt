@@ -1,0 +1,455 @@
+# Test vectors for the strict form: chapter 0 of the specification, section 1.
+# README.md in this folder explains the notation. One case per line:
+#
+#   item BYTES is VALUE            one item with this value
+#   item BYTES refused NAME        not an item in the strict form, for this reason
+#   sequence BYTES is VALUES       a sequence of these items
+#   sequence BYTES refused NAME    not a sequence of items in the strict form
+#
+# The last line gives the number of cases, so that a reader notices a lost one.
+
+# RFC 8949, Appendix A: every example. Those outside the strict form are refused.
+item 00 is 0
+item 01 is 1
+item 0a is 10
+item 17 is 23
+item 1818 is 24
+item 1819 is 25
+item 1864 is 100
+item 1903e8 is 1000
+item 1a000f4240 is 1000000
+item 1b000000e8d4a51000 is 1000000000000
+item 1bffffffffffffffff refused range
+item c249010000000000000000 refused not-allowed
+item 3bffffffffffffffff refused range
+item c349010000000000000000 refused not-allowed
+item 20 is -1
+item 29 is -10
+item 3863 is -100
+item 3903e7 is -1000
+item f90000 refused not-allowed
+item f98000 refused not-allowed
+item f93c00 refused not-allowed
+item fb3ff199999999999a refused not-allowed
+item f93e00 refused not-allowed
+item f97bff refused not-allowed
+item fa47c35000 refused not-allowed
+item fa7f7fffff refused not-allowed
+item fb7e37e43c8800759c refused not-allowed
+item f90001 refused not-allowed
+item f90400 refused not-allowed
+item f9c400 refused not-allowed
+item fbc010666666666666 refused not-allowed
+item f97c00 refused not-allowed
+item f97e00 refused not-allowed
+item f9fc00 refused not-allowed
+item fa7f800000 refused not-allowed
+item fa7fc00000 refused not-allowed
+item faff800000 refused not-allowed
+item fb7ff0000000000000 refused not-allowed
+item fb7ff8000000000000 refused not-allowed
+item fbfff0000000000000 refused not-allowed
+item f4 is false
+item f5 is true
+item f6 is null
+item f7 refused not-allowed
+item f0 refused not-allowed
+item f8ff refused not-allowed
+item c074323031332d30332d32315432303a30343a30305a refused not-allowed
+item c11a514b67b0 refused not-allowed
+item c1fb41d452d9ec200000 refused not-allowed
+item d74401020304 refused not-allowed
+item d818456449455446 refused not-allowed
+item d82076687474703a2f2f7777772e6578616d706c652e636f6d refused not-allowed
+item 40 is h''
+item 4401020304 is h'01020304'
+item 60 is ""
+item 6161 is "a"
+item 6449455446 is "IETF"
+item 62225c is "\"\\"
+item 62c3bc is "\u00fc"
+item 63e6b0b4 is "\u6c34"
+item 64f0908591 is "\ud800\udd51"
+item 80 is []
+item 83010203 is [1, 2, 3]
+item 8301820203820405 is [1, [2, 3], [4, 5]]
+item 98190102030405060708090a0b0c0d0e0f101112131415161718181819 is [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+item a0 is {}
+item a201020304 is {1: 2, 3: 4}
+item a26161016162820203 is {"a": 1, "b": [2, 3]}
+item 826161a161626163 is ["a", {"b": "c"}]
+item a56161614161626142616361436164614461656145 is {"a": "A", "b": "B", "c": "C", "d": "D", "e": "E"}
+item 5f42010243030405ff refused not-allowed
+item 7f657374726561646d696e67ff refused not-allowed
+item 9fff refused not-allowed
+item 9f018202039f0405ffff refused not-allowed
+item 9f01820203820405ff refused not-allowed
+item 83018202039f0405ff refused not-allowed
+item 83019f0203ff820405 refused not-allowed
+item 9f0102030405060708090a0b0c0d0e0f101112131415161718181819ff refused not-allowed
+item bf61610161629f0203ffff refused not-allowed
+item 826161bf61626163ff refused not-allowed
+item bf6346756ef563416d7421ff refused not-allowed
+
+# RFC 8949, Appendix F: every example of malformed data.
+item 18 refused truncated
+item 19 refused truncated
+item 1a refused truncated
+item 1b refused truncated
+item 1901 refused truncated
+item 1a0102 refused truncated
+item 1b01020304050607 refused truncated
+item 38 refused truncated
+item 58 refused truncated
+item 78 refused truncated
+item 98 refused truncated
+item 9a01ff00 refused truncated
+item b8 refused truncated
+item d8 refused not-allowed
+item f8 refused not-allowed
+item f900 refused not-allowed
+item fa0000 refused not-allowed
+item fb000000 refused not-allowed
+item 41 refused truncated
+item 61 refused truncated
+item 5affffffff00 refused truncated
+item 5bffffffffffffffff010203 refused truncated
+item 7affffffff00 refused truncated
+item 7b7fffffffffffffff010203 refused truncated
+item 81 refused truncated
+item 818181818181818181 refused truncated
+item 8200 refused truncated
+item a1 refused truncated
+item a20102 refused truncated
+item a100 refused truncated
+item a2000000 refused truncated
+item c0 refused not-allowed
+item 5f4100 refused not-allowed
+item 7f6100 refused not-allowed
+item 9f refused not-allowed
+item 9f0102 refused not-allowed
+item bf refused not-allowed
+item bf01020102 refused not-allowed
+item 819f refused not-allowed
+item 9f8000 refused not-allowed
+item 9f9f9f9f9fffffffff refused not-allowed
+item 9f819f819f9fffffff refused not-allowed
+item 1c refused not-allowed
+item 1d refused not-allowed
+item 1e refused not-allowed
+item 3c refused not-allowed
+item 3d refused not-allowed
+item 3e refused not-allowed
+item 5c refused not-allowed
+item 5d refused not-allowed
+item 5e refused not-allowed
+item 7c refused not-allowed
+item 7d refused not-allowed
+item 7e refused not-allowed
+item 9c refused not-allowed
+item 9d refused not-allowed
+item 9e refused not-allowed
+item bc refused not-allowed
+item bd refused not-allowed
+item be refused not-allowed
+item dc refused not-allowed
+item dd refused not-allowed
+item de refused not-allowed
+item fc refused not-allowed
+item fd refused not-allowed
+item fe refused not-allowed
+item f800 refused not-allowed
+item f801 refused not-allowed
+item f818 refused not-allowed
+item f81f refused not-allowed
+item 5f00ff refused not-allowed
+item 5f21ff refused not-allowed
+item 5f6100ff refused not-allowed
+item 5f80ff refused not-allowed
+item 5fa0ff refused not-allowed
+item 5fc000ff refused not-allowed
+item 5fe0ff refused not-allowed
+item 7f4100ff refused not-allowed
+item 5f5f4100ffff refused not-allowed
+item 7f7f6100ffff refused not-allowed
+item ff refused not-allowed
+item 81ff refused not-allowed
+item 8200ff refused not-allowed
+item a1ff refused truncated
+item a1ff00 refused not-allowed
+item a100ff refused not-allowed
+item a20000ff refused truncated
+item 9f81ff refused not-allowed
+item 9f829f819f9fffffffff refused not-allowed
+item bf00ff refused not-allowed
+item bf000000ff refused not-allowed
+item 1f refused not-allowed
+item 3f refused not-allowed
+item df refused not-allowed
+
+# draft-ietf-cbor-serialization-13, Appendix K: one value in every encoding that CBOR allows.
+# Only the deterministic one is accepted.
+item 1800 refused not-shortest
+item 190000 refused not-shortest
+item 1a00000000 refused not-shortest
+item 1b0000000000000000 refused not-shortest
+item c2420000 refused not-allowed
+item c240 refused not-allowed
+item 03 is 3
+item 1803 refused not-shortest
+item 190003 refused not-shortest
+item 1a00000003 refused not-shortest
+item 1b0000000000000003 refused not-shortest
+item c2420003 refused not-allowed
+item 3818 is -25
+item 390018 refused not-shortest
+item 3a00000018 refused not-shortest
+item 3b0000000000000018 refused not-shortest
+item c3420018 refused not-allowed
+item c348ffffffffffffffff refused not-allowed
+item 43010203 is h'010203'
+item 5f4101420203ff refused not-allowed
+item 5f5801015a000000020203ff refused not-allowed
+item 686869207468657265 is "hi there"
+item 7f686869207468657265ff refused not-allowed
+item 7f64686920746468657265ff refused not-allowed
+item 7f790004686920747b000000000000000468657265ff refused not-allowed
+item 9f010203ff refused not-allowed
+item a3636162630163646566026367686903 is {"abc": 1, "def": 2, "ghi": 3}
+item a3636162630163676869036364656602 refused key-order
+item a3636465660263616263016367686903 refused key-order
+item a3636465660263676869036361626301 refused key-order
+item a3636768690363616263016364656602 refused key-order
+item a3636768690363646566026361626301 refused key-order
+item bf636162630163646566026367686903ff refused not-allowed
+item bf7f6161626263ff017f6264656166ff027f63676869ff03ff refused not-allowed
+item fa00000000 refused not-allowed
+item fb0000000000000000 refused not-allowed
+item fb7fefffffffffffff refused not-allowed
+item facb800000 refused not-allowed
+item fbc170000000000000 refused not-allowed
+item fa00400000 refused not-allowed
+item fb3800000000000000 refused not-allowed
+item fb40effc0000000000 refused not-allowed
+item fa477fe000 refused not-allowed
+item f90200 refused not-allowed
+item fb3f00000000000000 refused not-allowed
+item fa38000000 refused not-allowed
+
+# OSCORE: the structures of RFC 8613, Appendix C.
+item 8540f60a634b657910 is [h'', null, 10, "Key", 16]
+item 854101f60a634b657910 is [h'01', null, 10, "Key", 16]
+item 8540f60a6249560d is [h'', null, 10, "IV", 13]
+item 854100f60a634b657910 is [h'00', null, 10, "Key", 16]
+item 8501810a40411440 is [1, [10], h'', h'14', h'']
+item 8368456e63727970743040488501810a40411440 is ["Encrypt0", h'', h'8501810a40411440']
+item 8501810a4100411440 is [1, [10], h'00', h'14', h'']
+item 8368456e63727970743040498501810a4100411440 is ["Encrypt0", h'', h'8501810a4100411440']
+
+# EDHOC: messages and credentials of draft-ietf-lake-edhoc-psk-11, Appendix B.
+sequence 040258207ec68102940602aab548539bf42a35992d957249eb7f1888406d178a04c912db0a is 4, 2, h'7ec68102940602aab548539bf42a35992d957249eb7f1888406d178a04c912db', 10
+sequence 5821ed156a6243e0afec9efbaabce8429d5ad5e4e1c432f76a6ede8f79247bb97d83e9 is h'ed156a6243e0afec9efbaabce8429d5ad5e4e1c432f76a6ede8f79247bb97d83e9'
+sequence 4a13adae6352d3ac5b8593 is h'13adae6352d3ac5b8593'
+sequence 488add93db404859f9 is h'8add93db404859f9'
+sequence 10487f34496f3f69c288 is 16, h'7f34496f3f69c288'
+item a20269696e69746961746f7208a101a30104024110205050930ff462a77a3540cf546325dea214 is {2: "initiator", 8: {1: {1: 4, 2: h'10', -1: h'50930ff462a77a3540cf546325dea214'}}}
+item a20269726573706f6e64657208a101a30104024110205050930ff462a77a3540cf546325dea214 is {2: "responder", 8: {1: {1: 4, 2: h'10', -1: h'50930ff462a77a3540cf546325dea214'}}}
+
+# CWT: RFC 8392, Appendix A. The claims are in the strict form. The key is not, because -1 stands before 1,
+# and neither is the signed token, because it begins with a tag.
+item a70175636f61703a2f2f61732e6578616d706c652e636f6d02656572696b77037818636f61703a2f2f6c696768742e6578616d706c652e636f6d041a5612aeb0051a5610d9f0061a5610d9f007420b71 is {1: "coap://as.example.com", 2: "erikw", 3: "coap://light.example.com", 4: 1444064944, 5: 1443944944, 6: 1443944944, 7: h'0b71'}
+item a42050231f4c4d4d3051fdc2ec0a3851d5b3830104024c53796d6d6574726963313238030a refused key-order
+item d28443a10126a104524173796d6d657472696345434453413235365850a70175636f61703a2f2f61732e6578616d706c652e636f6d02656572696b77037818636f61703a2f2f6c696768742e6578616d706c652e636f6d041a5612aeb0051a5610d9f0061a5610d9f007420b7158405427c1ff28d23fbad1f29c4c7c6a555e601d6fa29f9179bc3d7438bacaca5acd08c8d4d4f96131680c429a01f85951ecee743a52b9b63632c57209120e1c9e30 refused not-allowed
+
+# Integers: each side of every change of length, and the two ends of the range.
+item 18ff is 255
+item 190100 is 256
+item 19ffff is 65535
+item 1a00010000 is 65536
+item 1affffffff is 4294967295
+item 1b0000000100000000 is 4294967296
+item 1b7fffffffffffffff is 9223372036854775807
+item 37 is -24
+item 38ff is -256
+item 390100 is -257
+item 39ffff is -65536
+item 3a00010000 is -65537
+item 3affffffff is -4294967296
+item 3b0000000100000000 is -4294967297
+item 3b7fffffffffffffff is -9223372036854775808
+item 1b8000000000000000 refused range
+item 3b8000000000000000 refused range
+item 1817 refused not-shortest
+item 1900ff refused not-shortest
+item 1a0000ffff refused not-shortest
+item 1b00000000ffffffff refused not-shortest
+item 3817 refused not-shortest
+item 3900ff refused not-shortest
+item 3a0000ffff refused not-shortest
+item 3b00000000ffffffff refused not-shortest
+
+# Lengths and counts follow the same rule.
+item 57000102030405060708090a0b0c0d0e0f10111213141516 is h'000102030405060708090a0b0c0d0e0f10111213141516'
+item 5818000102030405060708090a0b0c0d0e0f1011121314151617 is h'000102030405060708090a0b0c0d0e0f1011121314151617'
+item 5817000102030405060708090a0b0c0d0e0f10111213141516 refused not-shortest
+item 580100 refused not-shortest
+item 58ff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfe is h'000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfe'
+item 590100000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff is h'000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff'
+item 5900ff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfe refused not-shortest
+item 776162636465666768696a6b6c6d6e6f7071727374757677 is "abcdefghijklmnopqrstuvw"
+item 78186162636465666768696a6b6c6d6e6f707172737475767778 is "abcdefghijklmnopqrstuvwx"
+item 78176162636465666768696a6b6c6d6e6f7071727374757677 refused not-shortest
+item 970000000000000000000000000000000000000000000000 is [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+item 9818000000000000000000000000000000000000000000000000 is [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+item 98170000000000000000000000000000000000000000000000 refused not-shortest
+item b700f601f602f603f604f605f606f607f608f609f60af60bf60cf60df60ef60ff610f611f612f613f614f615f616f6 is {0: null, 1: null, 2: null, 3: null, 4: null, 5: null, 6: null, 7: null, 8: null, 9: null, 10: null, 11: null, 12: null, 13: null, 14: null, 15: null, 16: null, 17: null, 18: null, 19: null, 20: null, 21: null, 22: null}
+item b81800f601f602f603f604f605f606f607f608f609f60af60bf60cf60df60ef60ff610f611f612f613f614f615f616f617f6 is {0: null, 1: null, 2: null, 3: null, 4: null, 5: null, 6: null, 7: null, 8: null, 9: null, 10: null, 11: null, 12: null, 13: null, 14: null, 15: null, 16: null, 17: null, 18: null, 19: null, 20: null, 21: null, 22: null, 23: null}
+item b81700f601f602f603f604f605f606f607f608f609f60af60bf60cf60df60ef60ff610f611f612f613f614f615f616f6 refused not-shortest
+item b800 refused not-shortest
+
+# Announcements that the rest of the message cannot hold.
+item 4201 refused truncated
+item 6261 refused truncated
+item 5b7fffffffffffffff refused truncated
+item 5bffffffffffffffff refused truncated
+item 7bffffffffffffffff refused truncated
+item 9bffffffffffffffff refused truncated
+item bb7fffffffffffffff refused truncated
+item bb8000000000000000 refused truncated
+item bbffffffffffffffff refused truncated
+item a2000001 refused truncated
+item 821c refused truncated
+item a11c refused truncated
+
+# The same with counts that seem to fit when only 32 bits of them are kept, or when they are doubled.
+item 5b0000000100000000 refused truncated
+item 7b0000000100000000 refused truncated
+item 9b0000000100000000 refused truncated
+item bb0000000100000000 refused truncated
+item 5b000000010000000161 refused truncated
+item 7b000000010000000161 refused truncated
+item 9b000000010000000100 refused truncated
+item bb00000001000000010000 refused truncated
+item bb80000000000000010000 refused truncated
+item bb800000000000000000000000 refused truncated
+
+# The example of RFC 8949, section 4.2.1, as far as its keys are permitted here, and the same keys
+# in the older order of section 4.2.3, shorter ones first. Some libraries still use that one.
+item a50a001864002000617a0062616100 is {10: 0, 100: 0, -1: 0, "z": 0, "aa": 0}
+item a50a002000186400617a0062616100 refused key-order
+
+# Text must be valid UTF-8.
+item 6100 is "\u0000"
+item 617f is "\u007f"
+item 62c280 is "\u0080"
+item 62dfbf is "\u07ff"
+item 63e0a080 is "\u0800"
+item 63ed9fbf is "\ud7ff"
+item 63ee8080 is "\ue000"
+item 63efbfbf is "\uffff"
+item 64f0908080 is "\ud800\udc00"
+item 64f48fbfbf is "\udbff\udfff"
+item 626162 is "ab"
+item 6180 refused text
+item 61bf refused text
+item 61c3 refused text
+item 61ff refused text
+item 62c080 refused text
+item 62c1bf refused text
+item 62c328 refused text
+item 62c3c3 refused text
+item 62e282 refused text
+item 63e08080 refused text
+item 63e09fbf refused text
+item 63eda080 refused text
+item 63edbfbf refused text
+item 63e28261 refused text
+item 63f09f98 refused text
+item 64f0808080 refused text
+item 64f08fbfbf refused text
+item 64f4908080 refused text
+item 64f5808080 refused text
+item 64f09f9861 refused text
+item 62c3 refused truncated
+
+# Maps: ascending keys, compared as encoded bytes, each at most once.
+item a20000181800 is {0: 0, 24: 0}
+item a21818002000 is {24: 0, -1: 0}
+item a200002000 is {0: 0, -1: 0}
+item a22000616100 is {-1: 0, "a": 0}
+item a261620062616100 is {"b": 0, "aa": 0}
+item a21b7fffffffffffffff002000 is {9223372036854775807: 0, -1: 0}
+item a200a105000100 is {0: {5: 0}, 1: 0}
+item a200a1010001a10000 is {0: {1: 0}, 1: {0: 0}}
+item a201000000 refused key-order
+item a201000100 refused key-order
+item a220000000 refused key-order
+item a22000181800 refused key-order
+item a221002000 refused key-order
+item a26161000000 refused key-order
+item a2616100616100 refused key-order
+item a262616100616200 refused key-order
+item a2616200616100 refused key-order
+item a23b7fffffffffffffff000000 refused key-order
+item a100a201000000 refused key-order
+item a201a100000000 refused key-order
+item a20000001c refused key-order
+item a1410000 refused key-type
+item a18000 refused key-type
+item a1a000 refused key-type
+item a1f400 refused key-type
+item a1f600 refused key-type
+item a1811c refused key-type
+item a1f9000000 refused not-allowed
+item a1c10000 refused not-allowed
+item a1f700 refused not-allowed
+item a1181700 refused not-shortest
+item a161ff00 refused text
+item a20000180000 refused not-shortest
+
+# Nesting: 16 levels of arrays and maps, not 17. An empty array counts, a byte string does not.
+item 8181818181818181818181818181818100 is [[[[[[[[[[[[[[[[0]]]]]]]]]]]]]]]]
+item 81818181818181818181818181818180 is [[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]
+item a100a100a100a100a100a100a100a100a100a100a100a100a100a100a100a10000 is {0: {0: {0: {0: {0: {0: {0: {0: {0: {0: {0: {0: {0: {0: {0: {0: 0}}}}}}}}}}}}}}}}
+item 81a10081a10081a10081a10081a10081a10081a10081a1004181 is [{0: [{0: [{0: [{0: [{0: [{0: [{0: [{0: h'81'}]}]}]}]}]}]}]}]
+item 818181818181818181818181818181818100 refused too-deep
+item 8181818181818181818181818181818180 refused too-deep
+item 8181818181818181818181818181818198 refused too-deep
+item a100a100a100a100a100a100a100a100a100a100a100a100a100a100a100a100a10000 refused too-deep
+item 81a10081a10081a10081a10081a10081a10081a10081a10080 refused too-deep
+item 818181818181818181818181818181811c refused not-allowed
+item a100a100a100a100a100a100a100a100a100a100a100a100a100a100a100a18000 refused key-type
+
+# Not in the strict form.
+item 5f4100ff refused not-allowed
+item 7f6100ff refused not-allowed
+item 9f00ff refused not-allowed
+item bf0000ff refused not-allowed
+item c000 refused not-allowed
+item d81800 refused not-allowed
+item e0 refused not-allowed
+item f3 refused not-allowed
+item f820 refused not-allowed
+item 81f7 refused not-allowed
+item a100f7 refused not-allowed
+
+# One item is one item.
+item - refused truncated
+item 0000 refused trailing
+item 001c refused trailing
+item 8000 refused trailing
+item f6f6 refused trailing
+
+# Sequences: any number of items, none included, and each starts again at level 1.
+sequence - is
+sequence 00 is 0
+sequence 018202036161f6 is 1, [2, 3], "a", null
+sequence 81818181818181818181818181818181008181818181818181818181818181818100 is [[[[[[[[[[[[[[[[0]]]]]]]]]]]]]]]], [[[[[[[[[[[[[[[[0]]]]]]]]]]]]]]]]
+sequence 0118 refused truncated
+sequence 011c refused not-allowed
+sequence 01001817 refused not-shortest
+sequence 00818181818181818181818181818181818100 refused too-deep
+sequence a20100000000 refused key-order
+
+# The number of cases above.
+cases 406

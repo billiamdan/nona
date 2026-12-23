@@ -1,0 +1,159 @@
+# Roadmap
+
+**Status (23 December 2026):** the owner accepted the plan for the session layer; the rest is proposed. Phase 0 has begun. The order is lean: one thin end-to-end slice at a time, each phase ending in a demo that either works or does not. Nothing is installed or bought ahead of the phase that needs it. Phases 0 to 3 are planned in detail; later phases are outlines that will be sharpened when they come up.
+
+## Spikes
+
+A spike is a short experiment that tests a choice the research could not confirm. The numbers follow the six checks in the [report](../reports/Secure%20perimeter%20protocol%20and%20stack%20options.md).
+
+| Spike | Question | What it decides | Runs with |
+|---|---|---|---|
+| S1 | How long do P-256 and ML-KEM-768 take on the StickS3, and how much memory at the peak? Do lakers and libedhoc complete the pre-shared-key handshake with each other? Does the session layer fit? | The sizes and limits of both session profiles, and whether the IETF route holds or the Noise fallback is taken ([ADR-0027](decisions/0027-post-quantum-sessions.md)) | Phase 0 |
+| S2 | Retired. It asked whether a Rust core builds for the Xtensa chips. The firmware is C ([ADR-0015](decisions/0015-rust-head-c-firmware.md)), so the question no longer arises. | | |
+| S3 | Does a session hold through a gateway on ESP-NOW, with a fragmented message and a node that sleeps and resumes without a new handshake? What fits in a LoRa frame? | The link contract ([ADR-0009](decisions/0009-links.md)) | Phase 3 |
+| S4 | Can two Heads behind home routers reach each other directly, through a relay the owner hosts, and through an onion service, including when only the relay path works? | The carrier implementations ([ADR-0020](decisions/0020-inter-site-connectivity.md)) | Phase 7 |
+| S5 | What does a Cedar decision cost in process, and can its schema be generated from a real descriptor? | The policy engine ([ADR-0019](decisions/0019-policy-engine.md)) | Phase 5 |
+| S6 | In what state are the security fuses of each owned M5Stack board? Read only, nothing is burnt. | The plan for the hardened profile ([ADR-0022](decisions/0022-node-key-protection.md)) | Phase 1 |
+
+## Building the session layer
+
+The session layer is Nona's own code in Rust and in C ([ADR-0026](decisions/0026-own-protocol-libraries.md), [ADR-0027](decisions/0027-post-quantum-sessions.md)). Every step ends in something that runs, and the next one starts when its check passes.
+
+| Step | What is built | It is done when | Phase |
+|---|---|---|---|
+| 1 | Spike S1: measurements on the StickS3, and the test partners against each other. It runs beside the steps below; only step 7 waits for its numbers | Its three questions are answered | 0 |
+| 2 | The interface to the borrowed cryptography, and the strict CBOR subset | Both sides get the same bytes from their ciphers, and accept and refuse the same CBOR | 0 |
+| 3 | OSCORE, with a key set by hand | It reproduces the vectors of RFC 8613, two other implementations understand it, and the replay state passes its model test and its proof, restarts included | 0 |
+| 4 | The CoAP subset over UDP | libcoap's tools can read a property and follow it | 0 |
+| 5 | The handshake with a pre-shared key, `nona-0` | It reproduces the draft's vectors, completes with lakers and libedhoc in both roles, refuses hostile keys on both sides, and survives fuzzing. This opens Phase 0's exit demo | 0 |
+| 6 | The rest of the quality bar | Every row except the outside review passes | 1 |
+| 7 | `nona-1` with ML-KEM-768, and fragmentation | It completes over ESP-NOW within the memory limit, and a node set to `nona-1` refuses anything less | 3 |
+| 8 | A node meets a Head it does not know: full handshake with credentials | A node accepts a second Head of its realm and refuses a stranger | 6 |
+| 9 | Review by an outside specialist | Its findings are closed | Before 7 |
+
+**Where it stands (23 December 2026).**
+
+- **Step 2 is done:** the encoding ([ADR-0029](decisions/0029-one-strict-encoding.md)) and the interface to the borrowed ciphers ([ADR-0030](decisions/0030-symmetric-cryptography.md)). Public keys join that interface with step 5, and the check for hostile keys moved there with them.
+- **Step 3 is done:** OSCORE reproduces the vectors of RFC 8613, aiocoap and libcoap understand it, and its state passes the model test and its proof, restarts included ([ADR-0031](decisions/0031-how-nona-uses-oscore.md), [ADR-0032](decisions/0032-proofs-of-the-protocol-code.md)).
+- **Step 4 is next.** The format of a CoAP message exists already, because OSCORE needs it. What the library cannot do, this step has to:
+  - send one request at a time to each node, and slow down when nobody answers;
+  - send the same bytes again when a request or its answer was lost, and remember only authentic requests for that;
+  - after a restart, send one challenge in ten seconds at most, and let the last request that came in between wait for its own;
+  - wait at least 15 seconds for an answer;
+  - put the value of a challenge into every request until one gets through;
+  - never repeat by itself a request that could do harm twice;
+  - drop everything that was open under a key when the key is replaced.
+- **Waiting for the owner's go-ahead:** ESP-IDF, for step 1, and a coverage-guided fuzzer. CBMC and Kani were installed on 23 December 2026. The [quality bar](quality-bar.md) lists what is still missing for each part.
+
+## Phase 0: a walking skeleton on the development machine
+
+**Goal:** one Head, one simulated Extension, one gated action, over a real session. No hardware.
+
+- Write the first specification chapters with test vectors: conventions, credential, session profile, descriptor, the node's resources.
+- Build the session layer, steps 1 to 5 above, on both sides.
+- `nonad` creates a realm, keeps a registry and an event log, and runs a first, hard-coded gate.
+- The C core gets its platform interface and a POSIX port. Built for the host, it is the simulated node, reachable over UDP on localhost.
+- `nona` creates the realm, admits the simulated node, reads a property and invokes an action.
+
+**Exit demo:** `nona` reads a simulated temperature and toggles a simulated relay; the traffic on the loopback interface is unreadable; withdrawing the node's credential makes the next request fail; CI runs both implementations against the same vectors.
+
+**Needs:** the owner's go-ahead to install ESP-IDF, for S1. Nothing to buy.
+
+## Phase 1: the first real node
+
+**Goal:** the StickS3 as an admitted Extension on Wi-Fi.
+
+- The ESP-IDF port and the `m5stack-sticks3` board: button, display, motion sensor, infrared, battery level.
+- Onboarding over the USB cable ([ADR-0021](decisions/0021-onboarding.md)).
+- The UDP link over Wi-Fi.
+- Spike S6 on both boards.
+- The quality bar for the session layer, step 6 above.
+
+**Exit demo:** a blank stick is admitted over the cable, then controlled over Wi-Fi from `nona`; a second laptop on the same network can neither read nor replay the traffic; a reset returns the stick to the unadmitted state.
+
+**Needs:** ESP-IDF installed. Nothing to buy.
+
+## Phase 2: autonomy and update
+
+**Goal:** the node is useful and safe with no Head.
+
+- The lease, renewed over the session and enforced by the node ([ADR-0005](decisions/0005-home-head-and-leases.md)).
+- The rule table and its interpreter ([ADR-0006](decisions/0006-extension-autonomy.md)).
+- Firmware update with confirmation after the session returns ([ADR-0023](decisions/0023-firmware-update.md)), its manifest signed twice ([ADR-0028](decisions/0028-two-signatures-on-long-lived-records.md)).
+
+**Exit demo:** with `nonad` stopped, the stick keeps running a rule and fires its fail-safe rule when the lease runs out; an image that cannot reach the Head rolls itself back.
+
+## Phase 3: more links
+
+**Goal:** the same session over links that are not IP.
+
+- The link contract with fragmentation, proven first over the USB serial link.
+- ESP-NOW, with the Cardputer-Adv as gateway and the stick as a node that holds no Wi-Fi password.
+- A sleeping node that resumes its session.
+- The post-quantum profile `nona-1`, step 7 above.
+- LoRa on the Cardputer's cap, then RS-485 or CAN. Spike S3.
+
+**Exit demo:** a node with no Wi-Fi settings is controlled through a gateway; a capture on the gateway shows only ciphertext; the node sleeps, wakes and continues without a new handshake.
+
+**Needs:** a second LoRa device, and transceivers for the wired buses ([open questions](open-questions.md)).
+
+## Phase 4: people and the web app
+
+**Goal:** people other than the developer can use it.
+
+- Clients as credentialed principals; roles for household members and guests.
+- A web app served by a Head ([ADR-0024](decisions/0024-human-interfaces.md)): the controls generated from descriptors, the log, pending confirmations.
+
+**Exit demo:** a phone controls the nodes from the app; a consequential action waits until a person confirms it on their own device.
+
+## Phase 5: the AI proposes
+
+**Goal:** plain-language requests, with the gate in charge.
+
+- Cedar behind the gate, its schema generated from descriptors. Spike S5.
+- Tools generated from descriptors; a deterministic matcher for ordinary commands; a local model behind an OpenAI-compatible endpoint for the rest.
+- Risk tiers, confirmation, rate limits, the stop switch ([ADR-0007](decisions/0007-ai-proposes-gate-decides.md)).
+
+**Exit demo:** a typed sentence becomes a request that the gate permits, denies or holds; a document with hidden instructions fails to cause an action the policy forbids; every AI service can be stopped without affecting manual control.
+
+## Phase 6: a second Head
+
+**Goal:** handover and takeover.
+
+- Replication of the event log between two Heads of one realm.
+- Handover of a node by its home Head; takeover after the lease runs out, with the full handshake of step 8 above.
+
+**Exit demo:** the home Head is unplugged; the second Head takes the node over when the lease expires; the first Head returns, the node refuses it, and the first Head learns from the log that it is no longer the node's home.
+
+## Phase 7: a second site and a second realm
+
+**Goal:** a perimeter wider than one network.
+
+- The outside review of the session layer first, step 9 above.
+- The three carriers ([ADR-0020](decisions/0020-inter-site-connectivity.md)). Spike S4. Nothing crosses them under a purely classical key exchange.
+- Grants between realms ([ADR-0004](decisions/0004-realms-and-grants.md)).
+
+**Exit demo:** a Head in realm B operates one granted capability in realm A; the grant is withdrawn and the next request fails; the carrier is cut and both sites keep working.
+
+## Phase 8: egress
+
+**Goal:** the four permitted crossings, each under policy.
+
+- The egress gate: classes, redaction, audit ([ADR-0011](decisions/0011-egress-through-a-head.md)).
+- The owner's remote access, a cloud model as fallback, data lookups, notifications.
+
+**Exit demo:** the owner reaches the app from outside; a request falls back to a cloud model with the sensitive fields held back; the audit log shows every crossing.
+
+## Phase 9: Zigbee devices
+
+**Goal:** the first bought devices.
+
+- A Zigbee bridge beside a Head ([ADR-0012](decisions/0012-interoperability-order.md)); descriptors generated from what the bridge reports.
+
+**Exit demo:** a bought Zigbee switch appears as a capability and obeys the same gate.
+
+**Needs:** a Zigbee coordinator and the first devices.
+
+## Later
+
+A Zephyr port on a board that is not from Espressif; onboarding without a cable; the hardened key profile; voice; cameras and other live media; programs in a sandbox on larger nodes; further bridges.
