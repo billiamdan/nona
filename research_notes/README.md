@@ -4,6 +4,7 @@ Dense, sourced notes behind the reports in [reports/](../reports/). Each folder 
 
 | Folder | Date | What it covers | Report |
 |---|---|---|---|
+| [Own protocol libraries and post-quantum/](Own%20protocol%20libraries%20and%20post-quantum/) | 22 December 2026 | An audit of the EDHOC, OSCORE and CoAP libraries; post-quantum standards, sizes and deadlines; the script behind the sizes | None. The conclusions are in [ADR-0026](../docs/decisions/0026-own-protocol-libraries.md) to [ADR-0028](../docs/decisions/0028-two-signatures-on-long-lived-records.md) |
 | [Secure perimeter protocol and stack options/](Secure%20perimeter%20protocol%20and%20stack%20options/) | 12 December 2026 | Trust models, secure channels, links, firmware foundations, policy, coordination between Heads, connectivity between sites | [Borrow the parts, design the perimeter](../reports/Secure%20perimeter%20protocol%20and%20stack%20options.md) |
 | [Local smart home stack options/](Local%20smart%20home%20stack%20options/) | November 2026 | Background from the earlier single-apartment design: platforms, radios and controllers, local models, speech, remote access | Removed with the old design |
 
