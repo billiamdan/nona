@@ -80,7 +80,7 @@ The owner chose IETF building blocks with a thin Nona layer on top ([ADR-0014](d
 | Message protection | OSCORE (RFC 8613) | A profile: the algorithms, rising numbers, and what a node does after a restart ([ADR-0031](decisions/0031-how-nona-uses-oscore.md), *proposed*) |
 | Key establishment | EDHOC (RFC 9528) with its pre-shared-key method (a finished draft), used with CoAP and OSCORE as in RFC 9668 | Two profiles: method, cipher suite, credential type |
 | Credentials and signed records | CBOR Web Tokens (RFC 8392) with proof-of-possession keys (RFC 8747), signed with COSE (RFC 9052, RFC 9053) | The claims: realm, role, tags, epoch. Leases, rule tables, grants and update manifests as signed records |
-| Framing | CoAP over UDP on IP links | The link contract for links that are not IP: frames, fragmentation, relaying |
+| Transport | CoAP over UDP (RFC 7252) on IP links | One request at a time between two nodes, and nothing unprotected decides anything ([ADR-0033](decisions/0033-how-nona-uses-coap.md), *proposed*). The link contract for links that are not IP: frames, fragmentation, relaying |
 | Links | Wi-Fi and Ethernet, ESP-NOW, Bluetooth LE, LoRa, serial, RS-485, CAN | One adapter per link |
 
 There are two session profiles ([ADR-0027](decisions/0027-post-quantum-sessions.md)). Both use EDHOC with a pre-shared key, one key for each pair of node and Head:
@@ -126,13 +126,16 @@ A session is an OSCORE security context between an Extension and its home Head, 
 - **The Extension starts it.** It knows where its Head is, and it may be asleep when the Head would want to call. After that, either side sends requests: OSCORE lets both ends act as client and server under one context.
 - **The session ends at the Head.** A gateway in between relays ciphertext. OSCORE is built to pass through intermediaries.
 - **A session outlives sleep.** A battery node keeps its context in memory that survives deep sleep and wakes without a new handshake. If that memory is lost, the key is still in flash, and with it a number above all that the node has used. The node goes on from there. It has forgotten which requests it has carried out, so it acts on nothing until the other side has proved that a request is new. That costs one extra round trip ([ADR-0031](decisions/0031-how-nona-uses-oscore.md), *proposed*).
+- **One request at a time.** Each node waits for the answer to its request before it sends the next one, so the other one has to remember a single request and a single answer. A message that is lost goes out again, the same byte for byte, and five times in all at most. An application can give up a request when something else is more urgent. Both can ask at the same time ([ADR-0033](decisions/0033-how-nona-uses-coap.md), *proposed*).
+- **Whoever follows a value gets its latest state, not every state in between.** When nothing comes for longer than the last state holds, the follow is over, and whoever still wants it asks again. A restart of the other node, a lost message and a forged end of a follow all come down to that.
+- **A Head has one conversation with each node,** and each has a key of its own. What outside the protection tells them apart is the name that the Head has in each of them: a request from there states its sender, and an answer brings back a token that begins with that name.
 - **It starts from a key that only the two share,** created at onboarding and replaced after every handshake. One stolen node exposes its own pair and nothing else. A node meets a further Head through its home Head's introduction or through a full handshake with credentials ([ADR-0027](decisions/0027-post-quantum-sessions.md)).
 - **Credentials travel by value once, by reference afterwards.** The full credential crosses the link at onboarding. Later handshakes name it by key identifier.
 - **The same session joins Heads and Clients to Heads**, over carriers and local networks, with the same credentials. Whether it is good enough for bulk synchronisation between Heads is something spike S4 checks.
 
 ## 9. Links and gateways
 
-The link contract assumes nothing of what is below it: frames may be small, lost, repeated, reordered and readable by anyone. On an IP link a CoAP message travels in a UDP datagram. On any other link the contract carries one CoAP message per frame and fragments it when the link's frame is smaller. Every adapter implements the same few operations.
+The link contract assumes nothing of what is below it: frames may be small, lost, repeated, reordered and readable by anyone. On an IP link a CoAP message travels in a UDP datagram of at most 1,152 bytes, and larger bodies in blocks. On any other link the contract carries one CoAP message per frame and fragments it when the link's frame is smaller. Every adapter implements the same few operations.
 
 | Link | Frame it offers | Planned in |
 |---|---|---|
@@ -303,6 +306,6 @@ The same core, built for a development machine with the POSIX port, is the simul
 
 **Settled by the owner:** the node roles; one root per household with grants between households; one home Head per Extension; local rules first; the AI proposes and policy decides; the four attackers in scope; the set of links; control and files before media; the four kinds of egress; Zigbee as the first bought-device family; a permissive licence; IETF building blocks with a thin Nona layer; Nona's own protocol libraries over borrowed cryptography; the session profiles `nona-0` and `nona-1`; two signatures on long-lived records; a Rust Head and C firmware; the three carriers; a command-line tool, then a web app.
 
-**Proposed, awaiting review:** the vocabulary beyond the owner's terms; the strict form of CBOR; how Nona uses OSCORE; the credential format and the epoch scheme; the mechanics of leases, rule tables, grants and onboarding; the descriptor's shape; Cedar as the policy engine; the risk tiers and their defaults; ESP-IDF and Zephyr as hosts; the key-protection profiles; the update flow; the repository layout.
+**Proposed, awaiting review:** the vocabulary beyond the owner's terms; the strict form of CBOR; how Nona uses OSCORE and CoAP; the credential format and the epoch scheme; the mechanics of leases, rule tables, grants and onboarding; the descriptor's shape; Cedar as the policy engine; the risk tiers and their defaults; ESP-IDF and Zephyr as hosts; the key-protection profiles; the update flow; the repository layout.
 
 **Still to be tested:** what a classical and a post-quantum handshake cost on an ESP32-S3 in time and memory (spike S1); a session through a gateway with fragmentation and sleep (S3); the carriers behind real home routers (S4); Cedar's cost in process (S5); the fuse state of the owned boards (S6).

@@ -3,6 +3,8 @@
 **Status:** Proposed · **Date:** 2026-12-12 · **Decided by:** proposed by the assistant; awaits the owner's review
 
 > **Note, 23 December 2026.** Five crates joined the layout: `nona-cbor` ([ADR-0029](0029-one-strict-encoding.md)), `nona-coap`, `nona-crypto`, `nona-oscore`, and `nona-testkit`, which only tests use. So did `firmware/ports/psa`. The first dependencies arrived with them ([ADR-0030](0030-symmetric-cryptography.md)); building the C tests for the first time downloads one. A fifth check joined the four below, with a CI job of its own: `cargo test --workspace -- --ignored` compares the Rust side with the C side. The proofs of [ADR-0032](0032-proofs-of-the-protocol-code.md) run by hand.
+>
+> **Note, 24 December 2026.** The crate `nona-peer` joined them, and `firmware/ports/posix` ([ADR-0033](0033-how-nona-uses-coap.md)).
 
 ## Context
 

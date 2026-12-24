@@ -2,7 +2,7 @@
 
 Software for assembling a secure, lean and extendable smart environment. A few **Head** nodes run local AI, hold context and policy and hand out tasks. Many **Extension** nodes on cheap controllers operate sensors, actuators and radio channels. One **secure perimeter** spans them, and it is made of keys, not of networks: two households with their own networks can share one perimeter, or a scoped part of one.
 
-**Status (23 December 2026):** designed, and Phase 0 of the [roadmap](docs/roadmap.md) has begun. The first two pieces of the session layer exist, each specified once and written twice, in Rust and in C: one strict form of CBOR, and OSCORE, which protects every message from end to end. Nothing runs on a device yet. The [quality bar](docs/quality-bar.md) says how far each piece has been checked.
+**Status (24 December 2026):** designed, and Phase 0 of the [roadmap](docs/roadmap.md) has begun. The first three pieces of the session layer exist, each specified once and written twice, in Rust and in C: one strict form of CBOR; OSCORE, which protects every message from end to end; and CoAP over UDP, with which two nodes ask each other, answer, and follow what changes. The key between two nodes is still set by hand, because the handshake comes next. Nothing runs on a device yet. The [quality bar](docs/quality-bar.md) says how far each piece has been checked.
 
 ## Principles
 
@@ -35,7 +35,7 @@ Software for assembling a secure, lean and extendable smart environment. A few *
 | Path | What it holds |
 |---|---|
 | [spec/](spec/README.md) | The protocol specification and its test vectors: the contract between the implementations |
-| [crates/](crates/) | The Rust workspace: `nona-cbor` (the encoding), `nona-coap` (messages), `nona-crypto` (the borrowed cryptography), `nona-oscore` (the protection of messages), `nona-proto` (wire types), `nona-head` (the daemon `nonad`), `nona-cli` (the tool `nona`) |
+| [crates/](crates/) | The Rust workspace: `nona-cbor` (the encoding), `nona-coap` (messages), `nona-crypto` (the borrowed cryptography), `nona-oscore` (the protection of messages), `nona-peer` (the conversation with another node), `nona-proto` (wire types), `nona-head` (the daemon `nonad`), `nona-cli` (the tool `nona`) |
 | [firmware/](firmware/README.md) | The C firmware: portable `core`, platform `ports`, `boards` |
 | [docs/](docs/) | Brief, architecture, threat model, roadmap, decision records, open questions |
 | [reports/](reports/), [research_notes/](research_notes/README.md) | The research behind the decisions |

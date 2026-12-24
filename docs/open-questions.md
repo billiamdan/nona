@@ -1,6 +1,6 @@
 # Open questions
 
-**Date:** 23 December 2026. Questions leave this list when a decision record answers them.
+**Date:** 24 December 2026. Questions leave this list when a decision record answers them.
 
 ## For the owner to decide
 
@@ -18,7 +18,7 @@
 | 10 | **Is the licence applied as intended?** All code, Rust and C, is under "MIT OR Apache-2.0". The owner's answer named Apache-2.0 for code and the dual licence "if Rust". | The C firmware could instead be Apache-2.0 only ([ADR-0013](decisions/0013-licence.md)). | Before the first outside contribution |
 | 11 | **Are the proposed terms right?** Realm, Site, Client, Grant, Carrier, Gate and the others in the [architecture](architecture.md#2-vocabulary). | They will appear in the specification, the code and the app. The section on encoding uses none of them. | Before chapter 1 of the specification, on credentials |
 | 12 | **Is there appetite for the hardened profile on the owned boards?** It burns fuses that cannot be restored. | It decides whether a development board is ever converted. | After spike S6 |
-| 13 | **Review of the Proposed records.** Ten records are wholly proposed and thirteen more propose the mechanics of an accepted decision ([index](decisions/README.md)). | Work proceeds on them until the owner says otherwise. | Ongoing |
+| 13 | **Review of the Proposed records.** Eleven records are wholly proposed and thirteen more propose the mechanics of an accepted decision ([index](decisions/README.md)). | Work proceeds on them until the owner says otherwise. | Ongoing |
 | 28 | **Who reviews the session layer from outside, and may it cost money?** | Both sides are written by the same hands. | Before Phase 7 |
 
 ## To find out
@@ -41,9 +41,11 @@
 | 29 | Does replacing the shared key after every handshake protect old sessions from someone who later steals the current key and has a quantum computer? It follows from our reading of the draft. | The outside review |
 | 30 | Will the EDHOC working group register a hybrid suite, or one with ML-KEM-768? Until then `nona-1` uses a private number. | Follow the draft; ask the group |
 | 31 | Does a node that meets an unknown Head authenticate with ML-KEM keys or with signatures? | Before Phase 6, when the drafts are further along |
-| 32 | How does a node notice that a command was held back and delivered late? The number of a message proves the order, not the age. A challenge before each such command would do, and so would a time limit, if nodes have a clock. | When the node interface is specified, before Phase 1 |
-| 33 | How do two nodes find out that one of them has lost the key? A refused message gets no answer, so the other one only sees silence. | With the handshake, step 5 of the [session layer](roadmap.md#building-the-session-layer) |
+| 32 | How does a node notice that a command was held back and delivered late? The number of a message proves the order, not the age. A challenge before each such command would do, and so would a time limit, if nodes have a clock. A request that its sender has given up after a minute and a half can still arrive later, as long as no newer one has. The same holds for a notification: it can be old and still be the newest that has arrived. | When the node interface is specified, before Phase 1 |
+| 33 | How do two nodes find out that one of them has lost the key? A refused message gets no answer, so the other one only sees silence: a request ends without an answer after 62 to 93 seconds, and a follow when the last state is out of date. | With the handshake, step 5 of the [session layer](roadmap.md#building-the-session-layer) |
 | 34 | What keeps someone who sends 16,384 forged messages from wearing out one key after the other? The limit has to stay, so the answer lies in how the next key is agreed on. | With the handshake, step 5 |
 | 35 | Which release of ESP-IDF brings Mbed TLS 4.1.2 or later? v6.1.1 carries 4.1.1, which lacks fixes against side channels in AES and P-256. | Before Phase 1 puts a real key on a real device |
 | 36 | Which commands must not be carried out twice, and what prevents it? After a power cut a node cannot tell whether it acted on the last request. It could note such a command in flash before it acts, and the descriptor could say for which actions that is needed. | When the node interface is specified, before Phase 1 |
 | 37 | How does a Head notice that it was restored from a backup or a snapshot? It must not use its old session keys again then. | When a Head stores its sessions, step 5 of the [session layer](roadmap.md#building-the-session-layer) |
+| 38 | How often may a node report a value that changes all the time? Every notification uses up one of the million messages that a key is good for: one every second wears out a key in 12 days. The descriptor could give a shortest time and a smallest change for each property. | When the node interface is specified, before Phase 1 |
+| 39 | How does a Head that was restarted find a node whose address has changed in the meantime? The old address may be stored, but nobody follows anything any more, so the node has no reason to send. It could renew its lease from time to time, or the Head could search on the local network. | With the first Extension node, in Phase 1 |

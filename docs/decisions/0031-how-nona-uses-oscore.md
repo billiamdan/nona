@@ -2,6 +2,13 @@
 
 **Status:** Proposed · **Date:** 2026-12-23 · **Decided by:** the assistant, for the owner's review
 
+> **Note, 24 December 2026.** Building the transport on top of this ([ADR-0033](0033-how-nona-uses-coap.md)) made some rules more exact:
+>
+> - To point 4: the answer to a question of its own proves to a restarted node only that requests with a higher number are new. Requests with a lower number are not refused. They still get a challenge. Without this, the first question of a node could cost the other one the request that it had just sent.
+> - To point 7: a node that has received 16,384 messages that were not authentic opens no more and sends no request, because it could not open the answer. It still answers what it had accepted, and sends its notifications.
+> - To point 7: a node opens a request only if a number is left for its answer, and whatever else it sends before the answer leaves that number. Otherwise a command could be carried out, and nobody would hear of it.
+> - To points 3 and 7: whether a request is new is checked before the limits of the key. So a copy is recognised as one, and gets its answer once more, also when the key is worn out or no number is stored.
+
 [ADR-0026](0026-own-protocol-libraries.md) decided that Nona writes its own OSCORE. This record says how Nona uses it. The rules themselves are in [chapter 2 of the specification](../../spec/02-session.md), section 1.
 
 ## Context

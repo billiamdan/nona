@@ -49,6 +49,7 @@ Numbering restarted at 0001 on 12 December 2026. The records 0000 to 0023 of the
 | [0025](0025-repository-layout.md) | One repository; layout, toolchains and checks | Proposed |
 | [0029](0029-one-strict-encoding.md) | One strict form of CBOR for everything, and readers refuse the rest | Proposed |
 | [0031](0031-how-nona-uses-oscore.md) | Every message has its own number, a node accepts only rising ones, and a restart needs proof | Proposed |
+| [0033](0033-how-nona-uses-coap.md) | One request at a time, one remembered request, and nothing unprotected decides anything | Proposed |
 
 ## Adding a record
 

@@ -2,6 +2,8 @@
 
 **Status:** Accepted (the tools), Proposed (the method) · **Date:** 2026-12-23 · **Decided by:** the owner asked for both tools to be installed; the method is proposed by the assistant and awaits the owner's review
 
+> **Note, 24 December 2026.** The conversation with another node ([ADR-0033](0033-how-nona-uses-coap.md)) is proved in the same way: in C step by step, as in point 3, in Rust with one or two things under way at a time. The proofs have grown to about 4,200 lines of C and 3,300 of Rust, and a full run takes about eleven minutes on 18 processor cores.
+
 [ADR-0026](0026-own-protocol-libraries.md) demands bounded proofs, with CBMC for the C code and Kani for the Rust code. This record says what is proved and how. What came out is in [quality-bar.md](../quality-bar.md).
 
 ## Context

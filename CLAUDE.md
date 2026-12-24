@@ -28,7 +28,7 @@ cmake -S firmware/core -B build/firmware-core && cmake --build build/firmware-co
 cargo test --workspace -- --ignored
 ```
 
-After a change in the encoding, CoAP, OSCORE or the interface to the cryptography, run the proofs as well (ADR-0032). CI does not run them. They need CBMC 6.11 and Kani 0.69 and take a few minutes. What a proof claims has to change together with the code.
+After a change in the encoding, CoAP, OSCORE or the interface to the cryptography, run the proofs as well (ADR-0032). CI does not run them. They need CBMC 6.11 and Kani 0.69 and take about eleven minutes on 18 processor cores. What a proof claims has to change together with the code.
 
 ```bash
 python3 firmware/core/proofs/prove.py
@@ -39,14 +39,15 @@ python3 crates/prove.py
 
 - `spec/`: the protocol specification and its test vectors (the contract)
 - `crates/nona-cbor`: the strict CBOR encoding in Rust; its C counterpart is `nona/cbor.h` in `firmware/core`
-- `crates/nona-coap`, `crates/nona-oscore`: CoAP messages and their protection; in C `nona/coap.h` and `nona/oscore.h`
+- `crates/nona-coap`, `crates/nona-oscore`: CoAP messages, datagrams and blocks, and the protection of messages; in C `nona/coap.h`, `nona/block.h` and `nona/oscore.h`
+- `crates/nona-peer`: the conversation with one other node: repeating, asking, following; in C `nona/peer.h`
 - `crates/nona-crypto`: the only crate that names a cryptographic library; in C that is `firmware/ports/psa`, behind `nona/crypto.h`
 - `crates/nona-testkit`: helpers that only tests use, among them the comparison with the C side
 - `firmware/core/proofs`, `proofs.rs` in the crates: the proofs for CBMC and Kani
 - `crates/nona-proto`: wire types and constants shared by the Rust side
 - `crates/nona-head`: the Head daemon, `nonad`
 - `crates/nona-cli`: the command-line tool, `nona`
-- `firmware/core`: the portable node core in C; `firmware/ports`, `firmware/boards`: platform and board code
+- `firmware/core`: the portable node core in C; `firmware/ports`, `firmware/boards`: platform and board code. `firmware/ports/posix` is for a development machine
 - `docs/project-brief.md`: what is being built and what the owner decided
 - `docs/architecture.md`: vocabulary, protocol stack, trust model, flows, failure behaviour
 - `docs/threat-model.md`: who attacks, what is protected, which control answers which threat

@@ -64,13 +64,10 @@ static nona_coap_status read_option(nona_bytes bytes, size_t *at, nona_coap_opti
     return NONA_COAP_OK;
 }
 
-nona_coap_status nona_coap_read(nona_bytes encoded, nona_coap_message *message)
+/* Reads the options and the payload, which begin at start, into *message. */
+static nona_coap_status read_rest(nona_bytes encoded, size_t start, nona_coap_message *message)
 {
-    *message = (nona_coap_message){0};
-    if (encoded.size == 0) {
-        return NONA_COAP_TRUNCATED;
-    }
-    size_t at = 1;
+    size_t at = start;
     nona_coap_option option = {0};
     while (at < encoded.size && encoded.data[at] != MARKER) {
         const nona_coap_status status = read_option(encoded, &at, &option);
@@ -78,7 +75,7 @@ nona_coap_status nona_coap_read(nona_bytes encoded, nona_coap_message *message)
             return status;
         }
     }
-    const nona_bytes options = {encoded.data + 1, at - 1};
+    const nona_bytes options = {encoded.data + start, at - start};
     nona_bytes payload = {0};
     if (at < encoded.size) {
         at += 1;
@@ -87,13 +84,23 @@ nona_coap_status nona_coap_read(nona_bytes encoded, nona_coap_message *message)
         }
         payload = (nona_bytes){encoded.data + at, encoded.size - at};
     }
-    *message = (nona_coap_message){
-        .encoded = encoded,
-        .code = encoded.data[0],
-        .options = {.left = options, .number = 0},
-        .payload = payload,
-    };
+    message->options = (nona_coap_options){.left = options, .number = 0};
+    message->payload = payload;
     return NONA_COAP_OK;
+}
+
+nona_coap_status nona_coap_read(nona_bytes encoded, nona_coap_message *message)
+{
+    *message = (nona_coap_message){0};
+    if (encoded.size == 0) {
+        return NONA_COAP_TRUNCATED;
+    }
+    const nona_coap_status status = read_rest(encoded, 1, message);
+    if (status == NONA_COAP_OK) {
+        message->encoded = encoded;
+        message->code = encoded.data[0];
+    }
+    return status;
 }
 
 nona_coap_status nona_coap_read_options(nona_bytes encoded, nona_coap_options *options)
@@ -139,6 +146,28 @@ size_t nona_coap_find(nona_coap_options options, uint16_t number, nona_bytes *va
         }
     }
     return found;
+}
+
+static bool is_among(uint16_t number, const uint16_t *numbers, size_t count)
+{
+    for (size_t i = 0; i < count; i++) {
+        if (numbers[i] == number) {
+            return true;
+        }
+    }
+    return false;
+}
+
+uint16_t nona_coap_unknown_critical(nona_coap_options options, const uint16_t *known,
+                                    size_t count)
+{
+    nona_coap_option option;
+    while (nona_coap_next(&options, &option)) {
+        if (option.number % 2 == 1 && !is_among(option.number, known, count)) {
+            return option.number;
+        }
+    }
+    return 0;
 }
 
 bool nona_coap_is_request(uint8_t code)
@@ -252,4 +281,92 @@ nona_coap_status nona_coap_finish(const nona_coap_writer *writer, nona_coap_mess
         return NONA_COAP_NO_SPACE;
     }
     return nona_coap_read((nona_bytes){writer->buffer.data, writer->size}, message);
+}
+
+/* Datagrams */
+
+enum {
+    VERSION = 1,
+    HEADER_SIZE = 4 /* version, type and size of the token, code, message ID */
+};
+
+/* Whether a message of this type can have this code (section 2.1). */
+static bool go_together(nona_coap_type type, uint8_t code)
+{
+    if (code == NONA_COAP_EMPTY) {
+        return type != NONA_COAP_NON;
+    }
+    if (nona_coap_is_request(code)) {
+        return type == NONA_COAP_CON || type == NONA_COAP_NON;
+    }
+    return nona_coap_is_response(code) && type != NONA_COAP_RST;
+}
+
+nona_coap_status nona_coap_read_datagram(nona_bytes encoded, nona_coap_datagram *datagram)
+{
+    *datagram = (nona_coap_datagram){0};
+    if (encoded.size > NONA_COAP_MAX_DATAGRAM_SIZE) {
+        return NONA_COAP_TOO_LONG;
+    }
+    if (encoded.size < HEADER_SIZE) {
+        return NONA_COAP_TRUNCATED;
+    }
+    const uint8_t first = encoded.data[0];
+    const uint8_t code = encoded.data[1];
+    const nona_coap_type type = (nona_coap_type)(first >> 4 & 3);
+    const size_t token_size = first & 0x0f;
+    if (first >> 6 != VERSION) {
+        return NONA_COAP_VERSION;
+    }
+    if (token_size > NONA_COAP_MAX_TOKEN_SIZE) {
+        return NONA_COAP_TOKEN_SIZE;
+    }
+    if (token_size > encoded.size - HEADER_SIZE) {
+        return NONA_COAP_TRUNCATED;
+    }
+    if (!go_together(type, code)) {
+        return NONA_COAP_TYPE;
+    }
+    if (code == NONA_COAP_EMPTY && encoded.size > HEADER_SIZE) {
+        return NONA_COAP_NOT_EMPTY;
+    }
+    nona_coap_message message = {.code = code};
+    const nona_coap_status status = read_rest(encoded, HEADER_SIZE + token_size, &message);
+    if (status == NONA_COAP_OK) {
+        *datagram = (nona_coap_datagram){
+            .type = type,
+            .id = (uint16_t)(encoded.data[2] << 8 | encoded.data[3]),
+            .token = {encoded.data + HEADER_SIZE, token_size},
+            .message = message,
+        };
+    }
+    return status;
+}
+
+static void write_header(uint8_t header[HEADER_SIZE], nona_coap_type type, size_t token_size,
+                         uint8_t code, uint16_t id)
+{
+    header[0] = (uint8_t)(VERSION << 6 | (unsigned)type << 4 | token_size);
+    header[1] = code;
+    header[2] = (uint8_t)(id >> 8);
+    header[3] = (uint8_t)(id & 0xff);
+}
+
+nona_bytes nona_coap_put_header(uint8_t *message, size_t size, nona_coap_type type, uint16_t id,
+                                nona_bytes token)
+{
+    /* The last byte in front of the options takes the place of the code. */
+    const size_t more = HEADER_SIZE + token.size - 1;
+    uint8_t *start = message - more;
+    write_header(start, type, token.size, message[0], id);
+    if (token.size > 0) {
+        memcpy(start + HEADER_SIZE, token.data, token.size);
+    }
+    return (nona_bytes){start, more + size};
+}
+
+void nona_coap_write_empty(uint8_t datagram[NONA_COAP_EMPTY_SIZE], nona_coap_type type,
+                           uint16_t id)
+{
+    write_header(datagram, type, 0, NONA_COAP_EMPTY, id);
 }

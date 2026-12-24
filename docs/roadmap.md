@@ -1,6 +1,6 @@
 # Roadmap
 
-**Status (23 December 2026):** the owner accepted the plan for the session layer; the rest is proposed. Phase 0 has begun. The order is lean: one thin end-to-end slice at a time, each phase ending in a demo that either works or does not. Nothing is installed or bought ahead of the phase that needs it. Phases 0 to 3 are planned in detail; later phases are outlines that will be sharpened when they come up.
+**Status (24 December 2026):** the owner accepted the plan for the session layer; the rest is proposed. Phase 0 has begun. The order is lean: one thin end-to-end slice at a time, each phase ending in a demo that either works or does not. Nothing is installed or bought ahead of the phase that needs it. Phases 0 to 3 are planned in detail; later phases are outlines that will be sharpened when they come up.
 
 ## Spikes
 
@@ -31,18 +31,12 @@ The session layer is Nona's own code in Rust and in C ([ADR-0026](decisions/0026
 | 8 | A node meets a Head it does not know: full handshake with credentials | A node accepts a second Head of its realm and refuses a stranger | 6 |
 | 9 | Review by an outside specialist | Its findings are closed | Before 7 |
 
-**Where it stands (23 December 2026).**
+**Where it stands (24 December 2026).**
 
 - **Step 2 is done:** the encoding ([ADR-0029](decisions/0029-one-strict-encoding.md)) and the interface to the borrowed ciphers ([ADR-0030](decisions/0030-symmetric-cryptography.md)). Public keys join that interface with step 5, and the check for hostile keys moved there with them.
 - **Step 3 is done:** OSCORE reproduces the vectors of RFC 8613, aiocoap and libcoap understand it, and its state passes the model test and its proof, restarts included ([ADR-0031](decisions/0031-how-nona-uses-oscore.md), [ADR-0032](decisions/0032-proofs-of-the-protocol-code.md)).
-- **Step 4 is next.** The format of a CoAP message exists already, because OSCORE needs it. What the library cannot do, this step has to:
-  - send one request at a time to each node, and slow down when nobody answers;
-  - send the same bytes again when a request or its answer was lost, and remember only authentic requests for that;
-  - after a restart, send one challenge in ten seconds at most, and let the last request that came in between wait for its own;
-  - wait at least 15 seconds for an answer;
-  - put the value of a challenge into every request until one gets through;
-  - never repeat by itself a request that could do harm twice;
-  - drop everything that was open under a key when the key is replaced.
+- **Step 4 is done:** libcoap's client reads and follows a property of a Nona node over UDP, and a Nona node does the same with libcoap's server, on both sides and with losses on the way ([ADR-0033](decisions/0033-how-nona-uses-coap.md)). The seven duties that the OSCORE library leaves to its caller are rules of the [specification](../spec/02-session.md#2-transport) now: one request at a time, the same bytes when something is repeated, a limit for challenges, patience for an answer, the value of a challenge in every request until one gets through, no harmful request twice, and an end to everything under a key that is replaced.
+- **Step 5 is next.** It brings the key that is still set by hand. What it has to settle besides the handshake itself: how two nodes notice that one of them has lost the key, what keeps forged messages from wearing out one key after the other, and how a Head notices that it was restored from a backup ([open questions 33, 34 and 37](open-questions.md#to-find-out)). It also hands out the short names under which two nodes protect their messages. A node needs another one for each node that it talks to, all of the same size and of five bytes at most, because that is how requests and answers find their conversation.
 - **Waiting for the owner's go-ahead:** ESP-IDF, for step 1, and a coverage-guided fuzzer. CBMC and Kani were installed on 23 December 2026. The [quality bar](quality-bar.md) lists what is still missing for each part.
 
 ## Phase 0: a walking skeleton on the development machine

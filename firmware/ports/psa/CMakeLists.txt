@@ -26,4 +26,4 @@ FetchContent_MakeAvailable(tf_psa_crypto)
 
 add_library(nona_port_psa STATIC crypto.c)
 target_link_libraries(nona_port_psa PUBLIC nona_core PRIVATE tfpsacrypto)
-target_compile_options(nona_port_psa PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Werror)
+target_compile_options(nona_port_psa PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wimplicit-fallthrough -Werror)

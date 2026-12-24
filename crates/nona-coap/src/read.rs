@@ -28,29 +28,12 @@ impl<'a> Message<'a> {
     /// is one.
     pub fn read(encoded: &'a [u8]) -> Result<Self, Unreadable> {
         let (&code, rest) = encoded.split_first().ok_or(Unreadable::Truncated)?;
-        let mut left = rest;
-        let mut number = 0;
-        loop {
-            match left {
-                [] | [MARKER, _, ..] => break,
-                [MARKER] => return Err(Unreadable::EmptyPayload),
-                _ => {
-                    let (option, after) = take(left, number)?;
-                    number = option.number;
-                    left = after;
-                }
-            }
-        }
-        let size = rest.len().saturating_sub(left.len());
-        let options = rest.get(..size).unwrap_or(rest);
+        let (options, payload) = split(rest)?;
         Ok(Message {
             encoded,
             code: Code(code),
-            options: Options {
-                left: options,
-                number: 0,
-            },
-            payload: left.split_first().map_or(&[], |(_, payload)| payload),
+            options,
+            payload,
         })
     }
 
@@ -81,6 +64,31 @@ impl<'a> Message<'a> {
     pub fn payload(&self) -> &'a [u8] {
         self.payload
     }
+}
+
+/// Checks everything that follows the code of a message, and takes it apart into
+/// the options and the payload.
+pub(crate) fn split(rest: &[u8]) -> Result<(Options<'_>, &[u8]), Unreadable> {
+    let mut left = rest;
+    let mut number = 0;
+    loop {
+        match left {
+            [] | [MARKER, _, ..] => break,
+            [MARKER] => return Err(Unreadable::EmptyPayload),
+            _ => {
+                let (option, after) = take(left, number)?;
+                number = option.number;
+                left = after;
+            }
+        }
+    }
+    let size = rest.len().saturating_sub(left.len());
+    let options = Options {
+        left: rest.get(..size).unwrap_or(rest),
+        number: 0,
+    };
+    let payload = left.split_first().map_or(&[][..], |(_, payload)| payload);
+    Ok((options, payload))
 }
 
 /// Shows the sizes only: the content may be confidential.
@@ -136,6 +144,14 @@ impl<'a> Options<'a> {
             left = after;
         }
         Ok(options)
+    }
+
+    /// The first critical option, one with an odd number, that is not among these
+    /// (RFC 7252, section 5.4.1). A node must not act on a request with such an
+    /// option, and cannot use an answer with one.
+    pub fn unknown_critical(self, known: &[u16]) -> Option<u16> {
+        self.map(|option| option.number)
+            .find(|number| number % 2 == 1 && !known.contains(number))
     }
 }
 
@@ -195,8 +211,8 @@ fn extend(half: u8, rest: &[u8]) -> Result<(u32, &[u8]), Unreadable> {
     }
 }
 
-/// Why bytes are not a message. The names are those of `spec/02-session.md`,
-/// section 1.9.
+/// Why bytes are not a message, or not a datagram with one. The names are those
+/// of `spec/02-session.md`, sections 1.9 and 2.1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Unreadable {
     /// It ends too early.
@@ -207,6 +223,16 @@ pub enum Unreadable {
     Number,
     /// It announces a payload and has none.
     EmptyPayload,
+    /// The datagram is longer than 1,152 bytes.
+    TooLong,
+    /// It has another version than 1.
+    Version,
+    /// The token is longer than 8 bytes.
+    TokenSize,
+    /// The code does not go with the type.
+    Type,
+    /// An empty message has something after its message ID.
+    NotEmpty,
 }
 
 impl Unreadable {
@@ -217,6 +243,11 @@ impl Unreadable {
             Unreadable::Reserved => "reserved",
             Unreadable::Number => "number",
             Unreadable::EmptyPayload => "empty-payload",
+            Unreadable::TooLong => "too-long",
+            Unreadable::Version => "version",
+            Unreadable::TokenSize => "token-size",
+            Unreadable::Type => "type",
+            Unreadable::NotEmpty => "not-empty",
         }
     }
 }

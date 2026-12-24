@@ -75,14 +75,27 @@ static nona_bytes shortest_bytes(const struct shortest *shortest)
 
 /* The numbers of a context (sections 1.3 to 1.5 and 1.7) */
 
-/* Whether the next number may be used. */
-static nona_oscore_status may_send(const nona_oscore_numbers *numbers,
-                                   const nona_aead_facts *facts)
+/* Whether so many of the next numbers may be used. */
+static nona_oscore_status has_numbers(const nona_oscore_numbers *numbers,
+                                      const nona_aead_facts *facts, uint32_t count)
 {
-    if (numbers->next >= facts->max_messages) {
+    const uint64_t end = numbers->next + count;
+    if (end > facts->max_messages) {
         return NONA_OSCORE_WORN_OUT;
     }
-    return numbers->next < numbers->stored ? NONA_OSCORE_OK : NONA_OSCORE_STORE_FIRST;
+    return end <= numbers->stored ? NONA_OSCORE_OK : NONA_OSCORE_STORE_FIRST;
+}
+
+/*
+ * The same for a request, or for the answer to one that has just come in. This node protects
+ * the one and opens the other, so both have to be possible. Otherwise somebody would act on
+ * the request, and nobody would hear the answer.
+ */
+static nona_oscore_status may_exchange(const nona_oscore_numbers *numbers,
+                                       const nona_aead_facts *facts)
+{
+    return numbers->failures < facts->max_failures ? has_numbers(numbers, facts, 1)
+                                                   : NONA_OSCORE_WORN_OUT;
 }
 
 /* From now on, a request needs a higher number than this one. */
@@ -130,6 +143,23 @@ void nona_oscore_stored(nona_oscore_context *context, uint64_t number)
     if (number > context->numbers.reserved) {
         context->numbers.reserved = number;
     }
+}
+
+nona_oscore_status nona_oscore_has_numbers(const nona_oscore_context *context, uint32_t count)
+{
+    const nona_aead_facts *facts = nona_aead_facts_of(context->aead);
+    return facts != NULL ? has_numbers(&context->numbers, facts, count) : NONA_OSCORE_FAILED;
+}
+
+uint64_t nona_oscore_left(const nona_oscore_context *context)
+{
+    const nona_oscore_numbers *numbers = &context->numbers;
+    return numbers->stored > numbers->next ? numbers->stored - numbers->next : 0;
+}
+
+nona_bytes nona_oscore_echo(const nona_oscore_context *context)
+{
+    return (nona_bytes){context->echo, context->echo_size};
 }
 
 /* The start of a context (section 1.1) */
@@ -220,7 +250,7 @@ nona_oscore_status nona_oscore_start(nona_oscore_context *context,
         .stored = stored,
         .next = stored,
         /* A node that never stored a number has never accepted anything. */
-        .proven = stored == 0,
+        .fresh = stored == 0 ? 0 : UINT64_MAX,
     };
     context->aead = parameters->aead;
     if (!derive_key(parameters, parameters->sender_id, facts->key_size, NONA_KEY_PROTECTS,
@@ -608,14 +638,10 @@ enum {
 
 /* Sending */
 
-/* The checks that come after the content, in their order. */
-static nona_oscore_status may_protect(const nona_oscore_context *context,
-                                      const nona_aead_facts *facts, nona_bytes plaintext)
+/* Whether this content is short enough for the algorithm. */
+static bool is_short(const nona_aead_facts *facts, nona_bytes content)
 {
-    if (plaintext.size > facts->max_size - facts->tag_size) {
-        return NONA_OSCORE_TOO_LONG;
-    }
-    return may_send(&context->numbers, facts);
+    return content.size <= facts->max_size - facts->tag_size;
 }
 
 nona_oscore_status nona_oscore_protect_request(nona_oscore_context *context, nona_bytes request,
@@ -633,7 +659,8 @@ nona_oscore_status nona_oscore_protect_request(nona_oscore_context *context, non
         !is_good_request(context, message, outer)) {
         return NONA_OSCORE_BAD_CONTENT;
     }
-    nona_oscore_status status = may_protect(context, facts, request);
+    nona_oscore_status status =
+        is_short(facts, request) ? may_exchange(&context->numbers, facts) : NONA_OSCORE_TOO_LONG;
     if (status != NONA_OSCORE_OK) {
         return status;
     }
@@ -666,7 +693,8 @@ static nona_oscore_status respond(nona_oscore_context *context, const nona_aead_
                                   uint64_t request, nona_bytes response, bool is_notification,
                                   nona_buffer out, nona_coap_message *result)
 {
-    const nona_oscore_status status = may_protect(context, facts, response);
+    const nona_oscore_status status =
+        is_short(facts, response) ? has_numbers(&context->numbers, facts, 1) : NONA_OSCORE_TOO_LONG;
     if (status != NONA_OSCORE_OK) {
         return status;
     }
@@ -762,13 +790,10 @@ static bool names_this_context(const nona_oscore_context *context, const struct 
             (context->has_id_context && same(header->id_context, id_context)));
 }
 
-/* Whether a message from the other node may be opened. */
+/* Whether an answer from the other node may be opened. */
 static nona_oscore_status may_open(const nona_oscore_numbers *numbers,
-                                   const nona_aead_facts *facts, nona_bytes sealed)
+                                   const nona_aead_facts *facts)
 {
-    if (sealed.size > facts->max_size) {
-        return NONA_OSCORE_TOO_LONG;
-    }
     if (numbers->failures >= facts->max_failures) {
         return NONA_OSCORE_WORN_OUT;
     }
@@ -779,6 +804,14 @@ static nona_oscore_status may_open(const nona_oscore_numbers *numbers,
     return numbers->stored == numbers->start ? NONA_OSCORE_STORE_FIRST : NONA_OSCORE_OK;
 }
 
+/* The message with this number was protected after the start, and so were all later ones. */
+static void note_fresh(nona_oscore_numbers *numbers, uint64_t number)
+{
+    if (number < numbers->fresh) {
+        numbers->fresh = number;
+    }
+}
+
 /* Wipes what was decrypted, because the caller must not see it. */
 static nona_oscore_status keep_back(nona_buffer out, nona_bytes plaintext,
                                     nona_oscore_status status)
@@ -787,19 +820,39 @@ static nona_oscore_status keep_back(nona_buffer out, nona_bytes plaintext,
     return status;
 }
 
-/*
- * Whether a request that was just accepted is certain to be from after the start
- * (section 1.5).
- */
-static bool is_proven(nona_oscore_numbers *numbers, nona_coap_message request)
+/* Whether an authentic request is certain to be from after the start (section 1.5). */
+static bool is_proven(nona_oscore_numbers *numbers, uint64_t number, nona_coap_message request)
 {
-    if (!numbers->proven) {
-        const struct shortest expected = integer(numbers->start);
-        nona_bytes echo;
-        numbers->proven = nona_coap_find(request.options, NONA_COAP_ECHO, &echo) > 0 &&
-                          same(echo, shortest_bytes(&expected));
+    const struct shortest expected = integer(numbers->start);
+    nona_bytes echo;
+    if (nona_coap_find(request.options, NONA_COAP_ECHO, &echo) > 0 &&
+        same(echo, shortest_bytes(&expected))) {
+        note_fresh(numbers, number);
     }
-    return numbers->proven;
+    return number >= numbers->fresh;
+}
+
+/* Reads what a request states: the first three checks of section 1.8. */
+static nona_oscore_status take_request_apart(const nona_oscore_context *context,
+                                             const nona_aead_facts *facts,
+                                             nona_coap_message received, struct header *header)
+{
+    const nona_oscore_status status = take_apart(facts, received, header);
+    if (status != NONA_OSCORE_OK) {
+        return status;
+    }
+    if (!header->has_number || !header->has_kid) {
+        return NONA_OSCORE_MALFORMED;
+    }
+    return names_this_context(context, header) ? NONA_OSCORE_OK : NONA_OSCORE_UNKNOWN_CONTEXT;
+}
+
+bool nona_oscore_is_stated_in(const nona_oscore_context *context, nona_coap_message request)
+{
+    const nona_aead_facts *facts = nona_aead_facts_of(context->aead);
+    struct header header;
+    return facts != NULL &&
+           take_request_apart(context, facts, request, &header) == NONA_OSCORE_OK;
 }
 
 nona_oscore_status nona_oscore_verify_request(nona_oscore_context *context,
@@ -813,22 +866,19 @@ nona_oscore_status nona_oscore_verify_request(nona_oscore_context *context,
         return NONA_OSCORE_FAILED;
     }
     struct header header;
-    nona_oscore_status status = take_apart(facts, received, &header);
+    nona_oscore_status status = take_request_apart(context, facts, received, &header);
     if (status != NONA_OSCORE_OK) {
         return status;
     }
-    if (!header.has_number || !header.has_kid) {
-        return NONA_OSCORE_MALFORMED;
-    }
-    if (!names_this_context(context, &header)) {
-        return NONA_OSCORE_UNKNOWN_CONTEXT;
-    }
-    status = may_open(&context->numbers, facts, received.payload);
-    if (status != NONA_OSCORE_OK) {
-        return status;
+    if (received.payload.size > facts->max_size) {
+        return NONA_OSCORE_TOO_LONG;
     }
     if (header.number < context->numbers.lowest) {
         return NONA_OSCORE_NOT_NEW;
+    }
+    status = may_exchange(&context->numbers, facts);
+    if (status != NONA_OSCORE_OK) {
+        return status;
     }
 
     nona_bytes plaintext;
@@ -848,7 +898,7 @@ nona_oscore_status nona_oscore_verify_request(nona_oscore_context *context,
         return keep_back(out, plaintext, NONA_OSCORE_BAD_CONTENT);
     }
     *origin = (nona_oscore_origin){.number = header.number};
-    if (!is_proven(&context->numbers, request)) {
+    if (!is_proven(&context->numbers, header.number, request)) {
         origin->unproven = true;
         return keep_back(out, plaintext, NONA_OSCORE_UNPROVEN);
     }
@@ -861,6 +911,15 @@ nona_oscore_status nona_oscore_verify_request(nona_oscore_context *context,
 bool nona_oscore_is_open(const nona_oscore_exchange *exchange)
 {
     return exchange->latest != LATEST_CLOSED;
+}
+
+bool nona_oscore_is_older(const nona_oscore_exchange *exchange, nona_coap_message message)
+{
+    nona_bytes value;
+    struct header header;
+    const bool has_number = nona_coap_find(message.options, NONA_COAP_OSCORE, &value) > 0 &&
+                            read_header(value, &header) && header.has_number;
+    return !has_number || exchange->latest < LATEST_NUMBER_ZERO + header.number;
 }
 
 nona_oscore_status nona_oscore_verify_response(nona_oscore_context *context,
@@ -881,14 +940,17 @@ nona_oscore_status nona_oscore_verify_response(nona_oscore_context *context,
     if (!names_this_context(context, &header)) {
         return NONA_OSCORE_UNKNOWN_CONTEXT;
     }
-    status = may_open(&context->numbers, facts, received.payload);
-    if (status != NONA_OSCORE_OK) {
-        return status;
+    if (received.payload.size > facts->max_size) {
+        return NONA_OSCORE_TOO_LONG;
     }
     const uint64_t position =
         header.has_number ? LATEST_NUMBER_ZERO + header.number : LATEST_UNNUMBERED;
     if (!nona_oscore_is_open(exchange) || position <= exchange->latest) {
         return NONA_OSCORE_NOT_NEW;
+    }
+    status = may_open(&context->numbers, facts);
+    if (status != NONA_OSCORE_OK) {
+        return status;
     }
 
     /* Without a number of its own it has the nonce of the request. */
@@ -915,14 +977,9 @@ nona_oscore_status nona_oscore_verify_response(nona_oscore_context *context,
     }
     exchange->latest = is_notification ? position : LATEST_CLOSED;
 
-    /*
-     * If the request was sent after the start, so was the response, and with it
-     * everything that has a higher number (section 1.5).
-     */
-    nona_oscore_numbers *numbers = &context->numbers;
-    if (!numbers->proven && header.has_number && exchange->number >= numbers->start) {
-        accept_above(numbers, header.number);
-        numbers->proven = true;
+    /* If the request was sent after the start, so was the response (section 1.5). */
+    if (header.has_number && exchange->number >= context->numbers.start) {
+        note_fresh(&context->numbers, header.number);
     }
 
     /* A short Echo value may go back from now on, and only this one (section 1.5). */
