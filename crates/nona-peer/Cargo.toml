@@ -1,0 +1,19 @@
+[package]
+name = "nona-peer"
+description = "The conversation with one other node: CoAP over datagrams, protected with OSCORE"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+nona-coap.workspace = true
+nona-oscore.workspace = true
+
+[dev-dependencies]
+nona-testkit.workspace = true

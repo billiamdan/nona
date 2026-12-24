@@ -590,6 +590,29 @@ reserve node 1 = 1003
 protect-response node 1 44 = 44920103ff05e291929173ecb96e
 protect-response node 1 44 = 44920104ff2db21753e43167bfe2
 
+story A request needs a number for its answer
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+reserve node 1 = 1
+stored node 1 = ok
+protect-request head 1 01b3747631 - = 0293090002ff4bb95e24a5f7c3b9deb78ebfec
+protect-request head 2 03b36c6564fff5 - = 0293090102ff7716f009ab52e866c673e8f76f351b
+verify-request node 1 0293090002ff4bb95e24a5f7c3b9deb78ebfec = accepted 01b3747631
+protect-response node 1 45ff1819 = 44920100ffb2d534f203169875e7a8ec33
+# That was the last number. A copy of the request is still known by its own.
+verify-request node 3 0293090002ff4bb95e24a5f7c3b9deb78ebfec = refused not-new
+# If this one were carried out, nobody would hear of it. So it has to arrive again.
+verify-request node 2 0293090102ff7716f009ab52e866c673e8f76f351b = refused store-first
+reserve node 1 = 2
+stored node 2 = ok
+verify-request node 2 0293090102ff7716f009ab52e866c673e8f76f351b = accepted 03b36c6564fff5
+protect-response node 2 44 = 44920101ff44057ad702c396f5ba
+# An answer needs no answer.
+verify-response head 1 44920100ffb2d534f203169875e7a8ec33 = accepted 45ff1819
+verify-response head 2 44920101ff44057ad702c396f5ba = accepted 44
+
 story After a restart: a challenge
 context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
 context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 = ok
@@ -859,11 +882,34 @@ protect-response head 2 45ff1819 = 44920102ff2433a4bedee1f18f094adfa0
 # Before the answer is there, nothing is proven.
 verify-request node 3 0293090002ff49b94637f03dd47dde083179ffe503 = unproven
 verify-response node 2 44920102ff2433a4bedee1f18f094adfa0 = accepted 45ff1819
-# Whatever the head sent before its answer is too old now, also what never arrived.
+# What has arrived before is too old. What never arrived can be from before the restart or
+# after it, so it needs a challenge.
 verify-request node 3 0293090002ff49b94637f03dd47dde083179ffe503 = refused not-new
+verify-request node 3 0293090102ff7716f009ab52e9bfa4cf33c9ad82a1 = unproven
 verify-request node 3 0293090102ff7716f009ab52e9bfa4cf33c9ad82a1 = refused not-new
+# What the head has sent after its answer needs none.
 protect-request head 3 03b36c6564fff5 - = 0293090302ff05088d83661a8f2be20c2c3455bb7b
 verify-request node 3 0293090302ff05088d83661a8f2be20c2c3455bb7b = accepted 03b36c6564fff5
+
+story After a restart: an answer overtakes a request that brings the proof
+context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
+reserve head 8 = 8
+stored head 8 = ok
+context node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 8 = ok
+reserve node 8 = 16
+stored node 16 = ok
+protect-request head 1 03b36c6564fff5 - = 0293090002ff49b94637f03dd47dde083179ffe503
+verify-request node 1 0293090002ff49b94637f03dd47dde083179ffe503 = unproven
+challenge node 1 = 44920108fff01da36cf06046da1dfb9cee
+verify-response head 1 44920108fff01da36cf06046da1dfb9cee = accepted 81d1ef08
+protect-request head 1 03b36c6564d1e408fff5 - = 0293090102ff7716f009ab7cf9b624b81dd13ffff838657f
+protect-request node 1 01b3747631 - = 0293090901ff14d7f81a0b538380dc63e99c08
+verify-request head 2 0293090901ff14d7f81a0b538380dc63e99c08 = accepted 01b3747631
+protect-response head 2 45ff1819 = 44920102ff2433a4beb73d849a3a30382b
+verify-response node 1 44920102ff2433a4beb73d849a3a30382b = accepted 45ff1819
+# The answer proves everything after it. The request was protected before it, and proves itself.
+verify-request node 2 0293090102ff7716f009ab7cf9b624b81dd13ffff838657f = accepted 03b36c6564d1e408fff5
+verify-request node 3 0293090102ff7716f009ab7cf9b624b81dd13ffff838657f = refused not-new
 
 story After a restart: the answer arrives after a later request
 context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 = ok
@@ -922,12 +968,13 @@ reserve head 1 = refused worn-out
 # The end of a key is the highest number that can be stored.
 stored node 2000000 = ok
 reserve node 1 = 1048576
-# The key of the other direction is not affected. But without a number there is no challenge.
+# The key of the other direction is not affected. But a node that has no number left could not
+# answer a request, so it accepts none.
 protect-response node 2 44 = 44920100ffb33e8b5a1bd894751f
 verify-response head 2 44920100ffb33e8b5a1bd894751f = accepted 44
 context head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 1048576 = ok
 protect-request node 4 01b3747631 - = 0293090101ff01b474c25dfe9cbf4105e2499b
-verify-request head 4 0293090101ff01b474c25dfe9cbf4105e2499b = refused store-first
+verify-request head 4 0293090101ff01b474c25dfe9cbf4105e2499b = refused worn-out
 
 story Parameters that make no context
 context a 404142434445464748494a4b4c4d4e - none 02 01 0 = refused bad-parameter
@@ -964,4 +1011,4 @@ protect-request head 1 02ff61616161616161616161616161616161616161616161616161616
 protect-request head 1 01b3747631 - = refused worn-out
 
 # The number of cases above.
-cases 804
+cases 840

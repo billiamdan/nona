@@ -16,9 +16,9 @@ option(NONA_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer
 
 # src/oscore.c needs the functions that nona/crypto.h asks a port for.
 add_library(nona_core STATIC
-  src/cbor.c src/coap.c src/crypto.c src/nona.c src/oscore.c)
+  src/block.c src/cbor.c src/coap.c src/crypto.c src/nona.c src/oscore.c src/peer.c)
 target_include_directories(nona_core PUBLIC include)
-target_compile_options(nona_core PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Werror)
+target_compile_options(nona_core PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wimplicit-fallthrough -Werror)
 
 if(NONA_SANITIZE)
   # Undefined behaviour ends the program. By default it is only reported, and the
@@ -60,6 +60,9 @@ if(BUILD_TESTING)
   nona_session_test_program(test_oscore tests/test_oscore.c)
   add_test(NAME oscore COMMAND test_oscore)
 
+  nona_session_test_program(test_peer tests/test_peer.c)
+  add_test(NAME peer COMMAND test_peer)
+
   # The port under other names, so that the test can stand in between and fail.
   add_library(nona_port_psa_behind OBJECT ../ports/psa/crypto.c)
   target_link_libraries(nona_port_psa_behind PRIVATE nona_core tfpsacrypto)
@@ -74,13 +77,19 @@ if(BUILD_TESTING)
   set(answer tests/answer.c tests/support.c ../ports/psa/test_import_key.c)
   nona_session_test_program(test_session_vectors tests/test_session_vectors.c ${answer})
   target_include_directories(test_session_vectors PRIVATE tests)
-  foreach(name cryptography coap oscore)
+  foreach(name cryptography coap oscore datagrams blocks transport)
     add_test(NAME ${name}_vectors COMMAND test_session_vectors ${vectors}/02-${name}.txt)
   endforeach()
 
-  # These two are not tests. Tests on the Rust side talk to them: those named
-  # rust_and_c_agree, which compare the two sides.
+  # These are not tests. Two of them answer the tests on the Rust side that are named
+  # rust_and_c_agree and compare the two sides. The third one is a node on the
+  # network, for tests/coap_outside.py.
   nona_test_program(cbor_judge tests/cbor_judge.c ${cbor_support})
   nona_session_test_program(session_judge tests/session_judge.c ${answer})
   target_include_directories(session_judge PRIVATE tests)
+  if(UNIX)
+    add_subdirectory(../ports/posix port-posix)
+    nona_session_test_program(coap_node tests/coap_node.c)
+    target_link_libraries(coap_node PRIVATE nona_port_posix)
+  endif()
 endif()

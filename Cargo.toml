@@ -17,6 +17,7 @@ publish = false
 nona-cbor = { path = "crates/nona-cbor" }
 nona-coap = { path = "crates/nona-coap" }
 nona-crypto = { path = "crates/nona-crypto" }
+nona-oscore = { path = "crates/nona-oscore" }
 nona-testkit = { path = "crates/nona-testkit" }
 
 # The borrowed cryptography (ADR-0030). Only nona-crypto may use it.

@@ -176,6 +176,36 @@ impl Context {
         self.state.stored(number);
     }
 
+    /// How many messages can still be protected before another number has to be
+    /// stored.
+    pub fn left(&self) -> u64 {
+        self.state.left()
+    }
+
+    /// Whether so many messages can be protected now. [`Refusal::WornOut`] means that the
+    /// key has too few numbers left, and [`Refusal::StoreFirst`] that a higher one has to be
+    /// stored before.
+    pub fn has_numbers(&self, count: u64) -> Result<(), Refusal> {
+        self.state.has(count)
+    }
+
+    /// The ID under which this node sends.
+    pub fn sender_id(&self) -> &[u8] {
+        self.sender_id.as_slice()
+    }
+
+    /// The ID of the other node.
+    pub fn recipient_id(&self) -> &[u8] {
+        self.recipient_id.as_slice()
+    }
+
+    /// The last Echo value of fewer than 8 bytes that came in an answer, or nothing.
+    /// It is the only one of that size that a request may contain. After a challenge
+    /// every request has to.
+    pub fn echo(&self) -> &[u8] {
+        self.state.echo()
+    }
+
     /// Protects a request. The result is written into `out`.
     ///
     /// `outer` are options that travel unprotected, for proxies: Uri-Host,
@@ -203,7 +233,8 @@ impl Context {
         if !permitted {
             return Err(Refusal::BadContent);
         }
-        let number = self.next_number(request)?;
+        self.check_size(request.encoded().len().saturating_add(self.aead.tag_size()))?;
+        let number = self.state.next_of_two()?;
         let kid = self.sender_id;
         let id_context = self.id_context;
         let message = self.seal(
@@ -234,6 +265,12 @@ impl Context {
         Ok((message, exchange))
     }
 
+    /// Whether a request states the other node of this context as its sender. This is how
+    /// a node with several contexts finds the right one. It proves nothing.
+    pub fn is_stated_in(&self, request: &Message<'_>) -> bool {
+        self.unwrap_request(request).is_ok()
+    }
+
     /// Checks a request from the other node, and writes its content into `out`.
     ///
     /// Only the code, the options and the payload of the result are authentic.
@@ -247,13 +284,10 @@ impl Context {
         received: &Message<'_>,
         out: &'o mut [u8],
     ) -> Result<Received<'o>, Refusal> {
-        let (header, sealed) = self.unwrap(received)?;
-        let (Some(number), Some(_)) = (header.number, header.kid) else {
-            return Err(Refusal::Malformed);
-        };
-        self.is_for_this_context(&header)?;
-        self.may_open(sealed)?;
+        let (number, sealed) = self.unwrap_request(received)?;
+        self.check_size(sealed.len())?;
         self.state.may_accept(number)?;
+        self.state.next_of_two()?;
         let asked = Asked {
             by: self.recipient_id,
             number,
@@ -261,7 +295,7 @@ impl Context {
         let content = self.open(self.recipient_id, number, asked, sealed, out)?;
         self.state.accepted(number);
 
-        let verdict = self.judge_request(content);
+        let verdict = self.judge_request(number, content);
         if !matches!(verdict, Ok(Verdict::New { .. })) {
             content.fill(0);
         }
@@ -339,11 +373,12 @@ impl Context {
     ) -> Result<Message<'o>, Refusal> {
         let (header, sealed) = self.unwrap(received)?;
         self.is_for_this_context(&header)?;
-        self.may_open(sealed)?;
+        self.check_size(sealed.len())?;
         let this = header.number.map_or(Latest::Unnumbered, Latest::Number);
         if this <= exchange.latest {
             return Err(Refusal::NotNew);
         }
+        self.state.may_open()?;
         let asked = Asked {
             by: self.sender_id,
             number: exchange.number,
@@ -371,12 +406,7 @@ impl Context {
         Ok(message)
     }
 
-    /// The number for the next message, if this one may be protected.
-    fn next_number(&self, message: &Message<'_>) -> Result<u64, Refusal> {
-        self.check_size(message.encoded().len().saturating_add(self.aead.tag_size()))?;
-        self.state.next()
-    }
-
+    /// `sealed` is the size of a ciphertext with its tag.
     fn check_size(&self, sealed: usize) -> Result<(), Refusal> {
         if sealed > self.aead.limits().size {
             return Err(Refusal::TooLong);
@@ -391,7 +421,13 @@ impl Context {
         is_notification: bool,
         out: &'o mut [u8],
     ) -> Result<Message<'o>, Refusal> {
-        let number = self.next_number(response)?;
+        self.check_size(
+            response
+                .encoded()
+                .len()
+                .saturating_add(self.aead.tag_size()),
+        )?;
+        let number = self.state.next()?;
         // The three lowest bytes, by which others can order notifications.
         let observe = Shortest::integer(number & 0xff_ffff);
         self.seal(
@@ -462,6 +498,17 @@ impl Context {
         Ok((Header::read(value)?, received.payload()))
     }
 
+    /// Takes a request apart into its number and its ciphertext: the first three checks
+    /// of `spec/02-session.md`, section 1.8.
+    fn unwrap_request<'m>(&self, received: &Message<'m>) -> Result<(u64, &'m [u8]), Refusal> {
+        let (header, sealed) = self.unwrap(received)?;
+        let (Some(number), Some(_)) = (header.number, header.kid) else {
+            return Err(Refusal::Malformed);
+        };
+        self.is_for_this_context(&header)?;
+        Ok((number, sealed))
+    }
+
     /// A message may leave out who sent it and in which ID Context, unless it is
     /// a request, which has to state its sender. What it states has to be right.
     fn is_for_this_context(&self, header: &Header<'_>) -> Result<(), Refusal> {
@@ -473,11 +520,6 @@ impl Context {
         } else {
             Err(Refusal::UnknownContext)
         }
-    }
-
-    fn may_open(&self, sealed: &[u8]) -> Result<(), Refusal> {
-        self.check_size(sealed.len())?;
-        self.state.may_open()
     }
 
     /// Decrypts into the beginning of `out` and returns that part.
@@ -512,12 +554,12 @@ impl Context {
         nonce.get(..self.aead.nonce_size()).unwrap_or(nonce)
     }
 
-    fn judge_request(&mut self, content: &[u8]) -> Result<Verdict, Refusal> {
+    fn judge_request(&mut self, number: u64, content: &[u8]) -> Result<Verdict, Refusal> {
         let message = Message::read(content).map_err(|_| Refusal::BadContent)?;
         if !message.code().is_request() || message.option(option::OSCORE).is_some() {
             return Err(Refusal::BadContent);
         }
-        if !self.state.is_proven(message.option(option::ECHO)) {
+        if !self.state.is_proven(number, message.option(option::ECHO)) {
             return Ok(Verdict::Unproven);
         }
         // An option of the wrong length counts as if it was not there, and an
@@ -706,11 +748,30 @@ pub struct Origin {
     follows: bool,
 }
 
+impl Origin {
+    /// The number of the request. No other request under this key has the same.
+    pub fn number(&self) -> u64 {
+        self.number
+    }
+
+    /// Whether it asked to follow a resource.
+    pub fn follows(&self) -> bool {
+        self.follows
+    }
+}
+
 /// A request that this node cannot act upon, only challenge. It belongs to the
 /// [`Context`] that received it, and to its key.
 #[derive(Debug)]
 pub struct Unproven {
     number: u64,
+}
+
+impl Unproven {
+    /// The number of the request. No other request under this key has the same.
+    pub fn number(&self) -> u64 {
+        self.number
+    }
 }
 
 /// A request that this node has sent, waiting for its answer. It belongs to the
@@ -725,11 +786,27 @@ pub struct Exchange {
 }
 
 impl Exchange {
+    /// The number of the request. No other request under this key has the same.
+    pub fn number(&self) -> u64 {
+        self.number
+    }
+
     /// Whether an answer can still be accepted. For a request that asked to
     /// follow a resource, this holds until an answer that is not a notification
     /// ends it.
     pub fn is_open(&self) -> bool {
         self.latest != Latest::Done
+    }
+
+    /// Whether all that has been accepted for this request is older than a message that was
+    /// accepted for another one. Their numbers show that. A message without a number of its
+    /// own counts as the newest.
+    pub fn is_older_than(&self, message: &Message<'_>) -> bool {
+        let header = message
+            .option(option::OSCORE)
+            .and_then(|value| Header::read(value).ok());
+        let number = header.and_then(|header| header.number);
+        number.is_none_or(|number| self.latest < Latest::Number(number))
     }
 }
 

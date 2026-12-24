@@ -77,7 +77,7 @@ static nona_oscore_exchange ask(nona_oscore_context *from, nona_bytes request, s
 static void test_the_largest_message(void)
 {
     static uint8_t content[4089];
-    static struct wire wire;
+    static struct wire wire, answer;
     static uint8_t inside[4088];
     memset(content, 7, sizeof content);
     content[0] = NONA_COAP_PUT;
@@ -85,14 +85,22 @@ static void test_the_largest_message(void)
     nona_oscore_context a = node(A, B, 0);
     nona_oscore_context b = node(B, A, 0);
 
-    ask(&a, (nona_bytes){content, 4088}, &wire);
+    nona_oscore_exchange exchange = ask(&a, (nona_bytes){content, 4088}, &wire);
     nona_coap_message result;
     nona_oscore_origin origin;
     CHECK(nona_oscore_verify_request(&b, wire.message, (nona_buffer){inside, sizeof inside},
                                      &result, &origin) == NONA_OSCORE_OK);
     CHECK(result.encoded.size == 4088 && memcmp(inside, content, 4088) == 0);
 
-    nona_oscore_exchange exchange;
+    content[0] = NONA_COAP_CONTENT;
+    CHECK(nona_oscore_protect_response(&b, &origin, (nona_bytes){content, 4088},
+                                       memory_of(&answer), &answer.message) == NONA_OSCORE_OK);
+    CHECK(nona_oscore_verify_response(&a, &exchange, answer.message,
+                                      (nona_buffer){inside, sizeof inside},
+                                      &result) == NONA_OSCORE_OK);
+    CHECK(result.encoded.size == 4088 && memcmp(inside, content, 4088) == 0);
+    content[0] = NONA_COAP_PUT;
+
     CHECK(nona_oscore_protect_request(&a, (nona_bytes){content, 4089}, NO_OPTIONS,
                                       memory_of(&wire), &wire.message,
                                       &exchange) == NONA_OSCORE_TOO_LONG);
@@ -125,15 +133,22 @@ static void test_forged_messages_wear_out_a_key(void)
     }
     CHECK(refused == 1 << 14);
 
-    /* Now not even a good one is looked at, or its number, or an answer. */
+    /* Now not even a good one is opened, or an answer. */
     CHECK(nona_oscore_verify_request(&b, good.message, inside, &result, &origin) ==
           NONA_OSCORE_WORN_OUT);
+    /* What has been here before is still known by its number. */
     CHECK(nona_oscore_verify_request(&b, old.message, inside, &result, &origin) ==
-          NONA_OSCORE_WORN_OUT);
+          NONA_OSCORE_NOT_NEW);
     CHECK(nona_oscore_verify_response(&b, &exchange, read(BYTES("\x44\x90\xffnine bytes")), inside,
                                       &result) == NONA_OSCORE_WORN_OUT);
-    /* It can still send: the limit is about the key of the other node. */
-    ask(&b, BYTES("\x01"), &old);
+    /* Nothing is asked either, because nobody would hear the answer. */
+    CHECK(nona_oscore_protect_request(&b, BYTES("\x01"), NO_OPTIONS, inside, &result, &exchange) ==
+          NONA_OSCORE_WORN_OUT);
+    /* It can still answer and notify: the limit is about the key of the other node. */
+    const uint64_t left = nona_oscore_left(&b);
+    CHECK(nona_oscore_protect_response(&b, &origin, BYTES("\x45"), inside, &result) ==
+          NONA_OSCORE_OK);
+    CHECK(nona_oscore_left(&b) == left - 1);
     nona_oscore_stop(&b);
 
     b = node(B, A, 10);

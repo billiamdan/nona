@@ -95,6 +95,7 @@ fn any_header<'a: 'a>(value: &'a [u8]) -> Result<Header<'a>, Refusal> {
         kid: kani::any::<bool>().then(|| any_part(value)),
     };
     kani::assume(header.number.is_none_or(|number| number < NUMBERS));
+    STATED.store(header.number.unwrap_or(0), Relaxed);
     Ok(header)
 }
 
@@ -227,6 +228,9 @@ fn a_restart() {
 
 type Asking = (u64, u64, u64, u64);
 
+/// The number that a header has stated.
+static STATED: AtomicU64 = AtomicU64::new(0);
+
 static TIMES: AtomicU64 = AtomicU64::new(0);
 static LAST: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
 
@@ -354,6 +358,10 @@ fn a_request_is_sent() {
                 panic!("it is not a request");
             };
             assert!(exchange.number == number && exchange.is_open());
+            assert!(
+                before.failures < world.limits.failures,
+                "nobody would hear the answer"
+            );
             kani::cover!(echo != Echo::Other, "it brings a value back");
             None
         }
@@ -469,13 +477,13 @@ fn has_received(
     let failures = before.failures + u32::from(refusal == Some(Refusal::NotAuthentic));
     let same = Numbers {
         lowest: now.lowest,
-        proven: now.proven,
+        fresh_from: now.fresh_from,
         echo: now.echo,
         failures,
         ..before
     };
     assert!(now == same, "something else has changed");
-    assert!(now.lowest >= before.lowest);
+    assert!(now.lowest >= before.lowest && now.fresh_from <= before.fresh_from);
     if refusal.is_some() {
         let place: usize = kani::any();
         kani::assume(place < CONTENT);
@@ -509,19 +517,25 @@ fn a_request_arrives() {
     let refusal = match result {
         Ok(Received::Accepted(_, origin)) => {
             assert_eq!(Some(origin.number), opened);
+            assert!(before.next < before.stored, "the answer has no number");
             world.carried_out(origin.number);
             kani::cover!(world.me.start > 0, "it is carried out after a restart");
             None
         }
         Ok(Received::Unproven(unproven)) => {
             assert_eq!(Some(unproven.number), opened);
-            assert!(!before.proven);
+            assert!(unproven.number < before.fresh_from);
+            assert!(before.next < before.stored, "the challenge has no number");
             kani::cover!(true, "it is unproven");
             None
         }
         Err(refusal) => {
             assert!(refusal == Refusal::BadContent || now.lowest == before.lowest);
-            assert!(now.proven == before.proven && now.echo == before.echo);
+            // A copy is refused as one, also if there are no numbers.
+            let is_new = STATED.load(Relaxed) >= before.lowest;
+            assert!(is_new || !matches!(refusal, Refusal::StoreFirst | Refusal::WornOut));
+            kani::cover!(!is_new && refusal == Refusal::NotNew);
+            assert!(now.fresh_from == before.fresh_from && now.echo == before.echo);
             Some(refusal)
         }
     };
@@ -571,19 +585,50 @@ fn an_answer_arrives() {
         assert!(matches!(opened, Some(Sent::Answer { to, .. }) if to == asked));
         // If another one may follow, it has to be newer.
         assert!(!exchange.is_open() || (exchange.follows && exchange.latest > latest));
-        kani::cover!(!before.proven && now.proven, "it proves the start");
+        kani::cover!(now.fresh_from < before.fresh_from, "it proves the start");
     } else {
         assert!(
             exchange.latest == latest,
             "what is refused changes something"
         );
-        assert!(now.lowest == before.lowest && now.proven == before.proven);
-        assert!(now.echo == before.echo);
+        assert!(now.fresh_from == before.fresh_from && now.echo == before.echo);
     }
+    assert!(now.lowest == before.lowest, "a request has become too old");
     has_received(world, before, context, refusal, out);
 }
 
 // The parts
+
+/// All that has been accepted for a request is older than a message with a higher number,
+/// and than one without a number.
+#[kani::proof]
+#[kani::unwind(8)]
+fn what_is_older() {
+    let (number, follows, kind, last) = kani::any();
+    let exchange = Exchange {
+        number,
+        follows,
+        latest: latest(kind, last),
+    };
+    // An answer with an option that has up to six bytes.
+    let mut bytes: [u8; 8] = kani::any();
+    let size: usize = kani::any();
+    kani::assume(size <= 6);
+    (bytes[0], bytes[1]) = (0x44, 0x90 | size as u8);
+    let message = Message::read(&bytes[..2 + size]).unwrap();
+    let stated = Header::read(&bytes[2..2 + size])
+        .ok()
+        .and_then(|h| h.number);
+    let is_older = exchange.is_older_than(&message);
+    match stated {
+        Some(stated) => {
+            assert_eq!(is_older, kind < 2 || (kind == 2 && last < stated));
+            kani::cover!(is_older && kind == 2);
+            kani::cover!(!is_older && kind == 2);
+        }
+        None => assert!(is_older),
+    }
+}
 
 /// This holds for every ID, every number and every Common IV.
 #[kani::proof]

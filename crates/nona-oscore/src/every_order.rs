@@ -195,7 +195,7 @@ impl World {
         let value = echo.map(crate::bytes::Shortest::integer);
         if self
             .state
-            .is_proven(value.as_ref().map(crate::bytes::Shortest::as_slice))
+            .is_proven(number, value.as_ref().map(crate::bytes::Shortest::as_slice))
         {
             assert!(!*accepted, "a request was accepted twice");
             assert!(

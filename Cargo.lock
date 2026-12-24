@@ -216,6 +216,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "nona-peer"
+version = "0.0.0"
+dependencies = [
+ "nona-coap",
+ "nona-oscore",
+ "nona-testkit",
+]
+
+[[package]]
 name = "nona-proto"
 version = "0.0.0"
 

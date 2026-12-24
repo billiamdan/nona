@@ -129,13 +129,21 @@ fn the_largest_message() {
         writer.payload(&vec![7; size - 2]);
         writer.finish().unwrap().encoded().to_vec()
     };
-    let largest = build(4096 - 8);
-    let (protected, _) = ask(&mut a, &largest);
+    let mut largest = build(4096 - 8);
+    let (protected, mut exchange) = ask(&mut a, &largest);
     let mut out = [0; 4088];
-    match b.verify_request(&read(&protected), &mut out).unwrap() {
-        Received::Accepted(message, _) => assert_eq!(message.encoded(), largest),
+    let origin = match b.verify_request(&read(&protected), &mut out).unwrap() {
+        Received::Accepted(message, origin) => {
+            assert_eq!(message.encoded(), largest);
+            origin
+        }
         Received::Unproven(_) => panic!("b is new"),
-    }
+    };
+    largest[0] = 0x45;
+    let mut answer = [0; 5000];
+    let answer = b.protect_response(&origin, &read(&largest), &mut answer);
+    let content = a.verify_response(&mut exchange, &answer.unwrap(), &mut out);
+    assert_eq!(content.unwrap().encoded(), largest);
     let mut out = [0; 5000];
     let too_long = build(4089);
     let refused = a.protect_request(&read(&too_long), Options::default(), &mut out);
@@ -150,21 +158,29 @@ fn forged_messages_wear_out_a_key_until_the_next_start() {
     let mut forged = good.clone();
     *forged.last_mut().unwrap() ^= 1;
     let mut out = [0; 100];
-    let received = b.verify_request(&read(&old), &mut out).unwrap();
-    assert!(matches!(received, Received::Accepted(..)));
+    let Received::Accepted(_, origin) = b.verify_request(&read(&old), &mut out).unwrap() else {
+        panic!("b is new");
+    };
     for _ in 0..1 << 14 {
         let refused = b.verify_request(&read(&forged), &mut out);
         assert_eq!(refused.unwrap_err(), Refusal::NotAuthentic);
     }
-    // Now not even a good one is looked at, or its number, or an answer.
-    for request in [&good, &old] {
+    // Now not even a good one is opened, or an answer. What has been here before is still
+    // known by its number.
+    for (request, refusal) in [(&good, Refusal::WornOut), (&old, Refusal::NotNew)] {
         let refused = b.verify_request(&read(request), &mut out);
-        assert_eq!(refused.unwrap_err(), Refusal::WornOut);
+        assert_eq!(refused.unwrap_err(), refusal);
     }
     let refused = b.verify_response(&mut exchange, &read(b"\x44\x90\xffnine bytes"), &mut out);
     assert_eq!(refused.unwrap_err(), Refusal::WornOut);
-    // It can still send: the limit is about the key of the other node.
-    ask(&mut b, b"\x01");
+    // Nothing is asked either, because nobody would hear the answer.
+    let refused = b.protect_request(&read(b"\x01"), Options::default(), &mut out);
+    assert_eq!(refused.unwrap_err(), Refusal::WornOut);
+    // It can still answer and notify: the limit is about the key of the other node.
+    let left = b.left();
+    b.protect_response(&origin, &read(b"\x45"), &mut out)
+        .unwrap();
+    assert_eq!(b.left(), left - 1);
 
     let mut b = node(b"\x02", b"\x01", 10);
     let received = b.verify_request(&read(&good), &mut out).unwrap();
@@ -315,7 +331,7 @@ fn nothing_secret_is_printed() {
          sender_id: [1], recipient_id: [2], .. } \
          Context { aead: AesCcm16_64_128, sender_id: [1], recipient_id: [2], \
          state: State { limits: Limits { messages: 1048576, failures: 16384, size: 4096 }, \
-         start: 0, stored: 10, reserved: 10, next: 0, lowest: 0, proven: true, echo: [], \
+         start: 0, stored: 10, reserved: 10, next: 0, lowest: 0, fresh_from: Some(0), echo: [], \
          failures: 0 }, .. } \
          Exchange { number: 0, follows: false, latest: None }"
     );

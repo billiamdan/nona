@@ -101,8 +101,8 @@ typedef struct {
     uint64_t stored;   /* the highest number known to be stored; those below may be used */
     uint64_t next;     /* the number of the next message */
     uint64_t lowest;   /* the lowest number that a request may still have */
+    uint64_t fresh;    /* no message from before the start has this number or a higher one */
     uint32_t failures; /* how many messages were not authentic */
-    bool proven;       /* no request from before the start has the number lowest or a higher one */
 } nona_oscore_numbers;
 
 /*
@@ -142,7 +142,7 @@ typedef struct {
  * it does not wait for any.
  */
 typedef struct {
-    uint64_t number;
+    uint64_t number; /* no other request under this key has the same */
     uint64_t latest; /* the latest answer that was accepted; the values are in oscore.c */
     bool follows;    /* it asked to follow a resource, so notifications are welcome */
 } nona_oscore_exchange;
@@ -190,6 +190,22 @@ nona_oscore_status nona_oscore_reserve(nona_oscore_context *context, uint32_t co
                                        uint64_t *number);
 void nona_oscore_stored(nona_oscore_context *context, uint64_t number);
 
+/* How many messages can still be protected before another number has to be stored. */
+uint64_t nona_oscore_left(const nona_oscore_context *context);
+
+/*
+ * Whether so many messages can be protected now. NONA_OSCORE_WORN_OUT means that the key has
+ * too few numbers left, and NONA_OSCORE_STORE_FIRST that a higher one has to be stored before.
+ */
+nona_oscore_status nona_oscore_has_numbers(const nona_oscore_context *context, uint32_t count);
+
+/*
+ * The last Echo value of fewer than NONA_OSCORE_MIN_ECHO_SIZE bytes that came in an
+ * answer, or nothing. It is the only one of that size that a request may contain. After
+ * a challenge every request has to.
+ */
+nona_bytes nona_oscore_echo(const nona_oscore_context *context);
+
 /*
  * The four calls that follow, and the challenge, turn one message into another.
  * They write the result into the buffer out, which must not overlap with the
@@ -225,6 +241,12 @@ nona_oscore_status nona_oscore_protect_request(nona_oscore_context *context, non
                                                nona_coap_options outer, nona_buffer out,
                                                nona_coap_message *result,
                                                nona_oscore_exchange *exchange);
+
+/*
+ * Whether a request states the other node of this context as its sender. This is how a node
+ * with several contexts finds the right one. It proves nothing.
+ */
+bool nona_oscore_is_stated_in(const nona_oscore_context *context, nona_coap_message request);
 
 /*
  * Checks a request from the other node. The origin belongs to the answer; it is
@@ -292,6 +314,13 @@ nona_oscore_status nona_oscore_verify_response(nona_oscore_context *context,
  * resource, this holds until an answer that is not a notification ends it.
  */
 bool nona_oscore_is_open(const nona_oscore_exchange *exchange);
+
+/*
+ * Whether all that has been accepted for this request is older than this message, which was
+ * accepted for another one. Their numbers show that. A message without a number of its own
+ * counts as the newest.
+ */
+bool nona_oscore_is_older(const nona_oscore_exchange *exchange, nona_coap_message message);
 
 #ifdef __cplusplus
 }

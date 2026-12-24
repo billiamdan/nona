@@ -363,6 +363,7 @@ impl Partner {
                 0 => limit + 1,
                 1 => limit,
                 2 => 0,
+                3 => 1,
                 _ => usual,
             };
             random.bytes(size)

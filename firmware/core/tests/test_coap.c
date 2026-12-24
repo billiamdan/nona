@@ -1,11 +1,15 @@
 /* SPDX-License-Identifier: MIT OR Apache-2.0 */
 
-/* What the test vectors for CoAP messages do not cover: the writer, and options alone. */
+/*
+ * What the test vectors for CoAP messages and blocks do not cover: the writer, options alone,
+ * and what is left of a result after a refusal.
+ */
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "nona/block.h"
 #include "nona/coap.h"
 
 static int failures;
@@ -124,6 +128,73 @@ static void test_impossible(void)
     CHECK(written(huge_payload, &size) == NONA_COAP_NO_SPACE);
 }
 
+/* Every size that changes how an option begins, for its number and for its value. */
+static void test_every_size(void)
+{
+    static uint8_t memory[2000];
+    for (uint16_t number = 0; number < 800; number++) {
+        for (size_t size = 0; size < 800; size += number < 20 || number > 260 ? 1 : 50) {
+            nona_coap_writer writer;
+            nona_coap_message message;
+            nona_coap_option option;
+            nona_coap_begin(&writer, (nona_buffer){memory, sizeof memory}, NONA_COAP_GET);
+            nona_coap_put_option(&writer, number, (nona_bytes){zeros, size});
+            CHECK(nona_coap_finish(&writer, &message) == NONA_COAP_OK);
+            nona_coap_options options = message.options;
+            CHECK(nona_coap_next(&options, &option) && option.number == number &&
+                  option.value.size == size && options.left.size == 0);
+        }
+    }
+}
+
+/* A message that is refused leaves nothing in the result that somebody could use. */
+static void test_refusals(void)
+{
+    static const uint8_t many[2000];
+    nona_coap_message message;
+    memset(&message, 7, sizeof message);
+    CHECK(nona_coap_read(BYTES("\x01\xf0"), &message) == NONA_COAP_RESERVED);
+    CHECK(message.encoded.size == 0 && message.code == 0 && message.options.left.size == 0 &&
+          message.payload.size == 0);
+    nona_coap_datagram datagram;
+    memset(&datagram, 7, sizeof datagram);
+    CHECK(nona_coap_read_datagram(BYTES("\x41\x01\x12\x34\x07\xf0"), &datagram) ==
+          NONA_COAP_RESERVED);
+    CHECK(datagram.token.size == 0 && datagram.id == 0 && datagram.message.code == 0 &&
+          datagram.message.options.left.size == 0 && datagram.message.payload.size == 0);
+    memset(&datagram, 7, sizeof datagram);
+    CHECK(nona_coap_read_datagram((nona_bytes){many, sizeof many}, &datagram) ==
+          NONA_COAP_TOO_LONG);
+    CHECK(datagram.token.size == 0 && datagram.message.options.left.size == 0);
+}
+
+static void test_blocks(void)
+{
+    static const nona_block none;
+    const nona_block first = {0, 16, true}, last = {1, 16, false}, far = {99, 16, false};
+    nona_block block = first;
+    CHECK(nona_block_read(BYTES("\x01\x02\x03\x04"), &block) == NONA_BLOCK_LENGTH);
+    CHECK(block.number == none.number && block.size == 0 && !block.more);
+    block = first;
+    CHECK(nona_block_after(first, last, &block) == NONA_BLOCK_OTHER && block.size == 0);
+    nona_part part = {true, first, 5, 5};
+    CHECK(nona_block_cut(16, 16, &far, &part) == NONA_BLOCK_NO_SUCH);
+    CHECK(!part.has_block && part.begin == 0 && part.size == 0);
+    nona_body body;
+    nona_body_begin(&body, 100);
+    size_t begin = 5;
+    bool is_complete = true;
+    CHECK(nona_body_put(&body, &last, NULL, 1, &begin, &is_complete) == NONA_BLOCK_INCOMPLETE);
+    CHECK(begin == 0 && !is_complete);
+
+    CHECK(nona_block_answer(NONA_BLOCK_LENGTH) == NONA_COAP_CODE(4, 2));
+    CHECK(nona_block_answer(NONA_BLOCK_SIZE) == NONA_COAP_CODE(4, 0));
+    CHECK(nona_block_answer(NONA_BLOCK_PAYLOAD) == NONA_COAP_CODE(4, 0));
+    CHECK(nona_block_answer(NONA_BLOCK_INCOMPLETE) == NONA_COAP_CODE(4, 8));
+    CHECK(nona_block_answer(NONA_BLOCK_TOO_LARGE) == NONA_COAP_CODE(4, 13));
+    CHECK(nona_block_answer(NONA_BLOCK_NO_SUCH) == NONA_COAP_CODE(4, 0));
+}
+
 static void test_options_alone(void)
 {
     nona_coap_options options;
@@ -153,6 +224,40 @@ static void test_find(void)
     CHECK(nona_coap_find(message.options, 12, &value) == 1 && value.size == 0);
 }
 
+/* Every size of the token, each message in memory of exactly its size. */
+static void test_headers(void)
+{
+    const nona_bytes message = BYTES("\x45\x11\xaa\xff\x07");
+    for (size_t size = 0; size <= NONA_COAP_MAX_TOKEN_SIZE; size++) {
+        const nona_bytes token = {(const uint8_t *)"\1\2\3\4\5\6\7\10", size};
+        uint8_t *memory = malloc(NONA_COAP_HEADROOM + message.size);
+        CHECK(memory != NULL);
+        memcpy(memory + NONA_COAP_HEADROOM, message.data, message.size);
+        const nona_bytes whole = nona_coap_put_header(memory + NONA_COAP_HEADROOM, message.size,
+                                                      NONA_COAP_ACK, 0x1234, token);
+        nona_coap_datagram datagram;
+        CHECK(whole.size == 3 + size + message.size && whole.data >= memory);
+        CHECK(nona_coap_read_datagram(whole, &datagram) == NONA_COAP_OK);
+        CHECK(datagram.type == NONA_COAP_ACK && datagram.id == 0x1234);
+        CHECK(datagram.token.size == size && memcmp(datagram.token.data, token.data, size) == 0);
+        CHECK(datagram.message.code == 0x45 && datagram.message.encoded.size == 0);
+        CHECK(datagram.message.options.left.size == 2 && datagram.message.payload.size == 1);
+        free(memory);
+    }
+}
+
+static void test_unknown_critical(void)
+{
+    static const uint16_t known[] = {1, 11, 23};
+    nona_coap_message message;
+    /* The options 1, 6, 11, 11, 23 and 60 */
+    CHECK(nona_coap_read(BYTES("\x01\x10\x50\x50\x00\xc0\xd0\x18"), &message) == NONA_COAP_OK);
+    CHECK(nona_coap_unknown_critical(message.options, NULL, 0) == 1);
+    CHECK(nona_coap_unknown_critical(message.options, known, 1) == 11);
+    CHECK(nona_coap_unknown_critical(message.options, known, 2) == 23);
+    CHECK(nona_coap_unknown_critical(message.options, known, 3) == 0);
+}
+
 static void test_codes(void)
 {
     int requests = 0;
@@ -170,8 +275,13 @@ int main(void)
 {
     test_space();
     test_impossible();
+    test_every_size();
+    test_refusals();
+    test_blocks();
     test_options_alone();
     test_find();
+    test_headers();
+    test_unknown_critical();
     test_codes();
     return failures == 0 ? 0 : 1;
 }

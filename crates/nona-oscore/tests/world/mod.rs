@@ -70,7 +70,9 @@ struct Node {
     started_at: usize,
     /// The highest number that it knows to be stored.
     known: u64,
-    is_proven: bool,
+    /// All messages from this number on were protected after it started. The largest
+    /// number stands for none.
+    fresh: u64,
     /// The number of every message it has protected is below this one.
     unused: u64,
     /// The number of every request that it has accepted is below this one.
@@ -124,7 +126,7 @@ impl World {
                 start: storage,
                 started_at: 0,
                 known: storage,
-                is_proven: false,
+                fresh: u64::MAX,
                 unused: 0,
                 accepted: 0,
                 noticed: 0,
@@ -193,7 +195,7 @@ impl World {
         this.start = this.storage;
         this.started_at = started_at;
         this.known = this.storage;
-        this.is_proven = this.start == 0;
+        this.fresh = if this.start == 0 { 0 } else { u64::MAX };
         this.noticed = 0;
         this.echo.clear();
         this.asked = Default::default();
@@ -455,11 +457,13 @@ impl World {
         let number = sent.number;
         let is_for_it =
             sent.key == self.key && sent.from != node && matches!(sent.kind, Kind::Request { .. });
-        let has_stored = this.known > this.start;
+        // For the answer, which counts as much as the request.
+        let next = this.unused.max(this.start);
+        let has_number = next < this.known;
         let is_accepted = result.starts_with("accepted ");
         if is_accepted || result == "unproven" {
             assert!(is_for_it, "a message was taken for another one's");
-            assert!(has_stored, "a number has to be stored first");
+            assert!(has_number, "the answer has no number");
             assert!(number >= this.noticed, "an old request got through");
             this.noticed = number + 1;
             this.received[slot] = Some(Received {
@@ -477,19 +481,22 @@ impl World {
             );
             sent.accepted = true;
             this.accepted = number + 1;
-            this.is_proven = true;
+            this.fresh = this.fresh.min(number);
         } else if is_for_it && bytes == sent.bytes {
             // Nothing was wrong with it, so there has to be a reason.
             let Kind::Request { echo, .. } = &sent.kind else {
                 panic!("it is a request");
             };
+            // One that has been here before is known by its number, whatever else is wrong.
+            let is_new = number >= this.noticed;
             match result.as_str() {
                 "unproven" => {
-                    assert!(!this.is_proven);
+                    assert!(number < this.fresh);
                     assert_ne!(echo.as_deref(), Some(&integer(this.start)[..]));
                 }
-                "refused store-first" => assert!(!has_stored),
-                "refused not-new" => assert!(has_stored && number < this.noticed),
+                "refused worn-out" => assert!(is_new && next >= NUMBERS),
+                "refused store-first" => assert!(is_new && !has_number && next < NUMBERS),
+                "refused not-new" => assert!(!is_new),
                 _ => panic!("{result}"),
             }
         }
@@ -522,10 +529,8 @@ impl World {
                     }
                 ),
             });
-            if !this.is_proven {
-                this.is_proven = true;
-                this.noticed = this.noticed.max(sent.number + 1);
-            }
+            // It proves what comes after it, and refuses nothing.
+            this.fresh = this.fresh.min(sent.number);
             let content = Message::read(&sent.content).expect("a message");
             if let Some(value) = content.option(option::ECHO) {
                 self.seen.push(value.to_vec());

@@ -202,7 +202,7 @@ impl World {
             reserved: kani::any(),
             next: kani::any(),
             lowest: kani::any(),
-            proven: kani::any(),
+            fresh_from: kani::any(),
             echo: Few::join(&[echo]).unwrap(),
             failures: kani::any(),
         };
@@ -240,10 +240,13 @@ impl World {
             && self.storage <= state.reserved
             && state.reserved <= self.limits.messages
             && (me.start < state.stored || !me.challenged);
-        let receiving = if state.proven {
-            self.done <= state.lowest && (me.start == 0 || me.born <= state.lowest)
+        // What was carried out before the start has a lower number than all that was sent
+        // since, and what was carried out since then has raised the lowest one.
+        let receiving = if me.start == 0 {
+            self.done <= state.lowest && state.fresh_from == Some(0)
         } else {
-            self.done <= me.born && me.start > 0
+            self.done <= state.lowest.max(me.born)
+                && state.fresh_from.is_none_or(|from| me.born <= from)
         };
         let echo = Numbers::of(state).echo;
         self.survives() && sending && receiving && self.other.can_have_sent(echo)
@@ -320,7 +323,8 @@ pub(crate) struct Numbers {
     pub(crate) reserved: u64,
     pub(crate) next: u64,
     pub(crate) lowest: u64,
-    pub(crate) proven: bool,
+    /// `None` counts as the largest.
+    pub(crate) fresh_from: u64,
     pub(crate) echo: Echo,
     pub(crate) failures: u32,
 }
@@ -333,7 +337,7 @@ impl Numbers {
             reserved: state.reserved,
             next: state.next,
             lowest: state.lowest,
-            proven: state.proven,
+            fresh_from: state.fresh_from.unwrap_or(u64::MAX),
             echo: Echo::read(Some(state.echo.as_slice())),
             failures: state.failures,
         }
@@ -352,6 +356,30 @@ fn a_number_is_reserved() {
         kani::cover!(true, "it can be reserved");
     }
     world.go_on(&state);
+}
+
+/// Whoever asks for some numbers is told whether they can be used.
+#[kani::proof]
+#[kani::unwind(4)]
+fn numbers_are_asked_for() {
+    let (world, state) = World::any();
+    let count = kani::any();
+    let fit_below = |end: u64| count <= end - state.next;
+    match state.has(count) {
+        Ok(()) => {
+            assert!(fit_below(world.storage), "a number is not stored");
+            kani::cover!(count == 2);
+        }
+        Err(Refusal::StoreFirst) => {
+            assert!(!fit_below(state.stored) && fit_below(world.limits.messages));
+            kani::cover!();
+        }
+        Err(Refusal::WornOut) => {
+            assert!(!fit_below(world.limits.messages));
+            kani::cover!();
+        }
+        Err(refusal) => panic!("{refusal:?} has nothing to do with it"),
+    }
 }
 
 /// It can also be lost: then this never happens.

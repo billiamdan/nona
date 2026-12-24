@@ -1,0 +1,212 @@
+# Test vectors for large bodies: chapter 2 of the specification, section 2.8.
+# README.md in this folder explains the notation.
+#
+#   block VALUE = is NUMBER MORE SIZE as VALUE what the value of a Block option says,
+#                                              and how that is written
+#   cut TOTAL LARGEST ASKED = VALUE BEGIN SIZE the part of a body to be sent
+#   after SENT CONFIRMED = VALUE               the part that comes next
+#   body NAME LIMIT = ok                       a node begins to put a body together
+#   put NAME VALUE MARK SIZE = at BEGIN        and gets a block of it, maybe the last one
+#
+# Any of them can also end in "refused NAME". The last line gives the number of
+# cases, which is every line with a "=" except in comments.
+
+# The value of the option: the number of the block, whether more follow, and the size.
+block - = is 0 last 16 as -
+block 01 = is 0 last 32 as 01
+block 06 = is 0 last 1024 as 06
+block 08 = is 0 more 16 as 08
+block 0e = is 0 more 1024 as 0e
+block 10 = is 1 last 16 as 10
+block f6 = is 15 last 1024 as f6
+block 0100 = is 16 last 16 as 0100
+block 8000 = is 2048 last 16 as 8000
+block fffe = is 4095 more 1024 as fffe
+block 010000 = is 4096 last 16 as 010000
+block 01800c = is 6144 more 256 as 01800c
+block fffffe = is 1048575 more 1024 as fffffe
+# Zeros in front are read, and not written.
+block 00 = is 0 last 16 as -
+block 000000 = is 0 last 16 as -
+block 00000e = is 0 more 1024 as 0e
+block 000100 = is 16 last 16 as 0100
+# The size 7 is not allowed, and neither is a value of more than three bytes.
+block 07 = refused block-size
+block 0f = refused block-size
+block 17 = refused block-size
+block 0107 = refused block-size
+block ffffff = refused block-size
+block 00000000 = refused block-length
+block 00000007 = refused block-length
+block 01000000 = refused block-length
+
+# RFC 7959, Figure 2: the server chooses a size of 128 for a body of 300 bytes.
+cut 300 128 none = 0b 0 128
+block 0b = is 0 more 128 as 0b
+cut 300 128 13 = 1b 128 128
+block 1b = is 1 more 128 as 1b
+cut 300 128 23 = 23 256 44
+block 23 = is 2 last 128 as 23
+# Figure 3: the client wants 64 from the beginning. The body has 340 bytes.
+cut 340 128 02 = 0a 0 64
+cut 340 128 12 = 1a 64 64
+cut 340 128 42 = 4a 256 64
+cut 340 128 52 = 52 320 20
+# Figure 4: the client wants 64 only after the first block, so it has two of these already.
+cut 340 128 none = 0b 0 128
+cut 340 128 22 = 2a 128 64
+cut 340 128 32 = 3a 192 64
+# Figure 7: a body of 300 bytes goes to the server in blocks of 128.
+cut 300 128 none = 0b 0 128
+after 0b 0b = 13
+cut 300 128 13 = 1b 128 128
+after 1b 1b = 23
+cut 300 128 23 = 23 256 44
+# Figure 9: the server prefers 32, so the next block after the first 128 bytes is number 4.
+cut 200 128 none = 0b 0 128
+after 0b 09 = 41
+cut 200 128 41 = 49 128 32
+after 49 49 = 51
+cut 200 128 51 = 59 160 32
+after 59 59 = 61
+cut 200 128 61 = 61 192 8
+
+# A body that fits needs no option, unless the other node has asked with one.
+cut 0 64 none = none 0 0
+cut 64 64 none = none 0 64
+cut 65 64 none = 0a 0 64
+cut 0 64 02 = 02 0 0
+cut 64 64 02 = 02 0 64
+cut 16 1024 06 = 06 0 16
+# The block is never larger than either of the two wants. The number then counts in smaller blocks.
+cut 1000 32 06 = 09 0 32
+cut 3000 32 16 = 0209 1024 32
+cut 100 1024 - = 08 0 16
+cut 100 1024 60 = 60 96 4
+# The bit that says whether more follow means nothing in a request for a part.
+cut 100 1024 18 = 18 16 16
+# What begins at the end or behind it does not exist, except for the first block.
+cut 64 32 21 = refused no-such-block
+cut 64 32 31 = refused no-such-block
+cut 0 32 11 = refused no-such-block
+cut 65 32 21 = 21 64 1
+# A number has 20 bits. The last block that can be asked for, and one that cannot be named any more.
+cut 20000000 16 fffff0 = fffff8 16777200 16
+cut 2000000000 16 fffff6 = refused no-such-block
+after fffffe fffffe = refused no-such-block
+after fffff8 fffff8 = refused no-such-block
+after ffffe8 ffffe8 = fffff0
+# The next one goes on with the smaller size of the two, and never with a larger one.
+after 0e 08 = 0400
+after 0e 0e = 16
+after 08 0e = 10
+after 1a 18 = 80
+# An answer about another block.
+after 0b 1b = refused other-block
+after 1b 0b = refused other-block
+after 1b 41 = refused other-block
+
+story Three blocks make a body
+body b 1000 = ok
+put b 0b none 128 = at 0
+put b 1b none 128 = at 128
+put b 23 none 44 = at 256 complete
+# Nothing follows a complete body, and the first block begins another one.
+put b 33 none 10 = refused incomplete
+put b 23 none 44 = refused incomplete
+put b 0b none 128 = at 0
+story A body without the option, or in one block
+body b 1000 = ok
+put b none none 700 = at 0 complete
+put b none none 0 = at 0 complete
+put b 06 none 700 = at 0 complete
+put b 02 none 0 = at 0 complete
+story The last block can be full, or empty
+body b 1000 = ok
+put b 08 none 16 = at 0
+put b 10 none 16 = at 16 complete
+put b 08 none 16 = at 0
+put b 10 none 0 = at 16 complete
+story A block is missing, or comes twice, or comes first
+body b 1000 = ok
+put b 18 none 16 = refused incomplete
+put b 08 none 16 = at 0
+put b 28 none 16 = refused incomplete
+# A refused block changes nothing.
+put b 18 none 16 = at 16
+put b 18 none 16 = refused incomplete
+put b 28 none 16 = at 32
+# The first block once more: the sender has begun again.
+put b 08 none 16 = at 0
+put b 28 none 16 = refused incomplete
+put b 10 none 7 = at 16 complete
+story The size of the blocks becomes smaller on the way
+body b 1000 = ok
+put b 0b none 128 = at 0
+put b 49 none 32 = at 128
+put b 51 none 5 = at 160 complete
+put b 0b none 128 = at 0
+put b 19 none 32 = refused incomplete
+put b 39 none 32 = refused incomplete
+story The payload does not have the size that the option states
+body b 1000 = ok
+put b 08 none 15 = refused block-payload
+put b 08 none 17 = refused block-payload
+put b 08 none 0 = refused block-payload
+put b 00 none 17 = refused block-payload
+put b 08 none 16 = at 0
+put b 10 none 17 = refused block-payload
+put b 18 none 15 = refused block-payload
+put b 10 none 16 = at 16 complete
+story The option itself is wrong
+body b 1000 = ok
+put b 0f none 16 = refused block-size
+put b 00000008 none 16 = refused block-length
+story Blocks with different marks belong to different bodies
+body b 1000 = ok
+put b 08 a1 16 = at 0
+put b 18 a2 16 = refused incomplete
+put b 18 none 16 = refused incomplete
+put b 18 a1a1 16 = refused incomplete
+put b 18 - 16 = refused incomplete
+put b 18 a1 16 = at 16
+put b 20 a1 1 = at 32 complete
+# No mark is not the same as an empty one.
+put b 08 none 16 = at 0
+put b 18 - 16 = refused incomplete
+put b 08 - 16 = at 0
+put b 18 none 16 = refused incomplete
+put b 10 - 16 = at 16 complete
+# The longest mark has 8 bytes.
+put b 08 0102030405060708 16 = at 0
+put b 18 0102030405060709 16 = refused incomplete
+put b 10 0102030405060708 16 = at 16 complete
+# A longer one does not count.
+put b 08 010203040506070809 16 = at 0
+put b 10 none 16 = at 16 complete
+story The body becomes too large
+body b 40 = ok
+put b 08 none 16 = at 0
+put b 18 none 16 = at 16
+put b 28 none 16 = refused too-large
+put b 20 none 9 = refused too-large
+put b 20 none 8 = at 32 complete
+put b none none 41 = refused too-large
+put b 0a none 64 = refused too-large
+put b none none 40 = at 0 complete
+body c 0 = ok
+put c none none 0 = at 0 complete
+put c none none 1 = refused too-large
+story The order of the checks
+body b 40 = ok
+put b 00000007 none 99 = refused block-length
+put b 1f none 99 = refused block-size
+put b 18 none 99 = refused block-payload
+put b 5a none 64 = refused incomplete
+story The last block of the largest body that can be expressed
+body b 4294967295 = ok
+put b fffffe none 1024 = refused incomplete
+put b fffff6 none 1024 = refused incomplete
+
+# The number of cases above.
+cases 161

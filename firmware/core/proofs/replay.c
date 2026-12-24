@@ -101,6 +101,7 @@ static struct message from_me, from_other;
 static nona_oscore_context context; /* the one of this node */
 
 static struct echo short_echo(nona_bytes value);
+static uint64_t number_in(const uint8_t *data, size_t size);
 
 /*
  * What is true at any moment, also in the middle of a call. If the power fails, this
@@ -142,11 +143,15 @@ static bool holds(void)
                          numbers->stored <= storage && storage <= numbers->reserved &&
                          numbers->reserved <= KEY_LIMIT &&
                          (!mine.challenged || mine.start < numbers->stored);
+    /*
+     * What was carried out before the start has a lower number than all that was sent since,
+     * and what was carried out since then has raised the lowest one.
+     */
     const bool receiving =
         numbers->failures <= FAILURE_LIMIT && numbers->lowest <= NUMBER_LIMIT &&
-        (numbers->proven ? done <= numbers->lowest &&
-                               (mine.start == 0 || mine.born <= numbers->lowest)
-                         : done <= mine.born && mine.start > 0);
+        (mine.start == 0 ? done <= numbers->lowest
+                         : mine.born <= numbers->fresh &&
+                               (done <= numbers->lowest || done <= mine.born));
     return survives() && is_complete() && sending && receiving &&
            echo.size <= sizeof context.echo && can_be_from(&others, short_echo(echo));
 }
@@ -205,7 +210,6 @@ static void begin(void)
     context = nondet_context();
     context.aead = nondet_bool() ? NONA_AEAD_AES_CCM_16_64_128 : 0; /* or it has been stopped */
     context.has_id_context = nondet_bool();
-    context.numbers.proven = nondet_bool();
     ASSUME(holds());
 }
 
@@ -376,6 +380,23 @@ void step_stored(void)
     end();
 }
 
+/* Whoever asks for some numbers is told whether they can be used. */
+void step_has_numbers(void)
+{
+    begin();
+    const uint32_t count = nondet_uint32();
+    const nona_oscore_status status = nona_oscore_has_numbers(&context, count);
+    const uint64_t end = context.numbers.next + count;
+    if (status == NONA_OSCORE_OK) {
+        REACHED("there are so many");
+        CLAIM(end <= storage && end <= KEY_LIMIT, "a higher number is in the storage");
+    } else if (context.aead != 0) {
+        REACHED("there are fewer");
+        CLAIM(end > context.numbers.stored, "they are not stored yet");
+        CLAIM((status == NONA_OSCORE_WORN_OUT) == (end > KEY_LIMIT), "or the key has none left");
+    }
+}
+
 /* Sending. The model of the cryptography makes the claims about the numbers. */
 
 static void sent(nona_oscore_status status, const nona_oscore_numbers *before)
@@ -455,6 +476,14 @@ void step_challenge(void)
 
 /* Receiving */
 
+/* The number that a message states, if it has the right form. */
+static uint64_t stated_number(void)
+{
+    const nona_bytes value = seen.contents[0].oscore;
+    const size_t size = value.size > 0 ? value.data[0] & 7 : 0;
+    return size <= 5 && value.size > size ? number_in(value.data + 1, size) : 0;
+}
+
 static void received(nona_oscore_status status, const nona_oscore_numbers *before,
                      const nona_coap_message *result)
 {
@@ -484,6 +513,8 @@ void step_verify_request(void)
     nona_oscore_origin origin = {0};
     const nona_oscore_status status =
         nona_oscore_verify_request(&context, message, any_room(), &result, &origin);
+    CLAIM((status != NONA_OSCORE_OK && status != NONA_OSCORE_UNPROVEN) || message.payload.size > 8,
+          "what is opened is longer than its tag");
 
     if (status == NONA_OSCORE_OK) {
         REACHED("a request is carried out");
@@ -492,19 +523,51 @@ void step_verify_request(void)
         CLAIM(origin.number >= done, "it has not been carried out before");
         CLAIM(mine.start == 0 || origin.number >= mine.born, "it was sent since the start");
         CLAIM(origin.accepted && !origin.unproven, "it can be answered");
+        CLAIM(before.next < before.stored, "and there is a number for that");
         done = origin.number + 1;
     } else if (status == NONA_OSCORE_UNPROVEN) {
         REACHED("a request is unproven");
         CLAIM(seen.message.is_request && seen.message.number == origin.number,
               "its number is authentic");
-        CLAIM(!before.proven && origin.unproven && !origin.accepted, "it can be challenged");
+        CLAIM(origin.number < before.fresh && origin.unproven && !origin.accepted,
+              "it can be challenged");
+        CLAIM(before.next < before.stored, "and there is a number for that");
     } else {
         CLAIM(!origin.accepted && !origin.unproven, "what is refused gets no answer");
+        CLAIM((status != NONA_OSCORE_STORE_FIRST && status != NONA_OSCORE_WORN_OUT) ||
+                  stated_number() >= before.lowest,
+              "a copy is refused as one, also without numbers");
         CLAIM(status == NONA_OSCORE_BAD_CONTENT || (context.numbers.lowest == before.lowest),
               "what is refused uses up no number");
-        CLAIM(context.numbers.proven == before.proven, "what is refused proves nothing");
+        CLAIM(context.numbers.fresh == before.fresh, "what is refused proves nothing");
     }
     received(status, &before, &result);
+}
+
+/* Whoever asks for whom a request is gets the same answer as whoever opens it. */
+void step_is_stated_in(void)
+{
+    begin();
+    /* Such a node opens nothing any more, so only the first three checks are left. */
+    context.numbers.failures = FAILURE_LIMIT;
+    const nona_coap_message message = any_coap_message();
+    const bool is_mine = nona_oscore_is_stated_in(&context, message);
+    nona_coap_message result;
+    nona_oscore_origin origin = {0};
+    const nona_oscore_status status =
+        nona_oscore_verify_request(&context, message, any_room(), &result, &origin);
+    if (is_mine) {
+        REACHED("a request for this node");
+        CLAIM(status == NONA_OSCORE_TOO_LONG || status == NONA_OSCORE_NOT_NEW ||
+                  status == NONA_OSCORE_WORN_OUT,
+              "it passes the first three checks");
+    } else {
+        REACHED("a message for somebody else");
+        CLAIM(status == NONA_OSCORE_NOT_PROTECTED || status == NONA_OSCORE_MALFORMED ||
+                  status == NONA_OSCORE_UNKNOWN_CONTEXT ||
+                  (status == NONA_OSCORE_FAILED && nona_aead_facts_of(context.aead) == NULL),
+              "it fails one of them, or this node has no key");
+    }
 }
 
 void step_verify_response(void)
@@ -515,6 +578,7 @@ void step_verify_response(void)
     nona_oscore_exchange exchange = {nondet_uint64(), nondet_uint64(), nondet_bool()};
     ASSUME(!nona_oscore_is_open(&exchange) || exchange.number < mine.unused);
     const nona_oscore_exchange exchange_before = exchange;
+    const bool is_older = nona_oscore_is_older(&exchange, message);
     nona_coap_message result;
     const nona_oscore_status status =
         nona_oscore_verify_response(&context, &exchange, message, any_room(), &result);
@@ -528,11 +592,22 @@ void step_verify_response(void)
         CLAIM(!nona_oscore_is_open(&exchange) ||
                   (exchange.follows && exchange.latest > exchange_before.latest),
               "if another one may follow, it has to be newer");
+        CLAIM(is_older, "it is newer than all before it");
+        CLAIM(!nona_oscore_is_open(&exchange) || !seen.message.has_number ||
+                  !nona_oscore_is_older(&exchange, message),
+              "but not newer than itself");
     } else {
         CLAIM(exchange.latest == exchange_before.latest, "what is refused changes nothing");
-        CLAIM(context.numbers.lowest == before.lowest && context.numbers.proven == before.proven,
-              "neither here");
+        CLAIM(context.numbers.fresh == before.fresh, "and proves nothing");
     }
+    if (!is_older) {
+        REACHED("a message from before the last one");
+        CLAIM(status == NONA_OSCORE_NOT_NEW || status == NONA_OSCORE_NOT_PROTECTED ||
+                  status == NONA_OSCORE_MALFORMED || status == NONA_OSCORE_UNKNOWN_CONTEXT ||
+                  status == NONA_OSCORE_TOO_LONG || status == NONA_OSCORE_FAILED,
+              "it is not even opened");
+    }
+    CLAIM(context.numbers.lowest == before.lowest, "an answer makes no request too old");
     received(status, &before, &result);
 }
 
@@ -624,6 +699,8 @@ bool nona_crypto_seal(nona_aead aead, nona_key key, nona_bytes nonce, nona_bytes
     CLAIM(message.number >= mine.unused, "no number is used twice");
     CLAIM(message.number < storage, "a higher number is in the storage before");
     CLAIM(message.number < KEY_LIMIT, "the key is not worn out");
+    CLAIM(!message.is_request || context.numbers.failures < FAILURE_LIMIT,
+          "whoever asks can hear the answer");
     mine.unused = message.number + 1;
     if (!message.is_request && message.echo.is_short && message.echo.number == mine.start) {
         mine.challenged = true;

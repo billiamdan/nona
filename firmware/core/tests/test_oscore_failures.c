@@ -4,13 +4,14 @@
  * What happens when the borrowed cryptography fails, as it may with a busy
  * hardware engine or no space for another key. Each call to it fails in turn, and
  * the rules have to hold: no number protects two messages, no key stays behind,
- * nothing is given out, and the next try succeeds.
+ * nothing is given out, and the next try succeeds. The same goes for a whole
+ * conversation, in which nobody has to try again but the nodes themselves.
  */
 
 #include <stdio.h>
 #include <string.h>
 
-#include "nona/oscore.h"
+#include "nona/peer.h"
 
 static int failures;
 
@@ -31,7 +32,7 @@ static int keys;    /* the keys that there are now */
 static struct {
     nona_key key;
     uint8_t nonce[NONA_AEAD_MAX_NONCE_SIZE];
-} used[16];
+} used[32];
 static size_t used_count;
 
 static bool fails(void)
@@ -70,6 +71,7 @@ bool nona_crypto_derive_bytes(nona_hash hash, nona_bytes salt, nona_bytes secret
 bool nona_crypto_seal(nona_aead aead, nona_key key, nona_bytes nonce, nona_bytes associated,
                       nona_bytes plaintext, nona_buffer sealed)
 {
+    CHECK(used_count < sizeof used / sizeof used[0]);
     for (size_t i = 0; i < used_count; i++) {
         CHECK(used[i].key != key || memcmp(used[i].nonce, nonce.data, nonce.size) != 0);
     }
@@ -178,21 +180,159 @@ static void talk(void)
     CHECK(keys == 0);
 }
 
+/* A node with a conversation, on a network without losses. */
+struct node {
+    nona_peer peer;
+    nona_address here;
+    uint8_t content[64], messages[3][128];
+    nona_peer_follow follow;
+    nona_peer_follower follower;
+    uint64_t next;  /* it has nothing to do before */
+    int unanswered; /* requests that are over, and nobody knows what came of them */
+    int answers;    /* and those that were answered */
+};
+
+static uint64_t now;
+
+static void begin(struct node *node, bool is_a, uint64_t stored)
+{
+    *node = (struct node){.here = {.bytes = {is_a}, .size = 1}};
+    const nona_address there = {.bytes = {!is_a}, .size = 1};
+    const nona_peer_memory memory = {
+        .content = {node->content, sizeof node->content},
+        .request = {node->messages[0], sizeof node->messages[0]},
+        .answer = {node->messages[1], sizeof node->messages[1]},
+        .news = {node->messages[2], sizeof node->messages[2]},
+        .follows = &node->follow,
+        .followers = &node->follower,
+        .places = 1,
+    };
+    const nona_oscore_parameters parameters = {
+        .aead = NONA_AEAD_AES_CCM_16_64_128,
+        .hash = NONA_HASH_SHA_256,
+        .master_secret = BYTES("sixteen bytes!!!"),
+        .sender_id = is_a ? BYTES("a") : BYTES("b"),
+        .recipient_id = is_a ? BYTES("b") : BYTES("a"),
+    };
+    if (nona_peer_start(&node->peer, &memory, &parameters, stored, &there, 0,
+                        NONA_PEER_KNOWN_TOKENS) != NONA_PEER_OK) {
+        CHECK(calls == failing);
+        CHECK(nona_peer_start(&node->peer, &memory, &parameters, stored, &there, 0,
+                              NONA_PEER_KNOWN_TOKENS) == NONA_PEER_OK);
+    }
+}
+
+/* A datagram arrives, and the application answers at once. */
+static void arrives(struct node *node, const struct node *from, nona_bytes datagram)
+{
+    uint8_t inside[128];
+    nona_peer_received received;
+    const nona_moment moment = {now, 0};
+    nona_peer_receive(&node->peer, moment, &from->here, datagram,
+                      (nona_buffer){inside, sizeof inside}, &received);
+    node->next = now;
+    node->answers += received.kind == NONA_PEER_ANSWER;
+    node->unanswered += received.kind == NONA_PEER_RESTARTED;
+    if (received.kind == NONA_PEER_REQUEST) {
+        const nona_bytes answer = BYTES("\x45\xff\x07");
+        if (nona_peer_answer(&node->peer, received.number, 0, answer) != NONA_PEER_OK) {
+            CHECK(calls == failing);
+            CHECK(nona_peer_answer(&node->peer, received.number, 0, answer) == NONA_PEER_OK);
+        }
+    }
+}
+
+/* Does what is due. What goes out arrives. */
+static void does_what_is_due(struct node *node, struct node *other)
+{
+    nona_peer_due due;
+    do {
+        const nona_moment moment = {now, 0};
+        nona_peer_poll(&node->peer, moment, &due);
+        switch (due.kind) {
+        case NONA_PEER_SEND: arrives(other, node, due.datagram); break;
+        case NONA_PEER_STORE: nona_peer_stored(&node->peer, due.key, due.number); break;
+        case NONA_PEER_NO_ANSWER: node->unanswered++; break;
+        default: break;
+        }
+    } while (due.kind != NONA_PEER_WAIT && due.kind != NONA_PEER_IDLE);
+    CHECK(due.kind == NONA_PEER_IDLE || due.number > now);
+    node->next = due.kind == NONA_PEER_WAIT ? due.number : UINT64_MAX;
+}
+
+/* One node asks, and time goes on until it knows what came of it. */
+static void asks(struct node *node, struct node *other, nona_bytes request)
+{
+    const int before = node->answers + node->unanswered;
+    if (nona_peer_ask(&node->peer, request) != NONA_PEER_OK) {
+        CHECK(calls == failing);
+        CHECK(nona_peer_ask(&node->peer, request) == NONA_PEER_OK);
+    }
+    node->next = now;
+    while (node->answers + node->unanswered == before) {
+        const uint64_t next = node->next < other->next ? node->next : other->next;
+        CHECK(next != UINT64_MAX);
+        if (next == UINT64_MAX) {
+            return;
+        }
+        now = next > now ? next : now;
+        does_what_is_due(node->next <= now ? node : other, node->next <= now ? other : node);
+    }
+}
+
+static int slow_stories; /* that took ten seconds or more */
+
+/* The second node has been restarted, so it challenges the first request. */
+static void converse(void)
+{
+    static struct node a, b;
+    now = 0;
+    begin(&a, true, 0);
+    begin(&b, false, 100);
+    does_what_is_due(&a, &b);
+    does_what_is_due(&b, &a);
+    asks(&a, &b, BYTES("\x01"));
+    if (a.unanswered == 1) {
+        /* The one case in which the application hears of it: the node cannot protect the
+         * second version of its request. */
+        CHECK(calls == failing);
+        asks(&a, &b, BYTES("\x01"));
+    }
+    asks(&b, &a, BYTES("\x01"));
+    asks(&a, &b, BYTES("\x02"));
+    /* Otherwise a failure costs some time, but nobody goes without an answer. */
+    CHECK(a.answers == 2 && b.answers == 1 && a.unanswered <= 1 && b.unanswered == 0);
+    slow_stories += now >= 10000;
+    nona_peer_stop(&a.peer);
+    nona_peer_stop(&b.peer);
+    CHECK(keys == 0);
+}
+
+/* Lets each call to the library fail once. Some calls may come once more because of it. */
+static void fail_everywhere(void (*story)(void), int expected)
+{
+    calls = failing = 0;
+    used_count = 0;
+    story();
+    const int all = calls;
+    CHECK(all == expected);
+    for (failing = 1; failing <= all; failing++) {
+        calls = 0;
+        used_count = 0;
+        story();
+        CHECK(calls >= all - 1 && calls <= all + 3);
+    }
+}
+
 int main(void)
 {
     if (!nona_crypto_start()) {
         fputs("the library does not start\n", stderr);
         return 1;
     }
-    /* First without a failure, to learn how many calls there are. */
-    talk();
-    const int all = calls;
-    CHECK(all == 14);
-    for (failing = 1; failing <= all; failing++) {
-        calls = 0;
-        used_count = 0;
-        talk();
-        CHECK(calls >= all && calls <= all + 3);
-    }
+    fail_everywhere(talk, 14);
+    fail_everywhere(converse, 22);
+    /* A node has one try in ten seconds to protect a challenge. Nothing else takes so long. */
+    CHECK(slow_stories == 1);
     return failures == 0 ? 0 : 1;
 }

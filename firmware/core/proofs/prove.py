@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 CORE = pathlib.Path(__file__).resolve().parent.parent
 TESTED_WITH = "6.11.0"
-MOST_SECONDS = 600
+MOST_SECONDS = 1800
 
 
 @dataclasses.dataclass(frozen=True)
@@ -44,7 +44,7 @@ class Step:
     models: tuple[str, ...] = ()  # functions replaced by what they promise
     loops: bool = False  # whether it needs the loops described below ...
     written_out: tuple[str, ...] = ()  # ... and these are written out before that
-    fewer_turns: str = ""  # loops that end sooner here. CBMC proves that, too
+    other_turns: str = ""  # for loops that end sooner here, or later
     solver: str = "cadical"
 
 
@@ -53,7 +53,7 @@ class Proof:
     name: str  # that of its file
     steps: tuple[Step, ...]
     sources: tuple[str, ...] = ()
-    turns: int = 1  # the most turns of any loop that is counted
+    turns: int = 1  # the most turns of any loop that is counted. CBMC proves that, too
     loops: dict[str, Loop] = dataclasses.field(default_factory=dict)
 
 
@@ -68,6 +68,24 @@ def each_level(condition: str) -> str:
 # Where a list of options begins, and its size, when the search in it begins.
 FIRST = "__CPROVER_loop_entry(options.left.data)"
 SIZE = "__CPROVER_loop_entry(options.left.size)"
+
+
+def about_a_peer(name: str, solver: str = "minisat2", as_it_is: str = "") -> Step:
+    """One call in a conversation. All its loops but these look at two places."""
+    own = ("same_address", "same_token", "has_tag", "copy_with_echo", "send_message")
+    others = ("read", "read_datagram", "find")
+    return Step(
+        name,
+        models=(
+            *(f for f in own if f != as_it_is),
+            *(f"nona_coap_{f}" for f in others),
+        ),
+        other_turns="model_same_address.0:24,model_same_token.0:9,token_of.0:9,token_of.1:9"
+        ",silence_after.0:5,step_silence_after.0:5,asks_to_stop.0:4,is_id_and_number.0:9"
+        ",memcmp.0:9,address_at.0:4,send_message.0:4,next_place.0:4",
+        solver=solver,
+    )
+
 
 PROOFS = (
     Proof(
@@ -91,7 +109,7 @@ PROOFS = (
             Step("put"),
             Step("finish", models=("check_one",)),
             Step("finish_sequence", models=("check_one",), loops=True),
-            Step("there_and_back", models=("is_utf8",), fewer_turns="check_one.0:2,check_next.0:1"),
+            Step("there_and_back", models=("is_utf8",), other_turns="check_one.0:2,check_next.0:1"),
         ),
         loops={
             "is_utf8.0": Loop(
@@ -146,13 +164,22 @@ PROOFS = (
             Step("put_payload_space"),
             Step("finish", loops=True),
             Step("there_and_back"),
+            Step("read_datagram", loops=True),
+            Step("put_header"),
+            Step("write_empty"),
+            Step("unknown_critical", loops=True, written_out=("is_among.0",)),
         ),
         loops={
-            "nona_coap_read.0": Loop(
-                always=("at >= 1", "at <= encoded.size"),
+            "read_rest.0": Loop(
+                always=("at >= start", "at <= encoded.size"),
                 changes="at, option",
                 shrinks="encoded.size - at",
-                names={"encoded": "encoded", "at": "1::at", "option": "1::option"},
+                names={
+                    "encoded": "encoded",
+                    "start": "start",
+                    "at": "1::at",
+                    "option": "1::option",
+                },
             ),
             "nona_coap_read_options.0": Loop(
                 always=("at <= encoded.size",),
@@ -187,7 +214,32 @@ PROOFS = (
                     "option": "1::option",
                 },
             ),
+            "nona_coap_unknown_critical.0": Loop(
+                always=(
+                    f"__CPROVER_same_object(options.left.data, {FIRST})",
+                    f"options.left.size <= {SIZE}",
+                    "(unsigned long)options.left.data + options.left.size"
+                    f" == (unsigned long){FIRST} + {SIZE}",
+                ),
+                changes="options, option",
+                shrinks="options.left.size",
+                names={"options": "options", "option": "1::option"},
+            ),
         },
+    ),
+    Proof(
+        name="block",
+        sources=("src/block.c",),
+        turns=9,
+        steps=(
+            Step("read"),
+            Step("there_and_back"),
+            Step("cut"),
+            Step("after"),
+            Step("body"),
+            Step("whole_body"),
+            Step("answer"),
+        ),
     ),
     Proof(
         name="replay",
@@ -195,6 +247,7 @@ PROOFS = (
         turns=34,
         steps=(
             Step("verify_request"),
+            Step("is_stated_in"),
             Step("verify_response"),
             Step("protect_request"),
             Step("protect_response"),
@@ -205,7 +258,63 @@ PROOFS = (
             Step("reserve"),
             Step("write"),
             Step("stored"),
+            Step("has_numbers"),
         ),
+    ),
+    Proof(
+        name="peer",
+        sources=("src/coap.c",),
+        turns=3,
+        steps=(
+            about_a_peer("start"),
+            about_a_peer("stop"),
+            about_a_peer("replace_key"),
+            about_a_peer("stored"),
+            about_a_peer("set_address"),
+            about_a_peer("ask"),
+            about_a_peer("give_up"),
+            about_a_peer("answer"),
+            about_a_peer("tell"),
+            about_a_peer("forget"),
+            about_a_peer("silence_after", solver="cadical"),
+            about_a_peer("receive"),
+            about_a_peer("is_for"),
+            about_a_peer("receive_empty"),
+            about_a_peer("receive_request"),
+            about_a_peer("receive_copy"),
+            about_a_peer("receive_answer"),
+            about_a_peer("send_message", as_it_is="send_message"),
+            about_a_peer("poll_asked"),
+            about_a_peer("poll_not_asked"),
+            Step(
+                "copy_with_echo",
+                models=tuple(
+                    f"nona_coap_{f}" for f in ("next", "begin", "put_option", "put_payload", "finish")
+                ),
+                loops=True,
+            ),
+            Step("same_address", other_turns="memcmp.0:24,model_same_address.0:24"),
+            Step("same_token", other_turns="memcmp.0:9,model_same_token.0:9,step_same_token.0:9"),
+            Step("has_tag", other_turns="memcmp.0:9,step_has_tag.0:9"),
+        ),
+        loops={
+            "copy_with_echo.0": Loop(
+                always=(
+                    "(is_there ? written.echoes == 1 : written.echoes == 0)",
+                    "written.others == options_read",
+                    "written.number <= request.options.number",
+                    "(is_there || written.number <= 252)",
+                    "written.is_begun && !written.has_payload && !written.is_finished",
+                ),
+                changes="request.options, option, is_there, options_read, written",
+                shrinks="request.options.left.size",
+                names={
+                    "request": "request",
+                    "option": "1::option",
+                    "is_there": "1::is_there",
+                },
+            ),
+        },
     ),
 )
 
@@ -285,7 +394,7 @@ def prove(proof: Proof, step: Step, bits: int, find_the_way: bool, folder: pathl
     answer = json.loads(
         run(
             "cbmc", program, "--json-ui", "--unwind", proof.turns, "--unwinding-assertions",
-            *(["--unwindset", step.fewer_turns] if step.fewer_turns else []),
+            *(["--unwindset", step.other_turns] if step.other_turns else []),
             "--object-bits", 10, "--slice-formula", "--sat-solver", step.solver, *checks,
         )  # fmt: skip
     )

@@ -2,8 +2,8 @@
 
 /*
  * Runs the notation of spec/vectors/README.md for chapter 2 of the
- * specification: the borrowed cryptography, CoAP messages, and the stories about
- * OSCORE.
+ * specification: the borrowed cryptography, CoAP messages and datagrams, large
+ * bodies, and the stories about OSCORE and about the transport.
  */
 
 #ifndef NONA_TESTS_ANSWER_H

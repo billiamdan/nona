@@ -1,6 +1,6 @@
 # Threat model
 
-**Status (23 December 2026):** a first model, written before any code. The owner put four attackers in scope ([ADR-0008](decisions/0008-threats-in-scope.md)). The controls below are the design's answers; most are *proposed*, and only the strict encoding and the protection of messages are built and tested so far. Terms are defined in the [architecture](architecture.md#2-vocabulary).
+**Status (24 December 2026):** a first model, written before any code. The owner put four attackers in scope ([ADR-0008](decisions/0008-threats-in-scope.md)). The controls below are the design's answers; most are *proposed*, and only the strict encoding, the protection of messages and their transport are built and tested so far. Terms are defined in the [architecture](architecture.md#2-vocabulary).
 
 ## What is protected
 
@@ -30,6 +30,10 @@ A compromised phone, television or guest laptop on the same network. It can list
 | Read traffic between a node and its Head | Every message is encrypted and integrity-protected end to end (OSCORE) |
 | Replay or alter a command | Every message is authenticated and has a number, and a node accepts rising numbers only. After a restart it does nothing before the sender has proved that the request is new ([ADR-0031](decisions/0031-how-nona-uses-oscore.md), *proposed*) |
 | Hold a command back and deliver it when it suits | The command is refused as soon as a newer one has arrived |
+| Repeat a command that arrived, so that it is carried out twice | The number of a message shows that it has been here before. The node sends the same answer once more, and does nothing |
+| Change what stands outside the protection of a command, and be quicker than the real one | The command is carried out once, and its answer goes to both. The header and the address of a copy decide nothing but where that copy gets its answer. The node knows what the token has to be and does not look at it |
+| Make a node believe that its message has arrived, or that nobody wants it | An acknowledgement or a reset is not protected and proves nothing. A forged one costs a wait or a follow, which the other node notices by the silence ([ADR-0033](decisions/0033-how-nona-uses-coap.md), *proposed*) |
+| Draw the connection to its own address by passing on messages | What is repeated goes to every address that a node knows of the other one: where the last messages came from, and the one that it was given. So the connection comes back by itself. A node that was given none can lose it to an attacker with two addresses, until the other node sends something new |
 | Pose as a Head to a node, or as a node to a Head | Mutual authentication in every handshake (EDHOC) with a key that only the two share, or with credentials signed inside the realm. There is no shared network key to steal |
 | Admit itself as a new node | Onboarding needs the USB cable in the first version; an admission is approved by the owner and recorded |
 | Take over a fresh node before the owner does | A node that has not been admitted only waits; it listens on no network |
@@ -43,6 +47,9 @@ A compromised phone, television or guest laptop on the same network. It can list
 - If a node loses power before its answer gets through, nobody knows whether the last command was carried out. Nona never repeats such a command by itself, but a person might ([open question 36](open-questions.md#to-find-out)).
 - With 16,384 forged messages it can wear out a key and force the two nodes to agree on a new one ([open question 34](open-questions.md#to-find-out)).
 - After a restart it can make a node answer old requests that it recorded, one in ten seconds. The answer is a challenge, and nothing is carried out. The first new request may have to wait ten seconds because of it.
+- It can stop the news from one resource with a forged reset, or by changing the token of a notification, because then the follower itself sends the reset. The follower notices when the last state is out of date, asks again and learns the present one. How long that takes is up to the Max-Age of the state, a minute if nothing is said.
+- It can have a node send the answer to one request 240 times to any address, by repeating that request for a minute. An answer has at most 1,152 bytes.
+- It can make a node wait 30 seconds for an answer with a forged acknowledgement. If the real request does not arrive either, the node does not learn what became of it. Dropping the messages would do the same and cost more time.
 - Flooding a Head with handshake attempts costs the Head public-key work. Bounding that is a task for Phase 1.
 
 ### 2. An attacker on the internet
