@@ -27,11 +27,9 @@
  */
 
 #include <inttypes.h>
-#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 #include "nona/block.h"
 #include "nona/peer.h"
@@ -402,6 +400,9 @@ static bool obey(char *line)
     }
     line += used;
     line += *line == ' ';
+    if (strlen(line) > sizeof wish.text) {
+        return false;
+    }
     wish.text_size = strlen(line);
     memcpy(wish.text, line, wish.text_size);
     wish.kind = loads ? LOAD : saves ? SAVE : ASK;
@@ -546,13 +547,12 @@ int main(int argc, char **argv)
     printf("ready %u\n", port);
 
     static char line[MAX_LINE];
-    size_t size = 0;
+    nona_posix_input input = {.line = line, .room = sizeof line};
     for (;;) {
         const uint64_t changes = let_time_pass();
         const uint64_t due = do_what_is_due();
         /* One request at a time: the next line waits until this one is done. */
-        nona_posix_wait(udp, wish.kind == NOTHING ? STDIN_FILENO : -1,
-                        due < changes ? due : changes);
+        nona_posix_wait(udp, wish.kind == NOTHING, due < changes ? due : changes);
         static uint8_t datagram[NONA_COAP_MAX_DATAGRAM_SIZE + 1];
         nona_address from;
         nona_bytes received;
@@ -561,20 +561,13 @@ int main(int argc, char **argv)
             receive(&from, received);
             do_what_is_due();
         }
-        struct pollfd input = {.fd = STDIN_FILENO, .events = POLLIN};
-        while (wish.kind == NOTHING && poll(&input, 1, 0) > 0) {
-            if (read(STDIN_FILENO, line + size, 1) != 1) {
-                return 0; /* whoever started it has gone */
-            }
-            if (line[size] != '\n') {
-                size += size < sizeof line - 1;
-                continue;
-            }
-            line[size] = '\0';
-            size = 0;
+        while (wish.kind == NOTHING && nona_posix_next_line(&input)) {
             if (!obey(line)) {
                 printf("what is \"%s\"?\n", line);
             }
+        }
+        if (input.has_ended) {
+            return 0; /* whoever started it has gone */
         }
     }
 }

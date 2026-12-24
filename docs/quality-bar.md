@@ -50,7 +50,7 @@ The protection of messages of [chapter 2](../spec/02-session.md), section 1, in 
 
 **Published vectors.** [02-oscore.txt](../spec/vectors/02-oscore.txt) begins with those of RFC 8613, Appendix C, and goes on with Nona's own: 840 steps in 41 short stories. Both sides read the same file in CI and have to give the same bytes, or the same reason for a refusal, at every step.
 
-**Implementations by other people.** [oscore_outside.py](../firmware/core/tests/oscore_outside.py) lets Nona's C side talk to two of them. On 23 December 2026 each understood the other every time. The rules for the transport changed the code a little on the day after. Then the check with libcoap was repeated, and the one with aiocoap was not:
+**Implementations by other people.** [oscore_outside.py](../firmware/core/tests/oscore_outside.py) lets Nona's C side talk to two of them. On 23 December 2026 each understood the other every time. On the day after, the rules for the transport changed the code a little, and both checks were repeated with the same result:
 
 - **aiocoap 0.4.18**, in Python: 100,000 requests with their answers, in 10,000 random contexts. Both nodes asked, answered and followed resources, and either could begin as after a restart, with nothing but a stored number. Both refused messages that had been changed on the way or that arrived twice.
 - **libcoap**, in C, at commit 4c912647: 90 contexts over UDP, with the client and the server that come with it. With them it reads, writes and follows a resource, and its server refuses a request that arrives twice. After a restart of Nona, libcoap's client repeated its request with the proof that Nona asked for, and Nona did the same for libcoap's server.

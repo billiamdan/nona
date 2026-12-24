@@ -2,14 +2,16 @@
 
 /*
  * What a node needs from a computer with POSIX: a UDP socket, a clock, random numbers,
- * and a place for a number that survives a loss of power. So far this is as much as the
- * tests with other implementations need, over IPv4.
+ * and a place for a number that survives a loss of power. And the lines of the standard
+ * input, for a node that is told there what to do. So far this is as much as the tests
+ * with other implementations need, over IPv4.
  */
 
 #ifndef NONA_PORT_POSIX_H
 #define NONA_PORT_POSIX_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "nona/peer.h"
@@ -33,10 +35,26 @@ bool nona_posix_send(int socket, const nona_address *to, nona_bytes datagram);
 bool nona_posix_receive(int socket, nona_buffer buffer, nona_address *from, nona_bytes *datagram);
 
 /*
- * Waits until a datagram is there, or something to be read from other, but not longer than
- * until this time of nona_posix_moment. other can be -1.
+ * Waits until a datagram is there, but not longer than until this time of nona_posix_moment.
+ * If the node wants input, anything new on the standard input ends the wait as well, and so
+ * does its end.
  */
-void nona_posix_wait(int socket, int other, uint64_t until);
+void nona_posix_wait(int socket, bool wants_input, uint64_t until);
+
+/* The standard input. The caller gives a place for a line, and the rest begins with zero. */
+typedef struct nona_posix_input {
+    char *line;
+    size_t room;
+    size_t size;    /* of what is there of the next line */
+    bool has_ended; /* no other line will come */
+} nona_posix_input;
+
+/*
+ * Takes the next line if all of it is there already. It stays in input->line until the next
+ * call, with a zero in place of its end. Returns false if there is none yet, or if the input
+ * has ended. A line for which there is no room is cut, and what comes after it waits.
+ */
+bool nona_posix_next_line(nona_posix_input *input);
 
 /* The time since the computer was started, and a random number. */
 nona_moment nona_posix_moment(void);

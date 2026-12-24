@@ -5,7 +5,7 @@ The Extension node firmware, written in C ([ADR-0015](../docs/decisions/0015-rus
 | Folder | What it holds | State on 24 December 2026 |
 |---|---|---|
 | [core/](core/) | The node core: session, credentials, descriptor, lease, rule interpreter, link contract. C11, no platform headers. Builds and runs its tests on the host. | The encoding, [nona/cbor.h](core/include/nona/cbor.h); CoAP messages and datagrams, [nona/coap.h](core/include/nona/coap.h); large bodies in blocks, [nona/block.h](core/include/nona/block.h); the protection of messages with OSCORE, [nona/oscore.h](core/include/nona/oscore.h); the conversation with one other node, [nona/peer.h](core/include/nona/peer.h); what the core asks of a cryptographic library, [nona/crypto.h](core/include/nona/crypto.h). The protocol version constant |
-| [ports/](ports/README.md) | One folder per host platform: `posix` (the simulated node), `esp-idf`, later `zephyr`. And `psa`, which they share | `psa`: the cryptography, borrowed from Mbed TLS. `posix`: UDP, time, random numbers and one stored number on a development machine |
+| [ports/](ports/README.md) | One folder per host platform: `posix` (the simulated node), `esp-idf`, later `zephyr`. And `psa`, which they share | `psa`: the cryptography, borrowed from Mbed TLS. `posix`: UDP, time, random numbers and one stored number on a development machine, and the input of a node for the tests |
 | [boards/](boards/README.md) | One folder per board: pins, drivers and the board's descriptor | Empty |
 
 ## Rules for the core

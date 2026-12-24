@@ -92,12 +92,32 @@ bool nona_posix_receive(int socket, nona_buffer buffer, nona_address *from, nona
     return true;
 }
 
-void nona_posix_wait(int socket, int other, uint64_t until)
+void nona_posix_wait(int socket, bool wants_input, uint64_t until)
 {
     const uint64_t now = nona_posix_moment().now;
     const uint64_t left = until > now ? until - now : 0;
-    struct pollfd files[] = {{.fd = socket, .events = POLLIN}, {.fd = other, .events = POLLIN}};
-    poll(files, 2, left < 60000 ? (int)left : 60000);
+    struct pollfd files[] = {{.fd = socket, .events = POLLIN},
+                             {.fd = STDIN_FILENO, .events = POLLIN}};
+    poll(files, wants_input ? 2 : 1, left < 60000 ? (int)left : 60000);
+}
+
+bool nona_posix_next_line(nona_posix_input *input)
+{
+    struct pollfd file = {.fd = STDIN_FILENO, .events = POLLIN};
+    /* One byte at a time, so that it never takes any of the line after this one. */
+    while (!input->has_ended && poll(&file, 1, 0) > 0) {
+        char *next = input->line + input->size;
+        if (read(STDIN_FILENO, next, 1) != 1) {
+            input->has_ended = true;
+        } else if (*next == '\n') {
+            *next = '\0';
+            input->size = 0;
+            return true;
+        } else if (input->size < input->room - 1) {
+            input->size++;
+        }
+    }
+    return false;
 }
 
 nona_moment nona_posix_moment(void)
