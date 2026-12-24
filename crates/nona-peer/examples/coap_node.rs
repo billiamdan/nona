@@ -33,7 +33,7 @@ type Failure = Box<dyn Error>;
 type Values = Vec<(u16, Vec<u8>)>;
 
 fn write(code: Code, options: &Values, payload: &[u8]) -> Vec<u8> {
-    let mut buffer = vec![0; 2000];
+    let mut buffer = vec![0; MAX_TEXT + 200];
     let mut writer = Writer::new(&mut buffer, code);
     for (number, value) in options {
         writer.option(*number, value);
@@ -344,7 +344,8 @@ impl Node {
                 return;
             }
             _ => None,
-        };
+        }
+        .filter(|wish| wish.path.len() < 64 && wish.payload.len() <= MAX_TEXT);
         match self.wish {
             Some(_) => self.ask(),
             None => println!("what is {line:?}?"),

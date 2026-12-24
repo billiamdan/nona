@@ -7,9 +7,9 @@
  *
  *     coap_node SECRET SALT SENDER_ID RECIPIENT_ID NUMBER_FILE known|any PORT [OTHER_PORT]
  *
- * The first four are in hexadecimal. "known" stands for another node of Nona, whose tokens
- * this one knows, and "any" for another implementation. It says "ready" and its port. What it
- * offers:
+ * The first four are in hexadecimal, up to 32 bytes each, and "-" stands for none. "known" is
+ * another node of Nona, whose tokens this one knows, and "any" another implementation. It
+ * says "ready" and its port. What it offers:
  *
  *     temperature   GET: a value that changes all the time, and can be followed
  *     count         POST adds one, GET and POST give the sum
@@ -482,19 +482,18 @@ static uint64_t let_time_pass(void)
                                                                      : offers.changes_at;
 }
 
-/* Reads bytes in hexadecimal, at most 32 of them. */
 static nona_bytes read_hex(const char *text, uint8_t bytes[32])
 {
-    const size_t size = strlen(text) / 2;
-    for (size_t i = 0; i < size && i < 32; i++) {
+    const size_t digits = strcmp(text, "-") == 0 ? 0 : strlen(text);
+    for (size_t i = 0; i < digits; i += 2) {
         unsigned byte;
-        if (sscanf(text + 2 * i, "%2x", &byte) != 1) {
-            fprintf(stderr, "not hexadecimal: %s\n", text);
+        if (digits > 64 || digits % 2 != 0 || sscanf(text + i, "%2x", &byte) != 1) {
+            fprintf(stderr, "not up to 32 bytes in hexadecimal: %s\n", text);
             exit(1);
         }
-        bytes[i] = (uint8_t)byte;
+        bytes[i / 2] = (uint8_t)byte;
     }
-    return (nona_bytes){bytes, size};
+    return (nona_bytes){bytes, digits / 2};
 }
 
 int main(int argc, char **argv)
