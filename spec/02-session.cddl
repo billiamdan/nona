@@ -50,3 +50,111 @@ id-context = bstr .size (0..32)
 
 ; The number of a message, in the fewest bytes that hold it; 0 is h'00'.
 partial-iv = bstr .size (1..5)
+
+; Chapter 2, section 3: the handshake. The messages have the form that RFC 9528
+; and draft-ietf-lake-edhoc-psk-11 give them. The comments say which values the
+; profile nona-0 has. Other values in the right form are refused, too, but under
+; names of their own (section 3.12). Each message is a sequence of items.
+
+message-1 = (
+  method: int,               ; 4: a shared key; the draft suggests this number
+  suites: suites,            ; the last one is the one that is used
+  g_x: bstr,                 ; a public-key, made for this handshake only
+  c_i: connection-id,
+  ? ead,
+)
+
+message-2 = (
+  g_y_ciphertext_2a: bstr,   ; a public-key and the encrypted plaintext-2a
+)
+
+message-3 = (
+  ciphertext_3a: bstr,       ; the encrypted plaintext-3a
+)
+
+message-4 = (
+  ciphertext_4: bstr,        ; the protected plaintext-4
+)
+
+plaintext-2a = (
+  c_r: connection-id,
+  ? ead,
+)
+
+plaintext-3a = (
+  id_cred_psk: short-bytes,  ; the name of the shared key
+  ciphertext_3b: bstr,       ; the protected plaintext-3b
+)
+
+plaintext-3b = ( ? ead )
+
+plaintext-4 = ( ? ead )
+
+; Nona sends 2, which means this suite and nothing else.
+suites = int / [2* int]
+
+public-key = bstr .size 32   ; an x-coordinate on the curve P-256
+
+; A byte string of one byte that is itself the encoding of a small integer stands
+; as that integer: h'05' as 5, and h'20' as -1. Written as a byte string it has
+; the wrong form. Any other one stands as it is.
+short-bytes = bstr / -24..23
+
+connection-id = short-bytes  ; at most 7 bytes; Nona's own have 1 to 5
+
+; Nona sends none. A label below 0 is critical.
+ead = (1* (ead_label: int, ? ead_value: bstr))
+
+; A Head sends ( 1, "refused" ) or ( 2, 2 ), and a node sends none.
+error = (
+  err_code: int,
+  err_info: any,             ; a text for code 1, suites for 2, true for 3
+)
+
+; Around the messages, in the payload of a request.
+request-1 = ( true, message-1 )
+request-3 = ( c_r: connection-id, message-3 )
+
+; Only other implementations send this. It gets no answer (section 3.11).
+request-error = ( c_r: connection-id, error )
+
+; What a key, a nonce or any other secret is derived from: RFC 9528, section 4.1.2.
+kdf-info = (
+  label: int,
+  context: bstr,
+  length: uint,
+)
+
+; What is hashed.
+th-2-input = ( g_y: public-key, hash_of_message_1: hash )
+th-3-input = ( th_2: hash, plaintext-2a )
+th-4-input = ( th_3: hash, id_cred_psk: short-bytes, plaintext-3b,
+               cred_i: credential, cred_r: credential )
+
+hash = bstr .size 32
+
+; What is authenticated together with plaintext-3b and with plaintext-4.
+enc-structure-3 = [
+  context: "Encrypt0",
+  protected: h'',
+  external_aad: bstr .cborseq [
+    id_cred_psk: short-bytes, th_3: hash, cred_i: credential, cred_r: credential,
+  ],
+]
+enc-structure-4 = [
+  context: "Encrypt0",
+  protected: h'',
+  external_aad: hash,        ; TH_4 as it is
+]
+
+; Who a node is, for both ends of the handshake. It is never sent. This is a set
+; of claims in the sense of RFC 8392, and has at most 128 bytes.
+credential = {
+  2: tstr,                   ; sub: the name of the node
+  8: {                       ; cnf
+    1: {                     ; COSE_Key
+      1: 4,                  ; kty: a symmetric key
+      2: bstr,               ; kid: the name of the first shared key of the two
+    },
+  },
+}

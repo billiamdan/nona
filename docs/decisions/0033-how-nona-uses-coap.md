@@ -2,6 +2,8 @@
 
 **Status:** Proposed · **Date:** 2026-12-24 · **Decided by:** the assistant, for the owner's review
 
+> **Note, 24 December 2026.** The handshake ([ADR-0034](0034-how-nona-uses-edhoc.md)) hands out the names of the nodes now. It also answers two of the questions that are left open below. A Head that gets a request for a session that it does not have calls the node, and the node finds out by itself what that is worth (33). And a key is replaced when half of what it can bear is used up (34).
+
 [ADR-0026](0026-own-protocol-libraries.md) decided that Nona writes its own CoAP, and only the features that it uses. This record says which ones, and how. The rules themselves are in [chapter 2 of the specification](../../spec/02-session.md), section 2.
 
 ## Context
@@ -22,7 +24,7 @@ CoAP (RFC 7252) brings requests and answers over datagrams that get lost, and tw
 6. **Every follow ends when there is no news for too long,** and the follower has to ask again. That is the answer to a lost, forged or forgotten end of a follow. After a restart of the other node a challenge says the same sooner, and ends everything there that is older than the challenge.
 7. **Notifications are confirmable, one at a time, and give the latest state.** What changes in between is skipped. Answers and notifications do not wait for each other. If one of them is never acknowledged, only the follow to which it belongs is over.
 8. **What is repeated goes to every address that the node knows.** Those are at most three: where the last message came from, the last other one, and the one that the node was given. The first draft had only the last address. In a simulation a stranger passed on a single message from another address, and the connection stayed cut off long after that stranger was gone.
-9. **A node with several others can tell which datagram belongs to which conversation** without opening it: by the sender that a request states, by the token of an answer, and by the address of a message without content. To try one conversation after the other would be wrong. The first one that does not expect a notification sends a reset, and that ends a follow.
+9. **A node with several others can tell which datagram belongs to which conversation** without opening it: by the sender that a request states, by the token of an answer, and by the address of a message without content. To try one conversation after the other would be wrong. The first one that does not expect a notification sends a reset, and that ends a follow. An answer that names none of them gets no reset. It is a sign that the other node believes in a session that is gone, and [ADR-0034](0034-how-nona-uses-edhoc.md) says what comes of that.
 10. **Whatever a node accepts it can answer.** As long as a request waits for its answer, everything else that the node sends leaves one number for it. Otherwise a command could be carried out, and nobody would hear of it.
 11. **The library repeats by itself only what does no harm,** and only once. Of anything else it reports that nobody knows.
 12. **Large bodies travel in blocks inside the protection,** in order and one after the other. A node uses a body only when all of it is there.
@@ -33,8 +35,11 @@ CoAP (RFC 7252) brings requests and answers over datagrams that get lost, and tw
 | What they say | What Nona does |
 |---|---|
 | RFC 7252, section 4.2: a reset ends a request | It is ignored. Anyone could send one |
-| The same section: a confirmable message that cannot be used gets a reset | It gets nothing, unless it is an answer that nobody expects |
+| The same section: a confirmable message that cannot be used gets a reset | It gets nothing, unless it is a protected answer that nobody expects |
+| RFC 7252, section 4.4: a message ID is not used again towards the same address within 247 seconds | Within a conversation it is not. After a restart the count begins at another random number, which can be close to the last one |
 | RFC 7252, section 4.5: the sender and the message ID make a repetition | The number and the tag under the protection do |
+| RFC 7252, section 5.2.2: after an empty acknowledgement the answer comes in a message of its own | It does, and a copy of the request that arrives after it gets the answer in its acknowledgement as well |
+| RFC 7252, section 5.3.2: an answer comes from the address to which the request went | If it is protected and authentic, it can come from anywhere. After that the node knows this address, too |
 | RFC 7252, section 5.3.1: an answer has the token of its request | Between two nodes of Nona it has the token that its request must have had, whatever has arrived |
 | RFC 7252, section 4.7: one byte per second on average for somebody who does not answer | Five datagrams, then half a minute of silence at least. The application decides about longer pauses |
 | RFC 7641, section 4.5.1: one answer or notification at a time | Answers and notifications do not wait for each other. That could take 48 seconds, and the other node waits only 30 for an answer |

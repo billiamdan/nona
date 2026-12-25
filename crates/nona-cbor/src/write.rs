@@ -71,6 +71,11 @@ impl<'a> Writer<'a> {
         self.put(&[0xf6])
     }
 
+    /// Appends an item that has been read or written before, as it is.
+    pub fn item(&mut self, item: &Item<'_>) -> &mut Self {
+        self.put(item.encoded())
+    }
+
     /// Ends the message, which must be exactly one item.
     pub fn finish(self) -> Result<Item<'a>, WriteError> {
         Ok(Item::read(self.written()?)?)

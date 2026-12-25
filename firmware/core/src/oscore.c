@@ -151,6 +151,20 @@ nona_oscore_status nona_oscore_has_numbers(const nona_oscore_context *context, u
     return facts != NULL ? has_numbers(&context->numbers, facts, count) : NONA_OSCORE_FAILED;
 }
 
+bool nona_oscore_is_half_worn(const nona_oscore_context *context)
+{
+    const nona_aead_facts *facts = nona_aead_facts_of(context->aead);
+    return facts != NULL && (context->numbers.next >= facts->max_messages / 2 ||
+                             context->numbers.failures >= facts->max_failures / 2);
+}
+
+bool nona_oscore_is_worn_out(const nona_oscore_context *context)
+{
+    const nona_aead_facts *facts = nona_aead_facts_of(context->aead);
+    return facts != NULL && (context->numbers.next >= facts->max_messages ||
+                             context->numbers.failures >= facts->max_failures);
+}
+
 uint64_t nona_oscore_left(const nona_oscore_context *context)
 {
     const nona_oscore_numbers *numbers = &context->numbers;

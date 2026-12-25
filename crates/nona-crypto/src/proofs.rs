@@ -4,11 +4,12 @@
 //! around it is right. They hold for inputs of up to [`LONGEST`] bytes.
 //!
 //! The cryptography itself is taken for granted, also in the proofs of those who
-//! use this crate. [`AnyCipher`] and [`AnyHkdf`] stand in for it.
+//! use this crate. [`AnyCipher`], [`AnyHash`], [`AnyHkdf`] and [`curve`] stand in for it.
 
 use ccm::KeySizeUser;
 use ccm::aead::{Error, Key, KeyInit, Nonce, Result as AeadResult, Tag, TagPosition};
-use ccm::consts::{U8, U13, U16};
+use ccm::consts::{U8, U13, U16, U32};
+use sha2::digest::{FixedOutput, HashMarker, Output, OutputSizeUser, Update};
 
 use super::*;
 
@@ -60,6 +61,26 @@ impl AeadInOut for AnyCipher {
     }
 }
 
+/// A hash function of which nobody knows what it does. It has the size of SHA-256.
+#[derive(Default)]
+pub(crate) struct AnyHash;
+
+impl HashMarker for AnyHash {}
+
+impl OutputSizeUser for AnyHash {
+    type OutputSize = U32;
+}
+
+impl Update for AnyHash {
+    fn update(&mut self, _: &[u8]) {}
+}
+
+impl FixedOutput for AnyHash {
+    fn finalize_into(self, output: &mut Output<Self>) {
+        *output = Array(kani::any());
+    }
+}
+
 /// A key derivation of which nobody knows what it does.
 pub(crate) struct AnyHkdf;
 
@@ -68,9 +89,46 @@ impl AnyHkdf {
         (kani::any(), AnyHkdf)
     }
 
+    pub(crate) fn from_prk(_: &[u8]) -> Result<Self, WrongSize> {
+        if kani::any() {
+            Ok(AnyHkdf)
+        } else {
+            Err(WrongSize)
+        }
+    }
+
     pub(crate) fn expand(&self, _: &[u8], output: &mut [u8]) -> Result<(), WrongSize> {
         output.fill_with(kani::any);
         if kani::any() { Ok(()) } else { Err(WrongSize) }
+    }
+}
+
+/// A curve of which nobody knows which points it has. A key and an x-coordinate have 32 bytes.
+pub(crate) mod curve {
+    const SIZE: usize = 32;
+
+    pub(crate) struct Secret;
+    pub(crate) struct Point;
+    pub(crate) struct Shared([u8; SIZE]);
+
+    pub(crate) fn secret(bytes: &[u8]) -> Option<Secret> {
+        (bytes.len() == SIZE && kani::any()).then_some(Secret)
+    }
+
+    pub(crate) fn x_of(_: &Secret) -> [u8; SIZE] {
+        kani::any()
+    }
+
+    pub(crate) fn point(x: &[u8]) -> Option<Point> {
+        (x.len() == SIZE && kani::any()).then_some(Point)
+    }
+
+    pub(crate) fn agree(_: &Secret, _: &Point) -> Shared {
+        Shared(kani::any())
+    }
+
+    pub(crate) fn bytes_of(shared: &Shared) -> &[u8] {
+        &shared.0
     }
 }
 
@@ -94,6 +152,20 @@ impl kani::Arbitrary for OpeningKey {
 
 /// The last step of wiping: it changes nothing, but no compiler can know that.
 fn no_barrier<T: ?Sized>(_: &T) {}
+
+#[kani::proof]
+#[kani::stub(zeroize::optimization_barrier, no_barrier)]
+#[kani::unwind(33)]
+fn deriving_another_secret() {
+    let first: Derivation = kani::any();
+    if let Ok(next) = first.next(&[]) {
+        assert_eq!(
+            Hash::Sha256.of(&[&[], &[]]).as_slice().len(),
+            Hash::Sha256.size()
+        );
+        kani::cover!(next.bytes(&[], &mut [0; 4]).is_ok());
+    }
+}
 
 /// Whether the sizes are what the algorithm needs.
 fn fits(nonce: &[u8], plaintext: &[u8], sealed: &[u8]) -> bool {

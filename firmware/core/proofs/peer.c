@@ -19,6 +19,7 @@
  */
 
 #include "../src/peer.c"
+#include "addresses.h"
 #include "claims.h"
 
 enum { PLACES = 2 };
@@ -64,7 +65,8 @@ static struct {
     uint64_t last_stored;                         /* also when it began */
     bool is_read;                                 /* a datagram, and it is this one: */
     nona_coap_datagram datagram;
-    bool is_checked; /* its protection */
+    bool is_protected; /* it has the option for that */
+    bool is_checked;   /* and here is what came of it */
     nona_oscore_status verdict;
     bool is_copy;          /* it ends with the tag of the last request */
     bool is_older[PLACES]; /* whether a follow has heard nothing newer */
@@ -176,7 +178,7 @@ static bool holds_for_asking(void)
     if (!is_open(peer.asking.state)) {
         return peer.asking.state <= LOST;
     }
-    return is_token(token) && id->size <= NONA_PEER_MAX_ID_SIZE &&
+    return peer.context.aead != 0 && is_token(token) && id->size <= NONA_PEER_MAX_ID_SIZE &&
            is_id_and_number(token, id, peer.asking.exchange.number) &&
            peer.asking.exchange.number < unused && is_sending(sending) &&
            is_message(peer.asking.datagram, peer.memory.request, sending->id) &&
@@ -249,7 +251,8 @@ static bool holds_for_follows(void)
         if (follow->follow == 0 || follow->is_over) {
             continue;
         }
-        if (id->size > NONA_PEER_MAX_ID_SIZE || follow->exchange.number >= unused ||
+        if (peer.context.aead == 0 || id->size > NONA_PEER_MAX_ID_SIZE ||
+            follow->exchange.number >= unused ||
             !is_id_and_number(&follow->token, id, follow->exchange.number) ||
             (is_open(peer.asking.state) &&
              follow->exchange.number == peer.asking.exchange.number)) {
@@ -419,7 +422,8 @@ static void begin(void)
     has_failed = nondet_bool();
     /* Nobody gets so far, not even with one of them every nanosecond. */
     ASSUME(peer.tickets < UINT64_MAX && peer.follows < UINT64_MAX && peer.told < UINT64_MAX &&
-           peer.keys < UINT64_MAX);
+           peer.keys < UINT64_MAX && peer.accepted < UINT64_MAX &&
+           peer.given_up < UINT64_MAX - 3);
     /* The numbers of this node end with its key, and those of the other one with RFC 8613. */
     ASSUME(unused <= UINT64_C(1) << 20 && arrived <= UINT64_C(1) << 40);
     ASSUME(holds());
@@ -429,6 +433,7 @@ static void begin(void)
     max_age = any_option();
     echo = any_option();
     seen.is_copy = nondet_bool();
+    seen.is_protected = nondet_bool();
     for (size_t i = 0; i < PLACES; i++) {
         seen.is_older[i] = nondet_bool();
     }
@@ -570,7 +575,8 @@ static bool is_same_rest(void)
            peer.stored == before.stored && peer.storing == before.storing &&
            peer.next_id == before.next_id && peer.is_challenged == before.is_challenged &&
            peer.tickets == before.tickets && peer.has_challenged == before.has_challenged &&
-           peer.challenged_at == before.challenged_at;
+           peer.challenged_at == before.challenged_at && peer.accepted == before.accepted &&
+           peer.given_up == before.given_up;
 }
 
 static bool is_same_but_for_empty(void)
@@ -683,6 +689,7 @@ void step_replace_key(void)
     CLAIM(peer.next_id == before.next_id, "the message IDs go on");
     CLAIM(peer.keys == before.keys + 1 && peer.stored == 0 && peer.storing == 0,
           "and nothing is stored for the new key yet");
+    CLAIM(peer.accepted == 0 && peer.given_up == 0, "nothing has been counted, either");
     CLAIM(same_address(&peer.given, &before.given) && are_same_addresses() &&
               peer.knows_tokens == before.knows_tokens,
           "the other node is where it was");
@@ -722,6 +729,23 @@ void step_set_address(void)
     peer.given = before.given;
     CLAIM(is_same_but_for_empty() && is_same_empty(), "nothing else has changed");
     end();
+}
+
+void step_came_from(void)
+{
+    begin();
+    const nona_address address = nondet_address();
+    ASSUME(is_somewhere(&address));
+    nona_peer_came_from(&peer, &address);
+    REACHED("the handshake shows where the other node is");
+    end();
+    const bool is_elsewhere = before.seen.size > 0 && !same_address(&before.seen, &address);
+    CLAIM(same_address(&peer.seen, &address) &&
+              same_address(&peer.other, is_elsewhere ? &before.seen : &before.other),
+          "a request goes there, and what is repeated goes to where it was before as well");
+    peer.seen = before.seen;
+    peer.other = before.other;
+    CLAIM(is_same_but_for_empty() && is_same_empty(), "nothing else has changed");
 }
 
 /* Asking */
@@ -988,6 +1012,21 @@ static bool comes_from(const nona_address *place)
            same_address(&from, &before.given) || same_address(&from, &before.other);
 }
 
+/*
+ * Whether this answer or notification is protected, and the ID of this node stands in front of its
+ * token. Then it is for this conversation and for no other one.
+ */
+static bool is_named_here(void)
+{
+    const nona_oscore_id *id = &before.context.recipient_id;
+    const nona_bytes token = seen.datagram.token;
+    bool is_so = before.context.aead != 0 && seen.is_protected && token.size >= id->size;
+    for (size_t i = 0; i < NONA_COAP_MAX_TOKEN_SIZE; i++) {
+        is_so = is_so && (i >= id->size || token.data[i] == id->bytes[i]);
+    }
+    return is_so;
+}
+
 /* Where something goes that is not a reply. */
 static const nona_address *home_before(void)
 {
@@ -1019,14 +1058,18 @@ void step_receive(void)
     if (status != NONA_PEER_OK) {
         REACHED("a refusal");
         CLAIM(is_same_but_for_empty(), "what is refused changes nothing");
-        CLAIM(is_same_empty() ||
-                  (seen.datagram.type == NONA_COAP_CON &&
-                   (status == NONA_PEER_UNEXPECTED
-                        ? is_empty_message(NONA_COAP_RST)
-                        : status == (int)NONA_PEER_OSCORE + (int)NONA_OSCORE_NOT_NEW &&
-                              is_empty_message(NONA_COAP_ACK))),
-              "there are two replies to what is refused");
+        const bool is_confirmable = seen.is_read && seen.datagram.type == NONA_COAP_CON;
+        if (status == NONA_PEER_UNEXPECTED && is_confirmable && is_named_here()) {
+            REACHED("an answer that nobody waits for any more");
+            CLAIM(is_empty_message(NONA_COAP_RST), "the other node hears of that");
+        } else {
+            CLAIM(is_same_empty() || (is_confirmable && is_empty_message(NONA_COAP_ACK) &&
+                                      status == (int)NONA_PEER_OSCORE + (int)NONA_OSCORE_NOT_NEW),
+                  "nothing else that is refused gets a reply, but a copy");
+        }
     }
+    CLAIM(peer.accepted == before.accepted + is_accepted && peer.given_up == before.given_up,
+          "every accepted message is counted, and nothing else");
     CLAIM(is_same_empty() || peer.has_empty, "no reply is lost, unless a newer one is there");
     CLAIM(same_address(&peer.given, &before.given), "only the caller gives an address");
     CLAIM(byte_of(peer.memory.content) == byte.content, "the request can still be repeated");
@@ -1046,15 +1089,41 @@ void step_is_for(void)
         nona_peer_receive(&peer, moment, &from, datagram, any_buffer(), &received);
     if (!seen.is_read) {
         CLAIM(!is_mine, "what cannot be read is for nobody");
-    } else if (seen.datagram.message.code == NONA_COAP_EMPTY &&
-               seen.datagram.type == NONA_COAP_CON) {
-        CLAIM(is_mine == comes_from(home_before()), "a ping is for whoever knows its sender");
+    } else if (seen.datagram.message.code == NONA_COAP_EMPTY) {
+        CLAIM(is_mine == (seen.datagram.type == NONA_COAP_CON ? comes_from(home_before())
+                                                              : status != NONA_PEER_UNEXPECTED),
+              "a ping is for whoever knows its sender, and a reply for whoever waits for it");
     } else if (!nona_coap_is_request(seen.datagram.message.code)) {
         if (is_mine) {
-            REACHED("a datagram for this conversation");
+            REACHED("an answer for this conversation");
         }
-        CLAIM(is_mine == (status != NONA_PEER_UNEXPECTED),
-              "an answer or a reply is for whoever waits for it");
+        CLAIM(is_mine == is_named_here(), "an answer is for the conversation that it names");
+        CLAIM(is_mine || status == NONA_PEER_UNEXPECTED || !seen.is_protected,
+              "no other one takes it");
+    }
+}
+
+/* How the conversation goes, as the handshake needs to know it. */
+void step_get_health(void)
+{
+    begin();
+    nona_peer_health health;
+    const bool has_key = nona_peer_get_health(&peer, &health);
+    CLAIM(is_same_but_for_empty() && is_same_empty(), "a question changes nothing");
+    CLAIM(has_key == (peer.context.aead != 0), "without a key there is no session");
+    CLAIM(health.accepted == peer.accepted && health.given_up == peer.given_up, "both counts");
+    CLAIM(health.is_asking == is_open(peer.asking.state) &&
+              health.is_promised == (peer.asking.state == HEARD),
+          "whether this node waits for an answer, and whether that is promised");
+    const uint8_t asked = peer.asked.state;
+    CLAIM(health.is_open == (health.is_asking || peer.news.is_there || asked == OPEN ||
+                             asked == ACKNOWLEDGED || asked == UNPROVEN || asked == SEPARATE),
+          "whether anything is under way");
+    CLAIM(same_address(&health.seen, &peer.seen) && same_address(&health.other, &peer.other),
+          "the addresses that this node has learned");
+    CLAIM(health.recipient_id.size == peer.context.recipient_id.size, "and which session it is");
+    if (has_key && health.is_promised) {
+        REACHED("an answer that is still to come");
     }
 }
 
@@ -1654,6 +1723,15 @@ static void poll(bool is_asked)
               (went.is_answer_over && before.news.follow == before.asked.origin.number),
           "a notification has its time, or goes with the answer with which its follow began");
     CLAIM(!went.is_answer_over || is_given_up(&before.asked.sending), "so has an answer");
+    const bool is_unanswered =
+        due.kind == NONA_PEER_NO_ANSWER && before.asking.state != LOST;
+    /* The application has not seen a request without a ticket, so this was a challenge. */
+    const bool is_counted = went.is_answer_over && before.asked.ticket != 0;
+    const uint64_t given_up = peer.given_up - before.given_up;
+    CLAIM(given_up >= (uint64_t)is_unanswered + is_counted &&
+              given_up <= (uint64_t)is_unanswered + is_counted + went.is_news_over,
+          "what is given up is counted, but no challenge, and nothing else");
+    CLAIM(peer.accepted == before.accepted, "nothing is accepted here");
     CLAIM(went.is_empty || peer.has_empty == before.has_empty, "an empty message is not forgotten");
     CLAIM(went.is_to_first || went.is_to_copy || went.is_separate ||
               (went.is_empty && !before.has_empty) || is_nothing_forgotten(),
@@ -1814,15 +1892,6 @@ step model_send_message(const nona_peer *of, nona_peer_sending *sending, nona_mo
 /* The models: comparing, without a loop that depends on a size. The two steps show that
  * the result is the same. */
 
-bool model_same_address(const nona_address *a, const nona_address *b)
-{
-    bool is_same = a->size == b->size;
-    for (size_t i = 0; i < NONA_MAX_ADDRESS_SIZE; i++) {
-        is_same = is_same && (i >= a->size || a->bytes[i] == b->bytes[i]);
-    }
-    return is_same;
-}
-
 bool model_same_token(const nona_token *a, nona_bytes b)
 {
     bool is_same = a->size == b.size;
@@ -1964,6 +2033,9 @@ nona_coap_status model_nona_coap_read_datagram(nona_bytes encoded, nona_coap_dat
 
 size_t model_nona_coap_find(nona_coap_options options, uint16_t number, nona_bytes *value)
 {
+    if (number == NONA_COAP_OSCORE) {
+        return seen.is_protected;
+    }
     CLAIM(number == NONA_COAP_OBSERVE || number == NONA_COAP_MAX_AGE || number == NONA_COAP_ECHO,
           "no other option matters");
     const struct option *option = number == NONA_COAP_OBSERVE   ? &observe
@@ -2076,7 +2148,7 @@ static nona_oscore_status any_protection(nona_bytes content, nona_buffer out,
     *result = (nona_coap_message){0};
     scribble(out);
     const size_t size = nondet_size();
-    if (numbers == 0 || size == 0 || size > out.size) {
+    if (numbers == 0 || size == 0 || size > out.size || peer.context.aead == 0) {
         const nona_oscore_status refusal = any_refusal();
         ASSUME(is_about_numbers(refusal) == (numbers == 0));
         if (refusal == NONA_OSCORE_FAILED) {
@@ -2188,7 +2260,7 @@ static nona_oscore_status any_content(nona_coap_message protected, nona_buffer o
     seen.is_checked = true;
     scribble(out);
     const size_t size = nondet_size();
-    if (size == 0 || size > out.size) {
+    if (size == 0 || size > out.size || !seen.is_protected || peer.context.aead == 0) {
         return any_refusal();
     }
     result->encoded = (nona_bytes){out.data, size};
@@ -2293,11 +2365,29 @@ nona_oscore_status nona_oscore_start(nona_oscore_context *context,
     seen.last_stored = stored;
     *context = nondet_peer().context;
     ASSUME(is_id(&context->sender_id) && is_id(&context->recipient_id));
-    return nondet_bool() ? NONA_OSCORE_OK : any_refusal();
+    if (nondet_bool()) {
+        context->aead = 0; /* without a start there is no key */
+        return any_refusal();
+    }
+    ASSUME(context->aead != 0);
+    return NONA_OSCORE_OK;
+}
+
+bool nona_oscore_is_half_worn(const nona_oscore_context *context)
+{
+    CLAIM(context == &peer.context, "there is only one");
+    return nondet_bool();
+}
+
+bool nona_oscore_is_worn_out(const nona_oscore_context *context)
+{
+    CLAIM(context == &peer.context, "there is only one");
+    return nondet_bool();
 }
 
 void nona_oscore_stop(nona_oscore_context *context)
 {
     CLAIM(context == &peer.context, "there is only one");
+    context->aead = 0;
     seen.wiped++;
 }

@@ -3,7 +3,8 @@
 //! What a program sees of the crate beyond the test vectors, which are run in
 //! `src/vectors.rs`.
 
-use nona_crypto::{Aead, Derivation, Hash, OpenError, WrongSize};
+use nona_crypto::{Aead, Derivation, Hash, Kem, KeyError, OpenError, WrongSize};
+use nona_crypto::{PrivateKey, PublicKey, wipe};
 
 const AEAD: Aead = Aead::AesCcm16_64_128;
 
@@ -79,6 +80,46 @@ fn sizes_have_to_fit() {
 }
 
 #[test]
+fn a_key_exchange_says_what_was_wrong() {
+    let mut public = [0; 32];
+    let private = PrivateKey::from_random(Kem::P256, &[1; 32], &mut public).unwrap();
+    // Zero, a number above the order of the curve, and wrong sizes.
+    for random in [&[0; 32][..], &[0xff; 32], &[1; 31], &[1; 33], &[]] {
+        let refusal = PrivateKey::from_random(Kem::P256, random, &mut [0; 32]).err();
+        assert_eq!(refusal, Some(KeyError::NotAKey));
+        let checked = PublicKey::check(Kem::P256, &public).unwrap();
+        let refusal = checked.encapsulate(random, &mut [0; 32]).err();
+        assert_eq!(refusal, Some(KeyError::NotAKey));
+    }
+    // Not below the prime of the curve, not on the curve, and wrong sizes.
+    let mut not_on_the_curve = [0; 32];
+    not_on_the_curve[31] = 1;
+    for encoded in [&[0xff; 32][..], &not_on_the_curve, &[5; 31], &[5; 33], &[]] {
+        let refusal = PublicKey::check(Kem::P256, encoded).err();
+        assert_eq!(refusal, Some(KeyError::NotAKey), "{encoded:?}");
+        let refusal = private.decapsulate(encoded).err();
+        assert_eq!(refusal, Some(KeyError::NotAKey), "{encoded:?}");
+    }
+    // The buffer for the result has to have exactly the right size.
+    for size in [0, 31, 33] {
+        let refusal = PrivateKey::from_random(Kem::P256, &[1; 32], &mut vec![0; size]).err();
+        assert_eq!(refusal, Some(KeyError::WrongSize));
+        let checked = PublicKey::check(Kem::P256, &public).unwrap();
+        let refusal = checked.encapsulate(&[1; 32], &mut vec![0; size]).err();
+        assert_eq!(refusal, Some(KeyError::WrongSize));
+    }
+}
+
+#[test]
+fn wiping_leaves_zeros_and_goes_no_further() {
+    for size in [0, 1, 15, 16, 17, 32, 44, 1000] {
+        let mut bytes = vec![7; size + 2];
+        wipe(&mut bytes[1..=size]);
+        assert_eq!(bytes, [&[7][..], &vec![0; size], &[7]].concat());
+    }
+}
+
+#[test]
 fn nothing_secret_is_printed() {
     let shown = format!(
         "{:?} {:?} {:?}",
@@ -89,5 +130,13 @@ fn nothing_secret_is_printed() {
     assert_eq!(
         shown,
         "Derivation(Sha256) SealingKey(AesCcm16_64_128) OpeningKey(AesCcm16_64_128)"
+    );
+    let mut public = [0; 32];
+    let private = PrivateKey::from_random(Kem::P256, &[1; 32], &mut public).unwrap();
+    let public = PublicKey::check(Kem::P256, &public).unwrap();
+    let shared = public.encapsulate(&[2; 32], &mut [0; 32]).unwrap();
+    assert_eq!(
+        format!("{private:?} {public:?} {shared:?}"),
+        "PrivateKey(P256) PublicKey(P256) SharedSecret(P256)"
     );
 }

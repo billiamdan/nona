@@ -17,13 +17,17 @@ publish = false
 nona-cbor = { path = "crates/nona-cbor" }
 nona-coap = { path = "crates/nona-coap" }
 nona-crypto = { path = "crates/nona-crypto" }
+nona-edhoc = { path = "crates/nona-edhoc" }
+nona-handshake = { path = "crates/nona-handshake" }
 nona-oscore = { path = "crates/nona-oscore" }
+nona-peer = { path = "crates/nona-peer" }
 nona-testkit = { path = "crates/nona-testkit" }
 
-# The borrowed cryptography (ADR-0030). Only nona-crypto may use it.
+# The borrowed cryptography (ADR-0030, ADR-0035). Only nona-crypto may use it.
 aes = { version = "0.9.4", default-features = false, features = ["zeroize"] }
 ccm = { version = "0.6.1", default-features = false }
 hkdf = { version = "0.13.0", default-features = false }
+p256 = { version = "0.14.0", default-features = false, features = ["ecdh"] }
 sha2 = { version = "0.11.3", default-features = false, features = ["zeroize"] }
 zeroize = { version = "1.9.2", default-features = false }
 
@@ -31,6 +35,10 @@ zeroize = { version = "1.9.2", default-features = false }
 # them several times faster and leaves the checks for overflow on.
 [profile.dev]
 opt-level = 1
+# The borrowed cryptography is most of the work. This is only for the tests: Kani,
+# which uses the profile above, cannot handle what the compiler makes of it then.
+[profile.test.package."*"]
+opt-level = 3
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

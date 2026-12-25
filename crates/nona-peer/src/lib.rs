@@ -21,7 +21,8 @@
 //!     loop {
 //!         match peer.poll(moment) {
 //!             Due::Send(_address, datagram) => datagrams.push(datagram.into()),
-//!             // It goes into storage that survives a loss of power.
+//!             // It goes into storage that survives a loss of power. This comes only once, so if
+//!             // the write fails, the caller has to try the same number again.
 //!             Due::Store(key, number) => peer.stored(key, number),
 //!             Due::Wait(_) | Due::Idle => return datagrams,
 //!             other => panic!("nothing else happens here: {other:?}"),
@@ -98,6 +99,6 @@ mod peer;
 mod refusal;
 mod timing;
 
-pub use peer::{Due, Follow, Key, Peer, Received, Ticket, Tokens, Told};
+pub use peer::{Due, Follow, Health, Key, Peer, Received, Ticket, Tokens, Told};
 pub use refusal::Refusal;
-pub use timing::Moment;
+pub use timing::{Moment, PATIENCE, Repetition, Step};

@@ -161,6 +161,11 @@ impl<'a> Items<'a> {
     pub fn is_empty(&self) -> bool {
         self.rest.is_empty()
     }
+
+    /// The bytes of the items that are left, as they arrived.
+    pub fn encoded(&self) -> &'a [u8] {
+        self.rest
+    }
 }
 
 impl<'a> Iterator for Items<'a> {

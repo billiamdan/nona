@@ -271,29 +271,46 @@ static nona_cbor_writer any_writer(void)
     return (nona_cbor_writer){buffer.data, buffer.size, nondet_size()};
 }
 
+/* How many bytes stand in front of an item, or are all of it if it is a number. */
+static size_t head_size(uint64_t number)
+{
+    return number < 24 ? 1 : number < 256 ? 2 : number < 65536 ? 3 : number <= UINT32_MAX ? 5 : 9;
+}
+
 void step_put(void)
 {
     nona_cbor_writer writer = any_writer();
     const nona_cbor_writer before = writer;
     const nona_bytes content = any_bytes();
+    const int64_t value = nondet_int64();
+    const size_t items = nondet_size();
+    size_t whole = 0;
     switch (nondet_byte()) {
     case 0:
-        nona_cbor_put_int(&writer, nondet_int64());
+        nona_cbor_put_int(&writer, value);
+        whole = head_size(value < 0 ? (uint64_t)(-1 - value) : (uint64_t)value);
         break;
     case 1:
         nona_cbor_put_bytes(&writer, content.data, content.size);
+        whole = head_size(content.size) + content.size;
         break;
     case 2:
         nona_cbor_put_text(&writer, (const char *)content.data, content.size);
+        whole = head_size(content.size) + content.size;
         break;
     case 3:
-        nona_cbor_put_array(&writer, nondet_size());
+        nona_cbor_put_array(&writer, items);
+        whole = head_size(items);
         break;
     case 4:
         nona_cbor_put_map(&writer, nondet_size());
         break;
     case 5:
         nona_cbor_put_bool(&writer, nondet_bool());
+        break;
+    case 6:
+        ASSUME(content.size > 0); /* no item is shorter */
+        nona_cbor_put_item(&writer, (nona_cbor_item){content.data, content.size});
         break;
     default:
         nona_cbor_put_null(&writer);
@@ -306,6 +323,11 @@ void step_put(void)
           "what has not fitted never fits later");
     CLAIM(writer.data == before.data && writer.capacity == before.capacity,
           "it stays in the same buffer");
+    CLAIM(whole == 0 || writer.size == SIZE_MAX || writer.size - before.size == whole,
+          "an item takes its content and the shortest head, and no more");
+    if (whole > 0 && writer.size < SIZE_MAX) {
+        REACHED("an item with a head");
+    }
 }
 
 void step_finish(void)

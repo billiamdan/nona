@@ -119,6 +119,8 @@ void nona_cbor_put_array(nona_cbor_writer *writer, size_t items);
 void nona_cbor_put_map(nona_cbor_writer *writer, size_t entries);
 void nona_cbor_put_bool(nona_cbor_writer *writer, bool value);
 void nona_cbor_put_null(nona_cbor_writer *writer);
+/* An item that has been read or written before, as it is. */
+void nona_cbor_put_item(nona_cbor_writer *writer, nona_cbor_item item);
 
 /*
  * Ends a message of exactly one item, or of any number of items. After

@@ -3,7 +3,8 @@
 /*
  * Runs the notation of spec/vectors/README.md for chapter 2 of the
  * specification: the borrowed cryptography, CoAP messages and datagrams, large
- * bodies, and the stories about OSCORE and about the transport.
+ * bodies, and the stories about OSCORE, about the transport and about the
+ * handshake.
  */
 
 #ifndef NONA_TESTS_ANSWER_H
@@ -11,7 +12,11 @@
 
 #include <stdbool.h>
 
+#include "line.h"
+#include "nona/coap.h"
 #include "nona/crypto.h"
+#include "nona/edhoc.h"
+#include "nona/peer.h"
 #include "support.h"
 
 /*
@@ -23,6 +28,22 @@ void answer(const char *line, struct text *answer);
 
 /* Stops all nodes and forgets them. */
 void forget_nodes(void);
+
+/*
+ * The same for the lines about EDHOC. It returns false if this is none, and then nothing has
+ * happened. The first letter of the name of a node has to be another one for each.
+ */
+bool answer_edhoc(struct line *line, struct text *answer);
+void forget_edhoc(void);
+
+/* The same for the lines about a handshake and what is around it. */
+bool answer_handshake(struct line *line, struct text *answer);
+void forget_handshakes(void);
+
+/* What these files share. */
+const char *name_of_unreadable(nona_coap_status status);
+const char *name_of_edhoc(nona_edhoc_status status);
+nona_address address_at(struct line *line, size_t word);
 
 /*
  * A key as the test vectors state it, in bytes. The interface of the core has no

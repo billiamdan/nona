@@ -128,10 +128,11 @@ static void test_forged_messages_wear_out_a_key(void)
     const nona_coap_message bad = read((nona_bytes){forged.memory, size});
     int refused = 0;
     for (int i = 0; i < 1 << 14; i++) {
+        CHECK(nona_oscore_is_half_worn(&b) == (i >= 1 << 13) && !nona_oscore_is_worn_out(&b));
         refused += nona_oscore_verify_request(&b, bad, inside, &result, &origin) ==
                    NONA_OSCORE_NOT_AUTHENTIC;
     }
-    CHECK(refused == 1 << 14);
+    CHECK(refused == 1 << 14 && nona_oscore_is_half_worn(&b) && nona_oscore_is_worn_out(&b));
 
     /* Now not even a good one is opened, or an answer. */
     CHECK(nona_oscore_verify_request(&b, good.message, inside, &result, &origin) ==
@@ -156,6 +157,24 @@ static void test_forged_messages_wear_out_a_key(void)
           NONA_OSCORE_UNPROVEN);
     nona_oscore_stop(&a);
     nona_oscore_stop(&b);
+}
+
+/* The other limit: a key protects 2^20 messages, and after half of them it is time for another. */
+static void test_a_key_without_numbers(void)
+{
+    static const uint64_t half = 1 << 19, all = 1 << 20;
+    static struct wire wire;
+    for (uint64_t limit = half; limit <= all; limit += half) {
+        const nona_oscore_parameters given = parameters(A, B);
+        nona_oscore_context a;
+        CHECK(nona_oscore_start(&a, &given, limit - 1) == NONA_OSCORE_OK);
+        nona_oscore_stored(&a, all);
+        CHECK(nona_oscore_is_half_worn(&a) == (limit == all) && !nona_oscore_is_worn_out(&a));
+        ask(&a, BYTES("\x01"), &wire);
+        CHECK(nona_oscore_is_half_worn(&a) && nona_oscore_is_worn_out(&a) == (limit == all));
+        nona_oscore_stop(&a);
+        CHECK(!nona_oscore_is_half_worn(&a) && !nona_oscore_is_worn_out(&a)); /* there is no key */
+    }
 }
 
 /*
@@ -381,6 +400,7 @@ int main(void)
     }
     test_the_largest_message();
     test_forged_messages_wear_out_a_key();
+    test_a_key_without_numbers();
     test_an_exchange_from_an_earlier_start();
     test_a_start_without_a_new_number();
     test_what_is_filled_with_zeros();

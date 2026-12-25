@@ -397,12 +397,35 @@ void step_has_numbers(void)
     }
 }
 
+/* How much of what a key can bear is used up (section 1.7). */
+void step_wear(void)
+{
+    begin();
+    const nona_oscore_numbers *numbers = &context.numbers;
+    const bool is_half_worn = nona_oscore_is_half_worn(&context);
+    const bool is_worn_out = nona_oscore_is_worn_out(&context);
+    if (context.aead == 0) {
+        CLAIM(!is_half_worn && !is_worn_out, "without a key there is nothing to use up");
+        return;
+    }
+    CLAIM(is_half_worn == (numbers->next >= KEY_LIMIT / 2 ||
+                           numbers->failures >= FAILURE_LIMIT / 2),
+          "half of its numbers, or half of the messages that may fail");
+    CLAIM(is_worn_out == (numbers->next >= KEY_LIMIT || numbers->failures >= FAILURE_LIMIT),
+          "or all of them");
+    if (is_worn_out) {
+        REACHED("a key that is worn out");
+        CLAIM(is_half_worn, "that comes later");
+    }
+}
+
 /* Sending. The model of the cryptography makes the claims about the numbers. */
 
 static void sent(nona_oscore_status status, const nona_oscore_numbers *before)
 {
     CLAIM(context.numbers.next == before->next + seen.sealed, "a message uses up one number");
-    CLAIM(status != NONA_OSCORE_OK || seen.sealed == 1, "nothing goes out unprotected");
+    CLAIM(status != NONA_OSCORE_OK || (seen.sealed == 1 && context.aead != 0),
+          "nothing goes out unprotected");
     CLAIM(status != NONA_OSCORE_NO_SPACE || seen.sealed == 0, "the call can be repeated");
     end();
 }
@@ -495,6 +518,8 @@ static void received(nona_oscore_status status, const nona_oscore_numbers *befor
           "what is not authentic is counted, and nothing else");
     CLAIM(numbers->lowest >= before->lowest, "the numbers of requests only rise");
     CLAIM((status == NONA_OSCORE_OK) <= seen.opened, "nothing is accepted without being opened");
+    CLAIM(seen.opened == 0 || (seen.contents[0].oscores > 0 && context.aead != 0),
+          "and nothing is opened that is not protected, or without a key");
     if (status != NONA_OSCORE_OK) {
         CLAIM(result->options.left.size == 0 && result->payload.size == 0,
               "what is refused is not given out");

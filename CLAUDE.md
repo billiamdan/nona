@@ -28,7 +28,7 @@ cmake -S firmware/core -B build/firmware-core && cmake --build build/firmware-co
 cargo test --workspace -- --ignored
 ```
 
-After a change in the encoding, CoAP, OSCORE or the interface to the cryptography, run the proofs as well (ADR-0032). CI does not run them. They need CBMC 6.11 and Kani 0.69 and take about eleven minutes on 18 processor cores. What a proof claims has to change together with the code.
+After a change in the encoding, CoAP, OSCORE, the handshake or the interface to the cryptography, run the proofs as well (ADR-0032). CI does not run them. They need CBMC 6.11 and Kani 0.69 and take about 15 minutes on 18 processor cores. What a proof claims has to change together with the code.
 
 ```bash
 python3 firmware/core/proofs/prove.py
@@ -41,9 +41,12 @@ python3 crates/prove.py
 - `crates/nona-cbor`: the strict CBOR encoding in Rust; its C counterpart is `nona/cbor.h` in `firmware/core`
 - `crates/nona-coap`, `crates/nona-oscore`: CoAP messages, datagrams and blocks, and the protection of messages; in C `nona/coap.h`, `nona/block.h` and `nona/oscore.h`
 - `crates/nona-peer`: the conversation with one other node: repeating, asking, following; in C `nona/peer.h`
+- `crates/nona-edhoc`: the four messages of a handshake with a shared key; in C `nona/edhoc.h`
+- `crates/nona-handshake`: how they travel, when a node begins, and how the shared key is replaced; in C `nona/handshake.h`
 - `crates/nona-crypto`: the only crate that names a cryptographic library; in C that is `firmware/ports/psa`, behind `nona/crypto.h`
 - `crates/nona-testkit`: helpers that only tests use, among them the comparison with the C side
 - `firmware/core/proofs`, `proofs.rs` in the crates: the proofs for CBMC and Kani
+- `fuzz/`: a fuzzer that watches both sides, a workspace of its own (ADR-0036)
 - `crates/nona-proto`: wire types and constants shared by the Rust side
 - `crates/nona-head`: the Head daemon, `nonad`
 - `crates/nona-cli`: the command-line tool, `nona`

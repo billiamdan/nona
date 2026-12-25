@@ -202,6 +202,29 @@ static void the_ends_of_the_range_survive(void)
     }
 }
 
+static void an_item_can_go_into_another_message_as_it_is(void)
+{
+    /* {1: [2, h'07']}, and behind it an integer. */
+    static const uint8_t message[] = {0xa1, 0x01, 0x82, 0x02, 0x41, 0x07, 0x18, 0x2a};
+    static const uint8_t expected[] = {0x82, 0xa1, 0x01, 0x82, 0x02, 0x41, 0x07, 0xf6};
+    uint8_t buffer[9];
+    nona_cbor_items items;
+    nona_cbor_item map, result;
+    nona_cbor_writer writer;
+    CHECK(nona_cbor_read_sequence(message, sizeof message, &items) == NONA_CBOR_OK);
+    CHECK(nona_cbor_next(&items, &map) && items.size == 2);
+
+    for (size_t space = 0; space <= sizeof buffer; space++) {
+        nona_cbor_begin(&writer, buffer, space);
+        nona_cbor_put_array(&writer, 2);
+        nona_cbor_put_item(&writer, map);
+        nona_cbor_put_null(&writer);
+        const nona_cbor_status status = nona_cbor_finish(&writer, &result);
+        CHECK(status == (space >= sizeof expected ? NONA_CBOR_OK : NONA_CBOR_NO_SPACE));
+    }
+    CHECK(result.size == sizeof expected && memcmp(result.data, expected, sizeof expected) == 0);
+}
+
 int main(void)
 {
     a_message_can_be_taken_apart();
@@ -210,6 +233,7 @@ int main(void)
     a_writer_says_how_much_space_it_needs();
     a_small_item_does_not_slip_in_after_one_that_did_not_fit();
     sizes_do_not_wrap_round();
+    an_item_can_go_into_another_message_as_it_is();
     a_writer_refuses_what_a_reader_would();
     the_ends_of_the_range_survive();
     return failures == 0 ? 0 : 1;

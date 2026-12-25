@@ -189,6 +189,18 @@ impl Context {
         self.state.has(count)
     }
 
+    /// Whether half of what the key can bear is used up: half of its numbers, or half of the
+    /// messages that may turn out not to be authentic. It is time for another key then,
+    /// while this one still works.
+    pub fn is_half_worn(&self) -> bool {
+        self.state.is_half_worn()
+    }
+
+    /// Whether all of it is used up. Then there can be no request any more, and no answer.
+    pub fn is_worn_out(&self) -> bool {
+        self.state.is_worn_out()
+    }
+
     /// The ID under which this node sends.
     pub fn sender_id(&self) -> &[u8] {
         self.sender_id.as_slice()

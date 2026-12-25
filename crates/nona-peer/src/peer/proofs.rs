@@ -127,6 +127,14 @@ pub(super) mod oscore {
             }
         }
 
+        pub fn is_half_worn(&self) -> bool {
+            kani::any()
+        }
+
+        pub fn is_worn_out(&self) -> bool {
+            kani::any()
+        }
+
         pub fn left(&self) -> u64 {
             kani::any()
         }
@@ -325,6 +333,8 @@ fn quiet_peer() -> Peer<u8> {
         next_id: kani::any(),
         places: 2,
         key_count: kani::any(),
+        accepted: kani::any(),
+        given_up: kani::any(),
         stored: kani::any(),
         storing: Some(kani::any()),
         asking: None,
@@ -344,7 +354,8 @@ fn quiet_peer() -> Peer<u8> {
     }
 }
 
-/// A request of this node always comes to an end, and not before its time.
+/// A request of this node always comes to an end, and not before its time. Then it is counted
+/// as given up, and at no other time.
 #[kani::proof]
 #[kani::unwind(9)]
 fn a_request() {
@@ -360,6 +371,8 @@ fn a_request() {
         Phase::Acknowledged(_) => Step::GiveUp,
     };
     peer.asking = Some(asking);
+    let given_up = peer.given_up;
+    kani::assume(given_up < u64::MAX);
     match (peer.poll(moment), expected) {
         (Due::Send(to, datagram), Step::Send(place)) => {
             assert!(to == place && datagram.len() == 1);
@@ -376,10 +389,12 @@ fn a_request() {
         }
         (due, step) => panic!("{due:?} instead of {step:?}"),
     }
+    assert_eq!(peer.given_up, given_up + u64::from(peer.asking.is_none()));
 }
 
 /// An answer that goes by itself, and a notification: each goes out in its own time, and
-/// the answer first. If nobody acknowledges one of them, its follow ends, and no other.
+/// the answer first. If nobody acknowledges one of them, its follow ends, and no other. And it is
+/// counted, unless it was a challenge, to a request of which the application knows nothing.
 #[kani::proof]
 #[kani::stub(datagram, small_datagram)]
 #[kani::unwind(4)]
@@ -391,7 +406,10 @@ fn an_answer_and_news() {
     let mut asked = any_asked(Stage::Separate(kani::any(), answer), true);
     asked.to_copy = None;
     let (from, answers, tells) = (asked.first.address, asked.number, news.number);
+    let is_challenge = asked.ticket.is_none();
     peer.asked = Some(asked);
+    kani::assume(peer.given_up < u64::MAX - 2);
+    let given_up = peer.given_up;
     let told = kani::any::<bool>().then_some(news.repetition);
     peer.news = told.map(|_| news);
     let follower = any_follower();
@@ -416,6 +434,12 @@ fn an_answer_and_news() {
     let stage = &peer.asked.as_ref().expect("the last request").stage;
     let ends_with_answer = answer_now == Step::GiveUp && number == answers;
     let is_news_gone = ends_with_answer && number == tells;
+    let counts_answer = answer_now == Step::GiveUp && !is_challenge;
+    let counts_news = news_now == Some(Step::GiveUp) && !is_news_gone;
+    let has_answer = matches!(answer_now, Step::Send(_));
+    let expected = u64::from(counts_answer) + u64::from(counts_news && !has_answer);
+    assert_eq!(peer.given_up, given_up + expected);
+    kani::cover!(answer_now == Step::GiveUp && expected == 0);
     match (answer_now, stage) {
         (Step::Send(place), Stage::Separate(..)) => {
             assert!(to == Some(place) && news == told && is_followed);
@@ -536,7 +560,7 @@ fn an_address() {
     }
     let (seen, other) = (peer.seen, peer.other);
     let from = kani::any();
-    peer.came_from(from);
+    peer.accept_from(from);
     assert!(peer.seen == Some(from) && peer.address() == Some(from));
     let is_elsewhere = seen.is_some_and(|seen| seen != from);
     assert!(peer.other == if is_elsewhere { seen } else { other });

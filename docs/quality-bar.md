@@ -1,6 +1,6 @@
 # The quality bar, and where the code stands
 
-**Status:** 24 December 2026. The encoding, OSCORE and CoAP have passed every row but three: fuzzing that watches the code, sizes checked in CI, and the review from outside. The handshake is not written yet.
+**Status:** 25 December 2026. The encoding, OSCORE, CoAP and the handshake have passed every row but two: sizes checked in CI, and the review from outside.
 
 [ADR-0026](decisions/0026-own-protocol-libraries.md) decided that Nona writes its own protocol libraries, and it set the checks they have to pass. Every row but the last has to pass before the first real node relies on the code, which is in Phase 1. The last one has to pass before Phase 7.
 
@@ -8,13 +8,13 @@ This page is the record of that. A row counts as **passed** only if CI repeats i
 
 | Check | Encoding | OSCORE | CoAP | Handshake |
 |---|---|---|---|---|
-| Published vectors | Passed | Passed | Passed | Open |
-| Implementations by other people | Passed, by hand | Passed, by hand | Passed, by hand | Open |
-| Model tests of all state | It has no state | Passed | Passed | Open |
-| Hostile vectors | Passed | Passed | Passed | Open |
-| Fuzzing, both sides compared | Partly | Partly | Partly | Open |
-| Bounded proofs | Passed, by hand | Passed, by hand | Passed, by hand | Open |
-| Code size, stack and "no allocation" in CI | Partly: measured by hand | Partly: measured by hand | Partly: measured by hand | Open |
+| Published vectors | Passed | Passed | Passed | Passed |
+| Implementations by other people | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand |
+| Model tests of all state | It has no state | Passed | Passed | Passed |
+| Hostile vectors | Passed | Passed | Passed | Passed |
+| Fuzzing, both sides compared | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand |
+| Bounded proofs | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand |
+| Code size, stack and "no allocation" in CI | Partly: measured by hand | Partly: measured by hand | Partly: measured by hand | Partly: measured by hand |
 | Review by an outside specialist | Open | Open | Open | Open |
 
 ## The encoding
@@ -36,11 +36,11 @@ This runs by hand, because none of these libraries is a dependency of Nona.
 
 **Hostile vectors.** 297 of the 406 cases must be refused, and each names the reason.
 
-**Fuzzing.** [both_sides.rs](../crates/nona-cbor/tests/both_sides.rs) sends the same messages to the Rust and the C reader and compares every verdict and value. In CI these are 1.3 million messages: all of up to two bytes, all of three and four bytes made from 32 telling byte values, and 200,000 random ones, many of them damaged on purpose. Larger runs by hand on 23 December 2026 found no difference either: 9 million more random messages, and all 4.3 billion messages of one to four bytes, where only the verdicts were compared. What is missing is a fuzzer that watches which code each input reaches and searches for the rest. It needs tools that are not installed yet.
+**Fuzzing.** [both_sides.rs](../crates/nona-cbor/tests/both_sides.rs) sends the same messages to the Rust and the C reader and compares every verdict and value. In CI these are 1.3 million messages: all of up to two bytes, all of three and four bytes made from 32 telling byte values, and 200,000 random ones, many of them damaged on purpose. Larger runs by hand on 23 December 2026 found no difference either: 9 million more random messages, and all 4.3 billion messages of one to four bytes, where only the verdicts were compared. Since 24 December [the fuzzer](#the-fuzzer) watches which code each input reaches and searches for the rest.
 
 **Bounded proofs.** In C for messages, values and buffers of any size, in Rust for those of up to 16 bytes: nothing is read or written outside the memory that belongs to the call, nothing overflows, every loop ends, and nothing panics. No message makes a reader go deeper than 16 levels. An item lies inside its message. What did not fit into the buffer is never reported as written. A number, a byte string, `true`, `false` and `null` read back as they were written. [The proofs](#the-proofs) says how this is shown and what it assumes.
 
-**Size and stack.** Measured by hand on 23 December 2026 with the compiler for the ESP32-S3 (GCC 8.4, `-Os`): 1,869 bytes of code and constants, no static memory, and at most 480 bytes of stack whatever the message. The C code calls nothing but `memcmp`, `memcpy` and `memset`, so it cannot allocate. The compiled Rust library contains no call to a panic. CI does not check any of this yet; it will once the firmware build for the chip runs there.
+**Size and stack.** Measured by hand on 24 December 2026 with the compiler for the ESP32-S3 (GCC 8.4, `-Os -ffunction-sections -mlongcalls`): 1,891 bytes of code and constants, no static memory, and at most 480 bytes of stack whatever the message. The C code calls nothing but `memcmp`, `memcpy` and `memset`, so it cannot allocate. The compiled Rust library contains no call to a panic. CI does not check any of this yet; it will once the firmware build for the chip runs there.
 
 **Do the tests notice a fault?** This is not a row of the bar, but the other rows are worth little without it. On 23 December 2026, 103 faults were planted in the C code and 60 in the Rust code, one at a time: a limit off by one, a check left out, a comparison turned round. The tests caught all but four. Three of them, in C, change nothing that can be observed. The fourth is in the Rust writer and would need strings larger than any memory, so only the proof can notice it. The first rounds had missed five faults in the C code, three about sizes so large that a sum or a product wraps round and two about the order of map keys. Twelve vectors and one stronger test came out of that.
 
@@ -63,7 +63,7 @@ This runs by hand, because none of them is a dependency of Nona.
 
 **Hostile vectors.** 220 of the 840 steps must be refused, and each names the reason.
 
-**Fuzzing.** [both_sides.rs](../crates/nona-oscore/tests/both_sides.rs) gives both sides the same random stories, honest and hostile, and compares every result to the last byte: 816,278 steps in CI, and 36 million more by hand on 24 December 2026. As for the encoding, a fuzzer that watches which code each input reaches is still missing.
+**Fuzzing.** [both_sides.rs](../crates/nona-oscore/tests/both_sides.rs) gives both sides the same random stories, honest and hostile, and compares every result to the last byte: 816,278 steps in CI, and 36 million more by hand on 24 December 2026. [The fuzzer](#the-fuzzer) makes the choices in the same stories.
 
 **Bounded proofs.** What the first model test shows for a handful of numbers is proved for every number, on both sides and for the code as it is. Whatever messages arrive, in whatever order, and wherever the power fails:
 
@@ -75,7 +75,7 @@ This runs by hand, because none of them is a dependency of Nona.
 
 As for the encoding, nothing leaves its memory, overflows, runs forever or panics. [The proofs](#the-proofs) has the limits of all this.
 
-**Size and stack.** Measured by hand on 24 December 2026, as for the encoding: 6,962 bytes of code and constants, no static memory, 144 bytes for a context, 24 for each request that waits for its answer, and 16 for each that is yet to be answered. At most 1,296 bytes of stack, to which the borrowed cryptography adds its own. The C code calls nothing but the encoding, the message format, the interface to the cryptography and four functions of the C library (`memcmp`, `memcpy`, `memset`, `strlen`), and the compiler adds one of its own that shifts large numbers. So it cannot allocate. The compiled Rust library contains no call to a panic.
+**Size and stack.** Measured by hand on 25 December 2026, as for the encoding: 7,102 bytes of code and constants, no static memory, 144 bytes for a context, 24 for each request that waits for its answer, and 16 for each that is yet to be answered. At most 1,296 bytes of stack, to which the borrowed cryptography adds its own. The C code calls nothing but the encoding, the message format, the interface to the cryptography and four functions of the C library (`memcmp`, `memcpy`, `memset`, `strlen`), and the compiler adds one of its own that shifts large numbers. So it cannot allocate. The compiled Rust library contains no call to a panic.
 
 **When the borrowed library fails.** On a chip it can: no free place for a key, a fault in the hardware. [test_oscore_failures.c](../firmware/core/tests/test_oscore_failures.c) lets it fail at every single call, one after the other. No number is used twice, no key is left behind, and the same step succeeds when it is tried again. Since 24 December it does the same with a whole conversation. There the nodes try again by themselves, and every question gets its answer.
 
@@ -100,18 +100,18 @@ All of them are closed, in the specification first, and those that code can clos
 | [02-coap.txt](../spec/vectors/02-coap.txt) | 72 messages | 37 | Six messages of RFC 7252 and RFC 8613 |
 | [02-datagrams.txt](../spec/vectors/02-datagrams.txt) | 139 datagrams | 86 | The figures of RFC 7252, Appendix A, and of RFC 7641, Appendix A |
 | [02-blocks.txt](../spec/vectors/02-blocks.txt) | 161 steps | 51 | The examples of RFC 7959, section 3 |
-| [02-transport.txt](../spec/vectors/02-transport.txt) | 3,619 steps in 119 stories | 142 | The figures once more, with protection |
+| [02-transport.txt](../spec/vectors/02-transport.txt) | 3,741 steps in 124 stories | 150 | The figures once more, with protection |
 
 **Implementations by other people.** [coap_outside.py](../firmware/core/tests/coap_outside.py) lets Nona's nodes talk over UDP to the client and the server of **libcoap**, at commit 4c912647. Its client reads a temperature from a Nona node and follows it, adds to a counter, writes and reads up to 5,900 bytes in blocks, waits for a slow answer, asks without wanting an acknowledgement, and goes on after the node was restarted. A Nona node asks libcoap's server for the same. In half of the conversations libcoap loses some datagrams, of those that it sends or of those that it receives. In the end the two sides of Nona talk to each other. On 24 December 2026 all 24 conversations went well, with the C side and with the Rust side, and so did 48 more with other random numbers. This runs by hand, because libcoap is not a dependency of Nona.
 
 **Model tests of all state.** Two, both in CI:
 
 - The first tries [every order of events](../crates/nona-peer/src/every_order.rs) in ten small worlds. Two nodes ask, answer, follow and give up. The network loses, repeats and reorders whatever is sent, a node restarts, time passes, and somebody changes what stands outside the protection of a request. In none of the 728,315 states is something carried out twice that must not be, an answer taken for another one, or an older state shown after a newer one. From every one of them it then tries peace: everything that is open comes to an end, a request that still goes out gets its answer, so does a new one, and whoever follows something learns the next change. Larger bounds, tried by hand with 7.5 million states, gave the same result.
-- The second lets two nodes live through [40,000 random worlds](../crates/nona-peer/tests/worlds.rs), 10,000 with a long story and 30,000 with a short one. There a stranger also forges, repeats and redirects messages, the nodes change to a new key or reach the end of one, the storage is slow, and so are the applications. They end in peace as well. In three worlds of sixteen nothing gets lost, and the stranger only changes the headers of requests, repeats and passes on. There every follow has to be alive in the end. In two of sixteen the nodes take each other for another implementation, and there a changed token can cost an answer, as the specification says. By hand these were 28 million worlds.
+- The second lets two nodes live through [40,000 random worlds](../crates/nona-peer/tests/worlds.rs), 10,000 with a long story and 30,000 with a short one. There a stranger also forges, repeats and redirects messages, the nodes change to a new key or reach the end of one, the storage is slow, and so are the applications. They end in peace as well. In three worlds of sixteen nothing gets lost, and the stranger only changes the headers of requests, repeats and passes on. There every follow has to be alive in the end. In two of sixteen the nodes take each other for another implementation, and there a changed token can cost an answer, as the specification says. By hand these were 28 million worlds, and 16 million more after the handshake had changed a few rules here.
 
-**Hostile vectors.** 316 of the 3,991 cases above must be refused, and each names the reason. In many more something hostile arrives and has no effect.
+**Hostile vectors.** 324 of the 4,113 cases above must be refused, and each names the reason. In many more something hostile arrives and has no effect.
 
-**Fuzzing.** Three tests give both sides the same input and compare every result: [datagrams](../crates/nona-coap/tests/datagrams.rs), [blocks](../crates/nona-coap/tests/blocks.rs) and [conversations](../crates/nona-peer/tests/both_sides.rs). For the conversations these are 805,951 steps in CI, honest ones, hostile ones and calls in a senseless order, and 33 million more by hand on 24 December 2026. The program that computed the test vectors is a third version of the same rules. It gave the same results at 6 million other steps. As for the other parts, a fuzzer that watches which code each input reaches is still missing.
+**Fuzzing.** Three tests give both sides the same input and compare every result: [datagrams](../crates/nona-coap/tests/datagrams.rs), [blocks](../crates/nona-coap/tests/blocks.rs) and [conversations](../crates/nona-peer/tests/both_sides.rs). For the conversations these are 822,572 steps in CI, honest ones, hostile ones and calls in a senseless order, and 37 million more by hand on 25 December 2026. The program that computed the test vectors is a third version of the same rules. It gave the same results at 6 million other steps. [The fuzzer](#the-fuzzer) makes the choices in these stories, too.
 
 **Bounded proofs.** For the C side it is proved by induction that a conversation keeps its rules, whatever arrives, whatever the application does, whatever time it is, and after any number of events:
 
@@ -122,12 +122,12 @@ All of them are closed, in the specification first, and those that code can clos
 - as long as a request waits, everything else leaves a number for its answer;
 - answers and notifications do not wait for each other, one that is not acknowledged ends its own follow and no other, and two challenges are ten seconds apart;
 - what is not protected proves nothing, and what is refused changes nothing;
-- no answer can belong to two things that the node waits for, and a conversation says of the same datagrams that they belong to it as it then accepts;
+- no answer can belong to two things that the node waits for. It belongs to the conversation that its token names, and to no other one, and gets a reset if nobody waits for it there;
 - whoever does what is due comes to an end with that.
 
 For the Rust side some of these are proved, one or two things at a time: the times of a message, the end of a request, an answer next to a notification, the ten seconds, what a copy gets, the addresses, the number for an answer, and a number that is reported late. Everything at once is too large for Kani. The two model tests and the comparison with the C side have to speak for the rest. For both sides it is proved that datagrams are read as the specification says, and that a body cut by one side is put together by the other without a gap. [The proofs](#the-proofs) has the limits.
 
-**Size and stack.** Measured by hand on 24 December 2026, as for the encoding: 11,097 bytes of code and constants, no static memory, and at most 1,728 bytes of stack, those of OSCORE included. For each other node, 664 bytes for the conversation with its security context, 104 for each resource that can be followed in both directions, and up to 4,560 for the messages that may have to be repeated. A node that needs no large messages can do with less. The C code calls nothing outside the core but `memcmp`, `memcpy` and `memset`, and the compiler adds a function of its own that shifts large numbers. So it cannot allocate. The compiled Rust library contains one call to a panic, that of Rust itself for a computer that has no memory left.
+**Size and stack.** Measured by hand on 25 December 2026, as for the encoding: 11,550 bytes of code and constants, no static memory, and at most 1,728 bytes of stack, those of OSCORE included. For each other node, 680 bytes for the conversation with its security context, 104 for each resource that can be followed in both directions, and up to 4,560 for the messages that may have to be repeated. A node that needs no large messages can do with less. The C code calls nothing outside the core but `memcmp`, `memcpy` and `memset`, and the compiler adds a function of its own that shifts large numbers. So it cannot allocate. The compiled Rust library contains one call to a panic, that of Rust itself for a computer that has no memory left.
 
 **Do the tests notice a fault?** This time a program made the faults. It goes through the code and turns round one comparison, changes one number, leaves out one statement, or exchanges one state for another: 1,425 faults in C and 598 in Rust, of which 184 and 51 do not compile. The tests noticed 1,199 of the other 1,241 in C and 518 of the other 547 in Rust, 23 of them only by the comparison of the two sides. The rest were looked at one by one, and they change nothing that can be observed: a first value that is overwritten before anybody reads it, a check that another one repeats, one more step through an empty place, a buffer that is larger than it has to be.
 
@@ -149,6 +149,146 @@ All of them are closed, in the specification first, and each has a story, a mode
 - *A node does not look at the token of a request.* All small worlds: one changed copy and a slow application were enough, and the real request got no answer. The first cure was to prefer the right token over a wrong one. Random worlds by the million and the second reader each found one more case in which that was not enough.
 - *No limit for all replies together.* All small worlds: with one, whoever is quick uses it up.
 
+## The handshake
+
+[Chapter 2](../spec/02-session.md), section 3: how two nodes that share a key make a new one, how the messages travel, when a node begins, and when the old key goes ([ADR-0034](decisions/0034-how-nona-uses-edhoc.md)). The four messages are EDHOC, in [crates/nona-edhoc](../crates/nona-edhoc/src/lib.rs) and [nona/edhoc.h](../firmware/core/include/nona/edhoc.h). The rest is in [crates/nona-handshake](../crates/nona-handshake/src/lib.rs) and [nona/handshake.h](../firmware/core/include/nona/handshake.h).
+
+**Published vectors.** Both sides reproduce the handshake of the draft for shared keys, Appendix B, to the last byte, and the next shared key with its name. Three files hold that and Nona's own cases, and both sides have to give the stated result for each line in CI:
+
+| File | Cases | Refused | From publications |
+|---|---|---|---|
+| [02-cryptography.txt](../spec/vectors/02-cryptography.txt), the new part | 386 | 52 | The keys of the draft, the examples of NIST for SHA-256, and every case of Wycheproof for P-256 that can be told by the x-coordinate |
+| [02-edhoc.txt](../spec/vectors/02-edhoc.txt) | 673 steps in 36 stories | 200 | The draft, Appendix B, and messages of RFC 9529 |
+| [02-handshake.txt](../spec/vectors/02-handshake.txt) | 4,408 steps in 156 stories | 275 | None. There are no published ones |
+
+**Implementations by other people.** [edhoc_outside.py](../firmware/core/tests/edhoc_outside.py) lets each side of Nona shake hands with **lakers** in Rust, at commit 86c5075, and with **libedhoc** in C, at commit 0363bd3, half of the time as the one that begins and half as the one that answers. Every handshake has other keys, names, credentials and IDs, and both ends have to get the same keys out of it. On 24 December 2026 all 8,000 did. In 8,000 more somebody changed one bit of a message, or the two did not share the same key or the same credentials, and none of them succeeded. This runs by hand, because neither is a dependency of Nona.
+
+**Model tests of all state.** Three, all of them in CI:
+
+- The first tries [every order of events](../crates/nona-handshake/src/every_order.rs) between a node and its Head in five small worlds, with up to three handshakes: any datagram arrives at any time and as often as wanted, either of them loses its power at any moment, somebody else answers message 1, somebody calls the node, something from the old session arrives late, and the Head is told about the node once more. Either storage takes its time or fails, with the old content or with the new one in it afterwards, or with the new one in a cache that the next loss of power empties. In none of the 83,971 states has the Head lost a key that the node has or can get back. From every one of them it then tries peace: the two come to a session although the node has nothing to say, and no key that the node had before is left. With one more handshake in each of these worlds, tried by hand, there are 3,664,860 states, and the result is the same.
+- The second begins with [everything that a node can remember about the place of its Head](../crates/nona-handshake/src/every_place.rs), right or wrong: the address that it was given, those that it has learned, those of three calls, which address has its turn and how long the node has failed. For each of these 5,734 states it draws what is around the node: at the wrong places nobody, or a device that refuses or acknowledges everything, or another Head that is quicker than the right one; a way that takes up to six seconds; two strangers who call all the time; a Head that calls often, seldom or never; and a node that looks at its messages only once in 50 seconds. Half of the nodes that believe in a session had an answer under it shortly before, so that only a call tells them something. There are 115,380 more states in which the node has learned the address of a call in another way, too. Of those only some are drawn. As long as one of the two knows where the other one is, they find each other. If the node is awake, that takes a minute at most in half of the runs, and seven in 95 of 100. If it sleeps for so long at a time, half of the runs take five minutes at most, and 82 of 100 seven. It never takes more than 37 minutes, or 55 if the node sleeps. A node that has failed for long and that nobody calls waits for the end of its pause first, and then it takes up to 70. By hand this was tried with 750 different surroundings for each state.
+- The third lets two Heads and up to four nodes live through [1,000 random worlds](../crates/nona-handshake/tests/worlds.rs), with the conversations that come after their handshakes. Addresses change, other devices get those that were left, and a Head sends from a second one. Somebody answers message 1 before the Head does and maybe refuses message 3, or passes on everything between two nodes for a while. Ways take up to five seconds, and some are closed for hours. Keys are nearly used up, storages take up to three minutes or fail, for a key as for the number of a session, some sleep for a while or work late, now and then the power fails everywhere at once, an attacker forges, holds back and repeats, a Head asks one thing after the other without a pause, and an owner changes what is known of a node, sometimes wrongly. In none of these worlds does a key protect two messages under one number, and no request is accepted twice. In the end each Head has to reach every node of its own again, although none of them says anything by itself, and every node its Heads. An owner helps only where neither of the two knows an address of the other one any more. By hand these were 224,000 worlds. Twenty-one more have a story. They show that all nodes are back 30 seconds after their Head was started again, with or without something to say; that a forged call shortly before that changes only the time; that a forged call in every second for ten minutes causes no handshake; that 8,192 forged messages lead to another key and interrupt nothing, also at a Head that never stops asking; that somebody who answers every message 1 and calls every minute leaves a node its session for 95 % of the time at least; that two Heads which have exchanged their addresses, or have left them to other devices, still reach their nodes, also over a way that takes five seconds and while a stranger calls; that somebody who passes on everything for a while does not part the two, whatever they have lost after that; that many nodes of a Head with few places do not stay in step with each other; that a Head which answers from a second network gets its nodes, too; that a node whose storage takes no number for ten minutes is back as soon as it does; and that a node without its Head begins no more handshakes than [ADR-0034](decisions/0034-how-nona-uses-edhoc.md) says, if another Head has one of its addresses.
+
+**A whole conversation.** [nodes.rs](../crates/nona-peer/tests/nodes.rs) lets two programs talk over UDP that have nothing but one shared key and a folder each. They make a session, and the node follows a value of its Head. Then the node loses its power, writes once more what it has read, and goes on with the session that it has stored. Then the Head loses its power, and the two find each other again after 15 seconds. CI does that with the Rust side and the C side in both roles.
+
+**Hostile vectors.** 527 of the 5,467 cases must be refused, and each names the reason: points that are not on the curve, wrong sizes, messages that are cut or have a longer form, IDs that are too long or not free, tags under the wrong key, a message for a handshake that is over.
+
+**Fuzzing.** Two tests in CI give both sides the same random stories, honest and hostile, and compare every result: [EDHOC](../crates/nona-edhoc/tests/both_sides.rs) and [the exchange around it](../crates/nona-handshake/tests/both_sides.rs), with up to three nodes at one Head. These are 59,263 steps, and by hand there were 2.57 million more. The program that computed the test vectors is a third version of the same rules, and it gave the same results at 950,364 steps. [The fuzzer](#the-fuzzer) looks for more.
+
+**Bounded proofs.** For the C side it is proved by induction that both ends keep their rules, whatever arrives, whatever the caller does, whatever time it is, and after any number of events. For EDHOC:
+
+- only the next step can be made, and what is refused changes nothing, except that a message with a wrong tag is counted;
+- nothing comes out before the other node has shown that it has the shared key: the key for its tag was made from it, and so is whatever comes out;
+- the nine labels of the key schedule are all different, so that no secret is derived twice for two purposes, and a key protects one message. That each place uses its own label is up to the vectors;
+- no key of the borrowed library stays behind, whatever fails.
+
+For the exchange around it:
+
+- a shared key goes only when the node has shown that it has the next one, and the next one always stays;
+- the node gets message 4 as soon as the keys are stored, and not before; and if the node cannot store them, it keeps them and tries again, and begins no other handshake until then;
+- between the beginnings of two handshakes lies a minute and what was drawn on top, and nothing takes any of that away;
+- whoever has a reason begins as soon as the pace allows and not before, after a failure with a longer wait, and only an urgent reason, another stated address or a call for an urgent reason brings that time forward;
+- if a handshake has come to nothing after message 3, if something was given up, or if a call came, the node doubts its session and asks; only if nothing comes in the time for that, the session is lost, and whatever is accepted after that brings it back;
+- during a doubt no handshake begins, unless the key is used up;
+- a call is dealt with or remembered, and never forgotten, and it brings about one question in a minute at the most;
+- a node is called as long as the Head has a reason to doubt, at every address and at none twice, not too often and not too early, and nobody else can use up its calls;
+- a request goes to every address that a node knows, and if somebody has answered in vain, every address has a turn and none has two;
+- when either side learns where the other one is, it does not forget where it was before;
+- a call counts for less if it comes from an address that seems to belong to another Head, and only then;
+- no handshake keeps its place forever, and which one has to go follows the rule;
+- the random bytes, with the private key among them, are wiped, whatever comes of the call.
+
+For the Rust side the parts are proved that have to do with numbers and forms: the pace, the calls, the limit of messages with a wrong tag, the names in their short form, that two secrets never have the same source, and that the readers do not panic, whatever arrives. The model tests and the comparison with the C side have to speak for the rest. [The proofs](#the-proofs) has the limits.
+
+**Size and stack.** Measured by hand on 25 December 2026, as for the encoding: 6,649 bytes of code and constants for EDHOC and its table of algorithms, and 13,126 for the exchange around it. A node that only begins handshakes needs about half of the second part, and the linker leaves out the rest. No static memory. A node has 936 bytes for each Head. A Head has 232, 528 more for each node, and 312 for each place. At most 2,208 bytes of stack at a node and 2,752 at a Head, to which the borrowed cryptography adds its own. The C code calls nothing outside the core but the interface to the cryptography and `memcmp`, `memcpy`, `memset` and `strlen`, so it cannot allocate. The whole core has 40,325 bytes now. The compiled Rust library for EDHOC contains no call to a panic, and the other one only that of Rust itself for a computer that has no memory left.
+
+**When the borrowed library fails.** [test_edhoc_failures.c](../firmware/core/tests/test_edhoc_failures.c) and [test_handshake_failures.c](../firmware/core/tests/test_handshake_failures.c) let it fail at every single call of a handshake, one after the other. Nothing is given out, no key stays behind, nobody is blamed for it, and the two come to the same session with the next repetition of a message.
+
+**Do the tests notice a fault?** The program that made the faults for the conversation did it here, too: 2,329 faults in C, those in the port to the borrowed cryptography included, and 1,024 in Rust, of which 305 and 162 do not compile. The tests noticed 1,846 of the other 2,024 in C and 784 of the other 862 in Rust. The rest were looked at one by one. Most change nothing that can be observed: a first value that is overwritten before anybody reads it, a secret that is wiped a moment later anyway, a check that another one repeats, a buffer that is larger than it has to be. A few would show only if the borrowed library failed in the middle of its work. And five leave memory behind that has to be given back. The sanitizer notices that in CI, which runs on Linux, and on the development machine it was tried by hand.
+
+Eight rounds were needed, because the rules changed in between. The first ones missed some that can be observed, and each has a story or a test now. One was more than a gap in the tests: if what is authenticated with message 3 had not fitted into its buffer, the C side would have gone on with nothing. It always fits, and now a vector with the longest name and the longest credentials shows that, and the code stops if it does not. The others were: memory that is not empty before a handshake begins; a key that stays behind when there is no space for a message; a message for a handshake that is too old, and one that arrives when half of the places belong to its address; a call that is owed to a node before the first one has gone out; and a library that has no place for another key. Later rounds showed about twenty rules that only the comparison of random stories had checked. The vectors are the contract, so each of these got a story. There were more of them, as a reader showed later on, see below.
+
+**Readers with fresh eyes.** On 24 and 25 December 2026 other instances of the assistant, which had not written the code, read the specification and both sides one after the other, and tried to break them with programs of their own around both. The first one found no way to lock the two out for good, to use a number or a key twice, or to get a secret out, and in 105,210 steps no difference between the two sides. But the rules around the handshake had gaps:
+
+- If a handshake came to nothing after message 3, the Head could have ended the session while the node went on with it. A node that only does what it is told would never have noticed. From then on such a handshake was followed by another one until one succeeded. (That was not the best answer, as the review below showed.)
+- One forged call shortly before the Head was started again was enough to hide that from a silent node, because it ignored the next calls for a minute. Calls during a handshake were ignored, too. Now they are remembered. And the Head goes on calling until the node has shown its session, instead of three times after its start.
+- While a slow storage was still writing the next key, the handshake could lose its place, and then message 4 never went out. Now such a place cannot be taken.
+- One datagram with a node's own address pushed out its handshake. Now an address has to have half of the places first.
+
+Seven smaller ones were about documents that promised too much, and about pointers in C that become invalid earlier than one might think.
+
+When these were closed, the next one began from the beginning, with the new rules. In 135,060 steps it found no difference between the two sides, and again no number and no key that was used twice. But it did find a way to lock the two out for good, and more gaps:
+
+- Somebody could hold back message 3, wait until the node had been taken out of a running Head and added again, and then push the present key aside with the old message. Now whatever has begun before a Head knows a node is too old for it.
+- A Head never called a node again that had shown its session once. If the node lost it later and did not know where its Head was, nobody noticed. Now a Head calls whenever it has a reason to doubt, and after an hour of silence without any.
+- A node began every handshake with the address from which its Head had spoken last. If that belonged to another Head by now, no handshake led anywhere. Now every address that it knows has its turn.
+- A Head called at one address only, and a node kept only that of the last call. A stranger could push out the right one in both cases. Now a Head calls at every address that it knows, and a node keeps that of a call until a handshake has gone there.
+- A Head with a single place for handshakes could be kept busy from a single address. Now it has two at least.
+- One forged call, or two old requests, could end a session that worked, if the Head took its time for an answer. Now a promise to answer counts, and a challenge that gets lost does not.
+- Four smaller ones: a node forgot a question that it could not ask at once, a forged call undid all the pauses, an answer for one conversation got a reset from another one, and the interfaces did not say everything that a caller has to know.
+
+Then came the third. It found no number and no key used twice, and in 1,600 random stories no difference between the two sides. But once more it found a way to lock a node out for good, this time without an attacker:
+
+- If another device had the address where the Head was before, and answered message 1 with an error or an acknowledgement, the node took that for an answer. So the message never got to its other addresses, not even to the one from which the Head was calling. Now only message 2 ends the repetition of message 1.
+- Six smaller ones: the text did not say how long a Head may take to store a key, what an old key is worth if the Head is started again before it is erased, and with which address a node goes on after its storage has failed. A node could not be told at its start where its Head was seen last. A caller who reports a write before everything has gone out loses a message, and nobody said so. And if a caller begins a handshake with an unusable key while there is another one, the two sides gave that two names.
+
+This was the third fault of the same kind: something that a node remembers about addresses keeps it from its Head. So there is a model test now that begins with everything a node can remember, and random worlds in which other devices have the addresses that somebody has left. The new test showed at once that a stranger who calls all the time could still turn seven minutes into twenty-two, and a call from another Head could hide the right one for a while. Both are closed.
+
+The fourth was asked what the tests and models leave out, and to go there. It let nodes and Heads sleep, power fail everywhere at once and six nodes share two Heads, and watched in 12,200 random worlds that no number protects two messages and no request is accepted twice. It found no way to lock anybody out, and one gap in the interfaces. A program that adds a node to a running Head once more must not read its storage too early, or the Head goes on with a key that the node does not have any more. Now both say in which order this is done. The tests have learned from this reader, too: the random worlds do all of that now, and the stories for both sides have up to three nodes at one Head.
+
+While that one was reading, the author found one more fault that has to do with addresses. A computer with two networks may answer from another address than the one at which it was asked. A node took no answer from an address that it did not know, so with such a Head it never got a session. RFC 7252 does not allow a Head to do that, but it happens easily. Now the token of an answer is enough.
+
+**The review of the whole step.** Then the session of the assistant that had given the task repeated every check on a copy, and let three more readers begin from nothing: one looked for ways to keep the two apart, one wrote a third implementation from the text alone, and one read the C code. The third implementation worked with the C side in both roles, and the bytes, the derivations and the handling of memory were clean. But they had 19 points, and four of them were serious:
+
+- **A stranger could mute a node for good.** Whoever answered message 1 before the Head did and called once a minute kept the node in handshakes, so that it could not use a session that worked. The rule from above, another handshake after every one that has come to nothing, had made that possible. Now such a handshake is a reason to ask whether the session still works, and as long as it does, neither a call nor a wish of the Head makes the waits any shorter. In a simulation of three days the node can use its session for 98 % of the time now, and before for a third at best.
+- **A slow Head never got its node** if another Head had an address that the node knew and was quicker. Now every address gets a handshake of its own after somebody has answered in vain.
+- **One power cut could lock a node out** if its port stored the session before the key, or if the key that it read came from a cache. Now the order is stated, a failed write is repeated until it has worked, and after every start a node writes once more what it has read.
+- **Three addresses were enough to hide a Head that had moved,** and one computer has as many as it has UDP ports. Now a node keeps three addresses of calls, and nobody can push one out before it has had its chance.
+
+The others were about CI, which would have stopped with the newer compiler and library there, about interfaces that did not say who wipes a private key, and about documents: above all, the list of departures from the RFCs had gaps. All 19 are closed.
+
+The tests had missed the serious ones because no model had a stranger who answers message 1, a slow way, two calls before the node looks, or a start with a long pause. They have all of that now. And the new rules were attacked before anything was written into the specification: three readers simulated what they cost, whether the text can be read in two ways, and whether two nodes always find each other again. That brought six changes, among them the doubt instead of a check of its own, the turns for a node that sleeps, and what counts as a call of another Head. When everything was written, a run of 224,000 random worlds found one more: a call took away the random part of the pause, so nodes that had lost their sessions at the same moment stayed in step with each other, and at a Head with few places and a long way they pushed each other out every time. Now nothing takes that part away.
+
+**The readers of the new rules.** Four more readers then began from nothing with the new rules. One looked for ways to keep the two apart. One wrote a node and a Head in Python from the text alone. One read the C code and wrote a program from its headers alone, and one planted faults to see what the tests and proofs let through. Four others tried to refute what they had found. In more than three million steps the two sides gave the same results, and in 210,000 random worlds nobody ended up with different keys, and no number was used twice. Real programs of both sides were killed 2,688 times in the middle of handshakes, with the same result. But the readers had found this:
+
+- **Somebody who passed on a single exchange could part the two for good.** Both took the address from which the last message of a handshake had come, and forgot the one before. And the storage kept only one of the addresses that they had learned. If that one was a stranger's, and both lost their power, neither knew the way any more. Now the address before remains the other one, and both are stored. The random worlds could not show this, because an owner helped there as soon as a Head did not know where its node was. Now they help only when neither of the two knows the way, and somebody passes on messages for a while.
+- **Two other Heads could keep a node busy,** and so could a single one with two networks. The node remembered only the last address that had led nowhere, so in a day it began 1,150 handshakes. Now it remembers that for each address, and with two of them it is 230. In the other direction it had taken its own Head for another one as soon as a message 4 was lost. Now that takes an error, or 16 handshakes.
+- **A caller who took the example in `nona/peer.h` at its word used numbers twice** after a loss of power. It named the place of a number in the storage by a count that begins again with every start. Several other duties of a caller were in the specification and not in the interfaces, for example that a Head answers every request, and that removing a node does not end its session.
+- **Moving a key left copies of it behind** in Rust, on the stack and in memory that was given back, and in C one function did the same. Now the shared keys and the secret of a session keep their place, and only a pointer to them moves. The two keys with which a session protects and opens messages, the private key, and the secrets in the middle of a handshake are wiped where they lie. But moving them can leave copies on the stack, and `hkdf` does that anyway ([ADR-0030](decisions/0030-symmetric-cryptography.md)).
+- **One address could push out the handshake of somebody else** although it had half of the places already, if all of its own were being stored.
+- **The stories and the proofs had gaps.** The fourth reader planted 316 faults in the C code by hand and 207 in Rust, each of which gets one rule wrong. The code was right in all of these places. But 41 faults in C that can be observed passed all stories, and 25 of them everything that runs in CI. Thirty rules could be broken at once, in the same way on both sides, and nothing noticed it. The proofs let 44 through, because some claims said less than their words. Now there are 46 more stories, five of them from the reader who checked this, and about 30 stronger claims. With the newest rules there are 327 such faults in C, and the tests notice all but six. These change nothing that can be observed. Five older stories had lost their point when the rules changed. That happens without any of them failing. So whoever changes a rule has to plant such faults again.
+
+The other findings were sentences that could be read in two ways, and numbers on this page that were out of date. All of this is corrected.
+
+After that a last run of 224,000 random worlds found one more. A Head that had used up its key stopped calling as soon as it heard the node, although it could not answer any more. Now that doubt lasts until the next handshake.
+
+**The second review.** The session that had given the task then repeated every check on another copy, let three more readers begin from nothing, and set a sceptic on what they found. Nobody found a way to lock a node out, to use a number or a key twice, to read or to forge. No rule and no code of the libraries had to change. But there were 16 points, most of them about documents that said too much. These had to do with more than words:
+
+- **Nothing said what a caller does when the write of a number fails.** A conversation names each number only once. A caller who just goes on is mute as soon as the numbers before are used up, for up to 64 minutes, until its Head calls. Now the specification and both interfaces say that the same number has to be tried again. Two stories show it, and in the random worlds such writes fail, too.
+- **Two sentences of the specification were not what the code does,** and for one of them no test noticed the difference. By the text a node would have waited 30, 60 and then 120 seconds after one restart of its Head after the other, and not 15 each time. Now there is a story for that.
+- **The fuzzer could miss a find,** and some claims of the proofs said less than this page. Both are described below.
+
+While these were being corrected, the random worlds showed a fault of their own. Their Head sometimes reported a finished write before it had sent an answer that was due, and lost that answer. The headers forbid this. Now it keeps to them, and the worlds with a story hold for a thousand other random numbers as well. For three of them the time limit had been a matter of luck before.
+
+Three more readers then went over the corrections and tried to refute them. What they found was small, with one exception that waits for the first node that sleeps: one that loses its memory in between, and is awake for less than 15 seconds each time, never notices that its Head was started again. That belongs to [open question 47](open-questions.md#to-find-out).
+
+What cannot be closed, such as a stranger who answers message 1 faster than the Head, stands in the [threat model](threat-model.md). As above, this is not the outside review of the last row.
+
+## The fuzzer
+
+A random message is seldom interesting. A fuzzer keeps an input that has reached something new in the code, changes it, and so gets further and further in. [fuzz/run.py](../fuzz/run.py) runs one by hand, with both sides in the same process ([ADR-0036](decisions/0036-a-fuzzer-for-both-sides.md)). It stops at a panic in Rust, at anything that a sanitizer reports in C, at every difference between the two, and at an input that takes more than 20 seconds or 4 GB of memory. The targets:
+
+| Target | What the fuzzer decides |
+|---|---|
+| `messages` | The bytes that arrive: CBOR, messages and datagrams of CoAP, blocks, and each message of a handshake |
+| `edhoc`, `handshake`, `oscore`, `transport` | What happens in the random stories of the tests: who sends what, what is changed on the way, when the power fails, how long somebody waits |
+
+On 25 December 2026 each of them ran for ten minutes on three processor cores. These were 4 million inputs, and nothing was found. The stories of handshakes were the fewest, 28,000, because each of them takes several multiplications on the curve.
+
+It has to notice something, too. Six faults were planted, three on each side, such as a byte read behind the end of a message, an ID that is one byte too long, or a place that is never freed. It found each of them within a minute, without having learned anything before.
+
+But the script around it could miss a find. When libFuzzer starts several processes, it first tries whatever it has already, and says nothing about an input that fails there. It also goes on after one that takes too long. So for a fault that one of the seeds reaches, the script said that nothing was found. Now the files decide that libFuzzer writes for each find. Five more faults show that this works: for a seed a difference between the two sides, an endless loop, a read behind the end of an array and 5 GB of memory, and a crash for an input that an earlier run had learned. Every run also begins with the files that earlier ones have left. So a find is not lost if a run is interrupted or killed, and it counts until the fault is gone. The ten minutes above had left no file. With the new script each target ran once more, for five minutes, and nothing was found in 1.4 million inputs.
+
 ## The proofs
 
 A test tries a case. A proof covers all of them, within limits that have to be stated. [ADR-0032](decisions/0032-proofs-of-the-protocol-code.md) says how these are made. Two scripts run them, by hand:
@@ -156,18 +296,19 @@ A test tries a case. A proof covers all of them, within limits that have to be s
 | | C, with CBMC 6.11.0 | Rust, with Kani 0.69.0 |
 |---|---|---|
 | Script | [firmware/core/proofs/prove.py](../firmware/core/proofs/prove.py) | [crates/prove.py](../crates/prove.py) |
-| Proofs | 71, each for 64-bit and for 32-bit addresses | 69 |
+| Proofs | 123, each for 64-bit and for 32-bit addresses | 94 |
 | Messages, values and buffers of the encoding and of CoAP | Any size | Up to 16 bytes |
-| Time on 18 processor cores | 8 minutes | 3 minutes |
+| Messages of a handshake | Any size | Up to 8 bytes, or 12 with what stands in front of them |
+| Time on 18 processor cores | 12 minutes | 3 minutes |
 
-On 24 December 2026 every claim held, and everything that has to be able to happen could happen.
+On 25 December 2026 every claim held, and everything that has to be able to happen could happen.
 
 ### What the proofs assume
 
 - **The cryptography is perfect.** A message opens only if the other node has protected it, and only as what it was.
 - **The other node is honest** and keeps the same rules. If both nodes are Nona's, that is what the proof shows for each of them. The proof of a conversation in C does not need this: there, anything can arrive.
-- **The caller does what the library asks for.** It reports a number as stored only when it is, and never writes a lower one over a higher one. It makes one context from a key and no second one, and starts it with the stored number. It drops open requests together with the key.
-- **Some things are smaller than they could be.** For OSCORE, a message has at most three options in C wherever the code goes through all of them, and two in Rust, where IDs have up to two bytes as well. In C nothing is larger than 2^48 bytes, or 64 KiB with 32-bit addresses. A conversation has room for two follows in each direction in C, one that something happens to and one to which nothing may happen, and for one or none in Rust.
+- **The caller does what the library asks for.** It reports a number as stored only when it is, and never writes a lower one over a higher one. It makes one context from a key and no second one, and starts it with the stored number. It drops open requests together with the key. And it reports a shared key as stored only when it is.
+- **Some things are smaller than they could be.** For OSCORE, a message has at most three options in C wherever the code goes through all of them, and two in Rust, where IDs have up to two bytes as well. In C nothing is larger than 2^48 bytes, or 64 KiB with 32-bit addresses. A conversation has room for two follows in each direction in C, one that something happens to and one to which nothing may happen, and for one or none in Rust. In the same way a Head has two nodes there and two places for handshakes, but four where it chooses the one that has to go.
 - **The check of UTF-8 in Rust's standard library** is taken for granted. The one in C is Nona's own and is proved.
 - **The compilers are right.** The proofs read the source, not the machine code.
 
@@ -177,19 +318,24 @@ No fault that anyone could use. Some improvements came out of the work all the s
 
 - Both readers of the encoding were rebuilt in smaller parts, so that each can be proved. All the rows above were then repeated for them. Planting faults in the new C reader showed that two mistakes in the order of map keys would have passed every test. There are vectors for them now.
 - In Rust, a sealed message that was shorter than its tag left the caller's buffer as it was, instead of filling it with zeros. OSCORE never gets that far, because it checks the size first.
-- The first versions of the proofs had gaps of their own. One proved nothing, because a check had been switched off. Another let the power fail only between two calls. A third relied on a promise that nobody had proved. This is why every proof has to show that something happens in it, and why faults are planted for the proofs, too.
+- The first versions of the proofs had gaps of their own. One proved nothing, because a check had been switched off. Another let the power fail only between two calls. A third relied on a promise that nobody had proved. A reader found one more of that kind: the proofs of the exchange took the sizes of the four messages for granted. Now those of EDHOC claim them. This is why every proof has to show that something happens in it, and why faults are planted for the proofs, too.
 - The faults that were planted for the conversation in C showed five things that no proof had claimed: that whatever is due stays due until it goes out, that an acknowledgement which belongs to a message is taken, that a follow is refused only when there is no room, that an old key is wiped before the new one is used, and that a number which the storage reports late for an old key says nothing about the new one. All five held, and they are claimed now.
+- For the handshake they found nothing wrong in the code, while the second reader found gaps in the rules. That is no accident. A proof shows that the code keeps the rules that somebody has stated, and not that these are enough. What the reader found is claimed now, too.
+- The faults planted in the exchange around the handshake brought more claims: that no two handshakes or sessions of a Head have the same ID; that nothing which is due later is forgotten; that a node asks at most one question in a minute because of calls; and that it does not matter what was in the memory before. One fault showed that a sentence on this page was not proved at all: a request goes to every address that a node knows. All of these held, and they are claimed now.
+- The second review found five more sentences on this page that said more than the claims: that a handshake begins neither before the random part of the shortest wait is over nor before the longer wait after a failure, that the key which opens message 3 or 4 and whatever comes out at the end are made from the shared key, that the labels of the key schedule are all different, and that a call is never forgotten, not even when a handshake begins while it has to wait. A fault against each of them had passed. They held as well, and they are claimed now.
 
 ### Do the proofs notice a fault?
 
 They got the same planted faults as the tests, one at a time. This is what they noticed:
 
-| | Encoding | CoAP messages | OSCORE and the interface to the cryptography | Datagrams and blocks | The conversation |
-|---|---|---|---|---|---|
-| C | 52 of 103 | 14 of 16 | 56 of 118 | 223 of 234 | 115 of 120 |
-| Rust | 27 of 60 | 8 of 11 | 55 of 106 | Not tried | Not tried |
+| | Encoding | CoAP messages | OSCORE and the interface to the cryptography | Datagrams and blocks | The conversation | EDHOC | What is around the handshake |
+|---|---|---|---|---|---|---|---|
+| C | 52 of 103 | 14 of 16 | 56 of 118 | 223 of 234 | 115 of 120 | 48 of 120 | 101 of 120 |
+| Rust | 27 of 60 | 8 of 11 | 55 of 106 | Not tried | Not tried | Not tried | Not tried |
 
-The first three columns are from 23 December 2026 and the faults that were chosen by hand. The last two are from the day after, with those that a program made. For the conversation they are a sample, because some of its proofs take minutes. One of these 120 ended without a result, because the proof ran out of memory.
+The first three columns are from 23 December 2026 and the faults that were chosen by hand. The others are from the day after, with those that a program made. The last three are samples, because some of the proofs take minutes. In that for the conversation one fault ended without a result, because the proof ran out of memory.
+
+In the exchange around the handshake a reader planted 316 more by hand on 25 December. The proofs in C noticed 272 of them, and 311 since the claims are stronger. Two of the other five change nothing at all, and the stories notice the other three.
 
 The others change something about which the proofs claim nothing: which messages have the right form, what a refusal is called, the limits on size, and whether a node gets on again after a restart. The tests notice those, except for the few that change nothing at all. In turn the proofs notice two faults in the Rust code that no test can bring about: a number that is taken only after the cipher has failed, and a size that wraps round.
 
@@ -197,7 +343,7 @@ The others change something about which the proofs claim nothing: which messages
 
 [ADR-0030](decisions/0030-symmetric-cryptography.md) names the libraries. The bar is not made for them, but Nona relies on them, and one of the Rust packages, `ccm`, has never been audited.
 
-- **In CI,** both libraries have to give the results of RFC 5869, RFC 3610, RFC 8613 and NIST that fit Nona's algorithms ([02-cryptography.txt](../spec/vectors/02-cryptography.txt)), and the same bytes for 30,000 random questions.
+- **In CI,** both libraries have to give the results of RFC 5869, RFC 3610, RFC 8613 and NIST that fit Nona's algorithms ([02-cryptography.txt](../spec/vectors/02-cryptography.txt)), and the same bytes for 30,000 random questions. For P-256 these are the keys of the draft, random ones that are none in half of all cases, and the 317 cases of Wycheproof that can be told by the x-coordinate alone. The interface to the cryptography gives nothing out when an algorithm is unknown, a size is wrong or the library has no place for another key ([test_crypto.c](../firmware/core/tests/test_crypto.c)).
 - **By hand,** on 23 December 2026, both gave the stated result for all 1,122 cases that NIST and Wycheproof have for AES-CCM with keys of 128 bits, whatever the size of nonce and tag, and for the 83 cases of Wycheproof for HKDF with SHA-256 that Nona's interface can express.
 - **The Rust packages contain calls to a panic,** which Nona's own code does not: for a message of 64 GB or more, for more key material than HKDF can give, and for a state of the wrong size inside the cipher. Reading the code showed that none of them can be reached from outside.
 

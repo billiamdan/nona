@@ -1,16 +1,20 @@
 /* SPDX-License-Identifier: MIT OR Apache-2.0 */
 
 /*
- * The cryptography that the core needs and does not contain (ADR-0030).
+ * The cryptography that the core needs and does not contain (ADR-0030, ADR-0035).
  *
  * The first part describes the algorithms and belongs to the core. The second
  * part is a platform interface: a port in firmware/ports/ implements it with a
- * library, or with the hardware of a chip. Five rules hold for both sides:
+ * library, or with the hardware of a chip. Seven rules hold for both sides:
  *
  * - A key is made inside and never comes out. What the core holds is a number
  *   that stands for the key.
- * - A key can do one thing: protect messages, or open them.
+ * - A key can do one thing: protect messages, open them, or take part in one key
+ *   exchange.
+ * - A public key that has arrived has to pass a check before anything can be
+ *   computed with it.
  * - Sizes and limits are asked of the algorithm.
+ * - Random numbers come from the caller.
  * - Input and output never share memory.
  * - Two calls never overlap in time, unless the port says that they may.
  */
@@ -61,16 +65,55 @@ typedef struct {
 /* Returns NULL if there is no such algorithm. */
 const nona_aead_facts *nona_aead_facts_of(nona_aead aead);
 
-/* The hash function that a key derivation is built on, as in the COSE registry. */
+/*
+ * A hash function, also as the one that a key derivation is built on. The values are
+ * those of the COSE registry.
+ */
 typedef enum {
     NONA_HASH_SHA_256 = -16
 } nona_hash;
 
 bool nona_hash_exists(nona_hash hash);
 
+/*
+ * The size of a digest, and of a secret that is made to derive others from. It is 0 if
+ * there is no such hash function, and never above NONA_HASH_MAX_SIZE.
+ */
+#define NONA_HASH_MAX_SIZE 32
+size_t nona_hash_size(nona_hash hash);
+
+/*
+ * A key exchange: two nodes that have nothing but an open channel come to a secret that
+ * nobody who only listens can compute.
+ *
+ * It has the shape of a key encapsulation mechanism. One node makes a key pair and sends
+ * the public key. The other one answers with a ciphertext and has the secret. The first one
+ * gets the same secret out of the ciphertext. A Diffie-Hellman exchange fits into this, and
+ * so do ML-KEM and a combination of both.
+ *
+ * The values are those of the curves in the COSE registry. 0 is none.
+ */
+typedef enum {
+    /*
+     * Diffie-Hellman on the curve P-256, with new keys on both sides. A public key and a
+     * ciphertext are the x-coordinate of a point (RFC 9528, Appendix B).
+     */
+    NONA_KEM_P_256 = 1
+} nona_kem;
+
+typedef struct {
+    size_t public_size;
+    size_t ciphertext_size;
+    size_t pair_random_size;   /* random bytes that make a key pair */
+    size_t answer_random_size; /* random bytes that it takes to answer a public key */
+} nona_kem_facts;
+
+/* Returns NULL if there is no such algorithm. */
+const nona_kem_facts *nona_kem_facts_of(nona_kem kem);
+
 /* What follows is implemented by a port. */
 
-/* Stands for a key. 0 is none. */
+/* Stands for a key that protects or opens messages. 0 is none. */
 typedef uint32_t nona_key;
 
 typedef enum {
@@ -84,7 +127,20 @@ typedef enum {
     NONA_OPEN_FAILED /* the library could not do its work */
 } nona_open_result;
 
-/* Has to succeed once before anything else here is used. */
+/*
+ * Has to succeed once before anything else here is used.
+ *
+ * The library holds the keys, the secrets and the private keys. Everybody else has only numbers
+ * that stand for them. If the library loses its memory and is started again, as after a deep sleep,
+ * it soon gives the same numbers to others. From then on nothing from before may be used any more,
+ * and not even stopped, also if its own memory has survived. Otherwise a key of another session is
+ * destroyed, or a message goes out under it, and there is no error.
+ *
+ * This goes for whatever has such numbers in it: nona_oscore_context, nona_peer, nona_edhoc,
+ * nona_node_handshake, and nona_head_handshakes with its places. There are two right ways. Stop all
+ * of them before the library goes. Or start each of them again in the same place after that,
+ * without stopping it, and before anything else is done with any of them.
+ */
 bool nona_crypto_start(void);
 
 /*
@@ -114,8 +170,81 @@ bool nona_crypto_seal(nona_aead aead, nona_key key, nona_bytes nonce, nona_bytes
 nona_open_result nona_crypto_open(nona_aead aead, nona_key key, nona_bytes nonce,
                                   nona_bytes associated, nona_bytes sealed, nona_buffer plaintext);
 
-/* Wipes a key. Does nothing if there is none. */
-void nona_crypto_destroy(nona_key key);
+/* The digest of these parts, one after the other. It must have exactly its size. */
+bool nona_crypto_digest(nona_hash hash, const nona_bytes *parts, size_t count,
+                        nona_buffer digest);
+
+/*
+ * The two halves of HKDF (RFC 5869) by themselves, for a protocol that makes one secret
+ * out of another. A secret stays inside like a key. 0 is none, and so is what these give if
+ * they fail.
+ *
+ * The first half makes a secret from which others can be derived out of one that two nodes
+ * share: out of the result of a key exchange, or out of bytes, of which there has to be one
+ * at least.
+ */
+typedef uint32_t nona_secret;
+bool nona_crypto_extract(nona_hash hash, nona_bytes salt, nona_secret shared,
+                         nona_secret *secret);
+bool nona_crypto_extract_bytes(nona_hash hash, nona_bytes salt, nona_bytes shared,
+                               nona_secret *secret);
+
+/* The second half takes something out of it: another such secret, a key, or bytes. */
+bool nona_crypto_expand(nona_hash hash, nona_secret secret, nona_bytes info, nona_secret *next);
+bool nona_crypto_expand_key(nona_hash hash, nona_secret secret, nona_bytes info, nona_aead aead,
+                            nona_key_use use, nona_key *key);
+bool nona_crypto_expand_bytes(nona_hash hash, nona_secret secret, nona_bytes info,
+                              nona_buffer output);
+
+/* The part of a key pair that never leaves this node. It is for one exchange only. */
+typedef uint32_t nona_private_key;
+
+/*
+ * A public key that has passed the check. Only nona_crypto_check_public_key fills one in.
+ * The fields are for the port.
+ */
+#define NONA_KEM_MAX_POINT_SIZE 65
+typedef struct {
+    nona_kem kem; /* 0 if there is none */
+    uint8_t point[NONA_KEM_MAX_POINT_SIZE];
+} nona_public_key;
+
+typedef enum {
+    NONA_KEY_GOOD,
+    NONA_KEY_BAD,     /* the bytes are not a key of this algorithm */
+    NONA_KEY_UNKNOWN  /* the library could not do its work */
+} nona_key_verdict;
+
+/*
+ * Makes a key pair from random bytes. All sizes have to be those of the algorithm.
+ *
+ * The bytes have to come from a cryptographic random number generator, and nobody may use
+ * them again. They are the private key, so whoever has them wipes them with nona_crypto_wipe right
+ * after this call. One time in four billion they do not make a key. Then others will.
+ */
+bool nona_crypto_make_key_pair(nona_kem kem, nona_bytes random, nona_private_key *private_key,
+                               nona_buffer public_key);
+
+/*
+ * Checks a public key that has arrived. Half of all possible values are none, and computing
+ * with one of those can give away a secret. *checked is empty unless the key is good.
+ */
+nona_key_verdict nona_crypto_check_public_key(nona_kem kem, nona_bytes encoded,
+                                              nona_public_key *checked);
+
+/*
+ * Answers a public key: the ciphertext goes to the other node, and the secret is for this
+ * one. What is said about the random bytes above holds here, too.
+ */
+bool nona_crypto_encapsulate(const nona_public_key *public_key, nona_bytes random,
+                             nona_buffer ciphertext, nona_secret *shared);
+
+/* The secret that belongs to this answer. The ciphertext is checked like a public key. */
+nona_key_verdict nona_crypto_decapsulate(nona_kem kem, nona_private_key private_key,
+                                         nona_bytes ciphertext, nona_secret *shared);
+
+/* Wipes a key, a secret or a private key. Does nothing if there is none. */
+void nona_crypto_destroy(uint32_t key);
 
 /* Overwrites memory with zeros, even where a compiler thinks it is in vain. */
 void nona_crypto_wipe(void *memory, size_t size);

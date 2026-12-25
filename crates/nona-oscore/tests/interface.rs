@@ -161,10 +161,13 @@ fn forged_messages_wear_out_a_key_until_the_next_start() {
     let Received::Accepted(_, origin) = b.verify_request(&read(&old), &mut out).unwrap() else {
         panic!("b is new");
     };
-    for _ in 0..1 << 14 {
+    for count in 0..1 << 14 {
+        assert_eq!(b.is_half_worn(), count >= 1 << 13);
+        assert!(!b.is_worn_out());
         let refused = b.verify_request(&read(&forged), &mut out);
         assert_eq!(refused.unwrap_err(), Refusal::NotAuthentic);
     }
+    assert!(b.is_half_worn() && b.is_worn_out());
     // Now not even a good one is opened, or an answer. What has been here before is still
     // known by its number.
     for (request, refusal) in [(&good, Refusal::WornOut), (&old, Refusal::NotNew)] {
@@ -185,6 +188,19 @@ fn forged_messages_wear_out_a_key_until_the_next_start() {
     let mut b = node(b"\x02", b"\x01", 10);
     let received = b.verify_request(&read(&good), &mut out).unwrap();
     assert!(matches!(received, Received::Unproven(_)));
+}
+
+/// The other limit: a key protects 2^20 messages, and after half of them it is time for another.
+#[test]
+fn a_key_without_numbers() {
+    const ALL: u64 = 1 << 20;
+    for limit in [ALL / 2, ALL] {
+        let mut a = Context::start(&parameters(b"\x01", b"\x02"), limit - 1).unwrap();
+        a.stored(ALL);
+        assert!(a.is_half_worn() == (limit == ALL) && !a.is_worn_out());
+        ask(&mut a, b"\x01");
+        assert!(a.is_half_worn() && a.is_worn_out() == (limit == ALL));
+    }
 }
 
 /// A caller that saved an exchange through a restart must not bring back what

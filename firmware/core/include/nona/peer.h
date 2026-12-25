@@ -17,8 +17,11 @@
  *         switch (due.kind) {
  *         case NONA_PEER_SEND: send(due.address, due.datagram); break;
  *         case NONA_PEER_STORE:
- *             store(due.key, due.number);
- *             nona_peer_stored(&peer, due.key, due.number);
+ *             if (store(place_of_this_session, due.number)) {
+ *                 nona_peer_stored(&peer, due.key, due.number);
+ *             } else {
+ *                 try_again_soon(due.key, due.number);
+ *             }
  *             break;
  *         ...
  *         }
@@ -71,7 +74,9 @@ typedef enum {
 /*
  * Where another node is, whatever the link uses for that. This only compares addresses
  * and hands them back. size is 0 if there is none, so every address that something comes
- * from has at least one byte. A link without addresses, such as a cable, makes one up.
+ * from has at least one byte. A link without addresses, such as a cable, makes one up. One
+ * place should always have the same one. A socket for IPv4 and IPv6 at once, for example,
+ * knows two forms of an IPv4 address.
  */
 #define NONA_MAX_ADDRESS_SIZE 23
 typedef struct {
@@ -155,7 +160,14 @@ typedef struct {
 
 #define NONA_PEER_TAG_SIZE 8
 
-/* What a node keeps about one other node. The fields are not for the caller. */
+/*
+ * What a node keeps about one other node. The fields are not for the caller. If all of them are
+ * zero, it is a conversation without a key: nothing belongs to it, nothing is due in it, and
+ * whatever is asked of it is refused. Before the first handshake it has to be like that.
+ *
+ * There is a security context in it. So it must not outlive the library of the cryptography, not
+ * even in memory that survives a deep sleep: see nona_crypto_start.
+ */
 typedef struct {
     nona_oscore_context context;
     nona_peer_memory memory;
@@ -164,6 +176,8 @@ typedef struct {
     nona_address seen;     /* where the last accepted message came from, if there was one */
     nona_address other;    /* the last other one, or that of a copy of a request */
     uint64_t keys;         /* how many there have been */
+    uint64_t accepted;     /* messages under the present one */
+    uint64_t given_up;     /* messages of this node under it, without an answer */
     uint64_t stored;       /* the highest number known to be stored for the present one */
     uint64_t storing;      /* a number on its way to the storage, or 0 */
     uint16_t next_id;
@@ -222,9 +236,15 @@ typedef struct {
 
 /*
  * Begins the conversation. The parameters and the stored number are those of
- * nona_oscore_start, and so is the result, plus NONA_PEER_OSCORE. address says where the
- * other node is, and is NULL if that is not known. first_id is the first message ID and
- * should be random.
+ * nona_oscore_start, and so is the result, plus NONA_PEER_OSCORE. address is what somebody has
+ * stated, and NULL if nobody has. first_id is the first message ID and should be random.
+ *
+ * Whatever *peer holds before is lost. If it is in use already, it has to be stopped first, or
+ * the library of the cryptography keeps its keys for good. Only if that library was started again
+ * since, it must not be stopped: see nona_crypto_start. After a handshake neither of the two is
+ * necessary: nona_peer_replace_key goes on with the same conversation.
+ *
+ * After that it has to learn the addresses that the storage holds: see nona_peer_came_from.
  *
  * A node that talks to several others needs a different recipient_id for each of them, and
  * all of the same size. That is how requests and answers find their conversation. With more
@@ -252,6 +272,21 @@ void nona_peer_stop(nona_peer *peer);
 void nona_peer_set_address(nona_peer *peer, const nona_address *address);
 
 /*
+ * The last message of the other node came from there: the last one of a handshake, or the last one
+ * before this node was started again. So what this node sends goes there from now on, until it
+ * learns something better. The address before that becomes the other one.
+ *
+ * A conversation that begins has to learn first what the storage holds: the field other of
+ * nona_peer_health, and then the field seen. If it begins with a handshake, the address of that
+ * comes after these. Otherwise somebody who has passed on one message could part the two (section
+ * 2.2).
+ *
+ * This is also why these are not addresses for nona_peer_start and nona_peer_set_address, which
+ * nobody else can change.
+ */
+void nona_peer_came_from(nona_peer *peer, const nona_address *address);
+
+/*
  * Replaces the key. Whatever was open under the old one is over, and nona_peer_poll says so
  * (section 2.10). If the result is not NONA_PEER_OK, there is no key any more.
  */
@@ -266,6 +301,41 @@ nona_peer_status nona_peer_replace_key(nona_peer *peer, const nona_oscore_parame
  * the storage when a conversation was stopped must not be reported to the next one.
  */
 void nona_peer_stored(nona_peer *peer, uint64_t key, uint64_t number);
+
+/*
+ * How the conversation goes under the present key. Whoever decides about another handshake
+ * needs to know that. The result is false if there is no key.
+ */
+typedef struct {
+    nona_oscore_id recipient_id; /* of this key, and stands for the session */
+    /*
+     * How many messages of the other node have been accepted. The first one shows that it has
+     * the key, and every further one that it still has it.
+     */
+    uint64_t accepted;
+    /*
+     * How many messages of this node it has given up: requests that got no answer, and answers
+     * and notifications that got no acknowledgement. A challenge does not count, because
+     * anybody can bring one about with an old request.
+     */
+    uint64_t given_up;
+    bool is_half_worn; /* half of what the key can bear is used up */
+    bool is_worn_out;  /* all of it is */
+    /*
+     * A request of either side has no answer yet, or a message of this node no
+     * acknowledgement.
+     */
+    bool is_open;
+    bool is_asking;   /* the request is one of this node, which can ask nothing else until then */
+    bool is_promised; /* the other node has acknowledged it, and still owes the answer */
+    nona_address seen; /* where the last accepted message came from; its size may be 0 */
+    /*
+     * The other address that this node has learned (section 2.2), if there is one. If somebody
+     * has passed on the last message, it can be the right one.
+     */
+    nona_address other;
+} nona_peer_health;
+bool nona_peer_get_health(const nona_peer *peer, nona_peer_health *health);
 
 /*
  * Asks the other node something. The request is a whole message in the form of
@@ -284,7 +354,10 @@ void nona_peer_give_up(nona_peer *peer);
  * Answers the request with this ticket. If the answer has an Observe option, a follow
  * begins, and topic is the number under which the caller knows the resource.
  *
- * There is always a number for the answer: whatever else this node sends leaves one.
+ * There is always a number for the answer: whatever else this node sends leaves one. And every
+ * request should get an answer at once, also one that the application does not know. With some of
+ * them the other node only wants to see whether the session still works (section 3.10). If there is
+ * no answer, it makes another one, again and again.
  */
 nona_peer_status nona_peer_answer(nona_peer *peer, uint64_t ticket, uint32_t topic,
                                   nona_bytes answer);
@@ -330,7 +403,9 @@ typedef struct {
  * seen without opening it. It proves nothing and changes nothing.
  *
  * A node with several conversations asks each of them first, and calls nona_peer_receive only
- * where the answer is yes. A datagram that belongs to none can go to any of them.
+ * where the answer is yes. A datagram that belongs to none can be part of a handshake, or come
+ * from a node that believes in a session which is not there (section 3.10): see
+ * nona/handshake.h.
  */
 bool nona_peer_is_for(const nona_peer *peer, const nona_address *from, nona_bytes datagram);
 
@@ -350,7 +425,21 @@ typedef enum {
     NONA_PEER_SEND, /* send the datagram to the address */
     /*
      * Write number into storage that survives a loss of power, over the one before it for the
-     * same key, and call nona_peer_stored when it is there. The keys count from 1.
+     * same key, and call nona_peer_stored when it is there.
+     *
+     * Every key needs a place of its own there, which no other key has ever had (section 2.10).
+     * The field key is no name for it: the keys of a conversation are counted from 1, and that
+     * begins again with every start. Take the place of the session itself, or a number that is
+     * stored together with it and goes up with each one.
+     *
+     * This comes once for each number. If the write fails, try the same number again soon, in the
+     * same place, until it has worked or the key has been replaced. Without it the node can neither
+     * ask nor answer anything as soon as the numbers before are used up, and that can last for an
+     * hour. But once the key has been replaced, that write must not happen any more: it could take
+     * the place of a higher number, which belongs to the next key.
+     *
+     * A Head keeps its sessions in memory only (section 1.3). So it writes nothing here, and calls
+     * nona_peer_stored at once.
      */
     NONA_PEER_STORE,
     /*
@@ -373,7 +462,7 @@ typedef enum {
 typedef struct {
     nona_peer_due_kind kind;
     uint64_t number;
-    uint64_t key; /* for which the number is to be stored */
+    uint64_t key; /* for which the number is to be stored; only for nona_peer_stored */
     nona_address address;
     nona_bytes datagram; /* until the next call */
 } nona_peer_due;

@@ -37,7 +37,11 @@ pub struct Oddities {
 impl Oddities {
     /// Lets this many odd things happen to a node.
     pub fn new(seed: u64, steps: usize) -> Self {
-        let mut random = Random::new(seed);
+        Self::with(Random::new(seed), steps)
+    }
+
+    /// The same with choices that somebody else may have made.
+    pub fn with(mut random: Random, steps: usize) -> Self {
         let partner = Partner::new(&mut random);
         let mut oddities = Oddities {
             random,

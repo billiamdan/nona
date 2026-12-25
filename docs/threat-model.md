@@ -1,6 +1,6 @@
 # Threat model
 
-**Status (24 December 2026):** a first model, written before any code. The owner put four attackers in scope ([ADR-0008](decisions/0008-threats-in-scope.md)). The controls below are the design's answers; most are *proposed*, and only the strict encoding, the protection of messages and their transport are built and tested so far. Terms are defined in the [architecture](architecture.md#2-vocabulary).
+**Status (25 December 2026):** a first model, written before any code. The owner put four attackers in scope ([ADR-0008](decisions/0008-threats-in-scope.md)). The controls below are the design's answers; most are *proposed*, and only the strict encoding, the protection of messages, their transport and the handshake with a shared key are built and tested so far. Terms are defined in the [architecture](architecture.md#2-vocabulary).
 
 ## What is protected
 
@@ -33,8 +33,15 @@ A compromised phone, television or guest laptop on the same network. It can list
 | Repeat a command that arrived, so that it is carried out twice | The number of a message shows that it has been here before. The node sends the same answer once more, and does nothing |
 | Change what stands outside the protection of a command, and be quicker than the real one | The command is carried out once, and its answer goes to both. The header and the address of a copy decide nothing but where that copy gets its answer. The node knows what the token has to be and does not look at it |
 | Make a node believe that its message has arrived, or that nobody wants it | An acknowledgement or a reset is not protected and proves nothing. A forged one costs a wait or a follow, which the other node notices by the silence ([ADR-0033](decisions/0033-how-nona-uses-coap.md), *proposed*) |
-| Draw the connection to its own address by passing on messages | What is repeated goes to every address that a node knows of the other one: where the last messages came from, and the one that it was given. So the connection comes back by itself. A node that was given none can lose it to an attacker with two addresses, until the other node sends something new |
+| Draw the connection to its own address by passing on messages | What is repeated goes to every address that a node knows of the other one: where the last messages came from, and the one that it was given. So the connection comes back by itself. An attacker with two addresses who does that to both nodes parts them, unless one of the two was given an address that is right |
 | Pose as a Head to a node, or as a node to a Head | Mutual authentication in every handshake (EDHOC) with a key that only the two share, or with credentials signed inside the realm. There is no shared network key to steal |
+| Lock a node out by holding back a message of the handshake, or by cutting the power at the right moment | The Head keeps the old shared key until the node has shown that it has the new one. It refuses a handshake that is older than the last one that it has accepted ([ADR-0034](decisions/0034-how-nona-uses-edhoc.md), *proposed*) |
+| Spoil a handshake with a message of its own | Both go on waiting for the right one. An error or an acknowledgement does not keep the first message from the other addresses that the node knows |
+| Make a node give up a session that works, by posing as a Head that has lost it, or with old requests | A call is not protected and proves nothing. The node asks the Head something under the session, once a minute at most, and begins a handshake only if no answer comes. What it cannot get through to somebody who has sent an old request does not count |
+| Keep a node so busy with handshakes that it cannot use its session | If the session works, nothing that a stranger can send makes the waits between two handshakes shorter. After one that has come to nothing, the node asks whether the session still works, and goes on with it |
+| Be quicker than the Head every time | If somebody has answered and nothing has come of it, every address that the node knows gets a handshake of its own. That does not help against somebody who sees all of its messages, see below |
+| Keep a node from noticing that its Head was started again, or has moved | The Head calls as long as it doubts that the node has a session with it, at every address that it knows of the node, and about once an hour in any case. The node does not ignore a call that comes at a bad moment, but looks into it later. It keeps up to three addresses from which calls have come, each until a handshake has gone there |
+| Find out which nodes a Head knows | The name of a shared key is encrypted and changes with every handshake. A Head refuses everything about it with the same words |
 | Admit itself as a new node | Onboarding needs the USB cable in the first version; an admission is approved by the owner and recorded |
 | Take over a fresh node before the owner does | A node that has not been admitted only waits; it listens on no network |
 | Stop or mislead a node or a Head with a malformed message | A message has one permitted form and is checked as a whole before any part is used ([ADR-0029](decisions/0029-one-strict-encoding.md), *proposed*). The code that reads it allocates nothing and has to pass the [quality bar](quality-bar.md) |
@@ -45,12 +52,18 @@ A compromised phone, television or guest laptop on the same network. It can list
 - It can jam, flood and observe who talks when and how much.
 - If it holds back a command and everything after it, it can still deliver them later, in order. Nothing tells the node yet that they are old ([open question 32](open-questions.md#to-find-out)).
 - If a node loses power before its answer gets through, nobody knows whether the last command was carried out. Nona never repeats such a command by itself, but a person might ([open question 36](open-questions.md#to-find-out)).
-- With 16,384 forged messages it can wear out a key and force the two nodes to agree on a new one ([open question 34](open-questions.md#to-find-out)).
+- With 16,384 forged messages it can wear out a key. The two nodes agree on a new one when half of them have arrived, and nothing is interrupted. To get ahead of that it has to send more than about 180 in every second. Then the two are apart from the moment when the key is used up until the next handshake: at 280 in a second for a quarter of the time, at 1,000 for more than three quarters. Whatever the rate, that costs a node one write to its storage in a minute, or two.
+- If it sees the first message of a handshake and answers faster than the Head, that handshake fails, and it can do so every time. A node without a session gets none as long as that goes on, and after a restart of the Head no node has one. A session that works goes on, and the node can use it more than nine tenths of the time. But nobody can replace it, so after 16,384 forged messages the node has none either.
+- If it also acknowledges every request of a node in the name of the Head, the node does not repeat them, and every one that gets lost has to be given up. On a link that loses one datagram in twenty, the node can use its session for four fifths of the time then.
 - After a restart it can make a node answer old requests that it recorded, one in ten seconds. The answer is a challenge, and nothing is carried out. The first new request may have to wait ten seconds because of it.
 - It can stop the news from one resource with a forged reset, or by changing the token of a notification, because then the follower itself sends the reset. The follower notices when the last state is out of date, asks again and learns the present one. How long that takes is up to the Max-Age of the state, a minute if nothing is said.
-- It can have a node send the answer to one request 240 times to any address, by repeating that request for a minute. An answer has at most 1,152 bytes.
+- It can have a node send the answer to one request 240 times to any address, by repeating that request for a minute. An answer has at most 1,152 bytes. And it can have a Head send calls to any address, ten in a second, with one message for each. A call has 22 bytes.
 - It can make a node wait 30 seconds for an answer with a forged acknowledgement. If the real request does not arrive either, the node does not learn what became of it. Dropping the messages would do the same and cost more time.
-- Flooding a Head with handshake attempts costs the Head public-key work. Bounding that is a task for Phase 1.
+- It can keep a Head busy with first messages of a handshake. Each one costs the Head two multiplications on a curve, a fraction of a millisecond on the development machine, and a place in a list of fixed length. From one address it can take half of the places at most, rounded up. An address contains the UDP port, so a single computer has many of them. With those it can push out the handshake of a node. That takes at most as many messages as there are places, or half as many in the name of the node if the places are taken, all of them between two messages of the node. The handshake that came first is out after as many as there are free places, and one more. A proof of the address would not stop that computer, only somebody who forges addresses. It is planned for Phase 7, when Heads can be reached from the internet.
+- It can make a node without a session try again once in 60 to 90 seconds, and not less and less often, with one forged call a minute. That costs a battery much. So does a forged answer to the first message of a handshake, but less: one multiplication on the curve for each that has the right form.
+- It can have a node whose Head is away send the first message of every handshake to somebody else as well, with a single call in the name of that one. That is about 70 datagrams in a day until the Head is back, or up to 400 if another Head has an address that the node remembers of its own.
+- If a Head gets a new address that a node does not know, somebody who calls from four other addresses all the time can keep the node from hearing of it. Three are not enough. Then the owner has to say where the Head is.
+- It can find out how many nodes a Head has, and when one of them gets another key, by measuring how long a refusal takes. It cannot tell which node that is.
 
 ### 2. An attacker on the internet
 
@@ -73,7 +86,8 @@ Someone takes an Extension, reads its flash, clones it or reflashes it.
 
 | It gains or tries | The design answers with |
 |---|---|
-| The node's key and credential | They carry that node's rights only. A node accepts commands from its home Head alone, so its key commands nothing else and cannot pose as a Head |
+| The node's key and credential | They carry that node's rights only. A node accepts commands from its home Head alone, so its key commands nothing else and cannot pose as a Head to anybody but that node |
+| Posing as that node with a copy of its shared key, unnoticed | The first handshake replaces the key. After that the real node cannot connect any more, and that shows |
 | Continued access as that node | The owner withdraws the credential at one Head; the withdrawal replicates and cannot be undone by a stale Head |
 | The Wi-Fi password stored on the node | Nodes on other links never receive it. A separate network for nodes is recommended, and the password is changed after a theft |
 | A place for malicious firmware | It gains nothing beyond the stolen key. With the hardened profile, secure boot refuses it |
@@ -81,7 +95,7 @@ Someone takes an Extension, reads its flash, clones it or reflashes it.
 
 **What remains:** everything that node knew and could sense, and false readings from a clone until the credential is withdrawn. Nodes in exposed places should use the hardened profile.
 
-**A stolen Head is worse.** It holds a Head's keys, the registry, the policy and the secrets for outside services. Disk encryption on Heads and a root key kept elsewhere limit the damage; recovery means raising the realm's epoch and re-issuing Head credentials. The procedure is not designed yet.
+**A stolen Head is worse.** It holds a Head's keys, a shared key for each of its nodes, the registry, the policy and the secrets for outside services. Disk encryption on Heads and a root key kept elsewhere limit the damage; recovery means raising the realm's epoch and re-issuing Head credentials. The procedure is not designed yet.
 
 ### 4. A manipulated AI
 
@@ -116,6 +130,7 @@ A model that follows instructions hidden in what it reads: a web page, a message
 
 - Where the root key lives and how it is recovered ([open questions](open-questions.md)).
 - The recovery procedure after a Head is compromised or stolen.
-- A bound on handshake flooding of a Head, and on forged messages that wear out a key.
+- A proof of the sender's address before a Head does any work for a handshake.
+- What brings nodes back to a Head that was restored from a backup ([open question 40](open-questions.md#for-the-owner-to-decide)).
 - How a node recognises a command that comes too late, or one that it has carried out before a loss of power.
 - Whether nodes should hold a Wi-Fi password at all where another link is available.

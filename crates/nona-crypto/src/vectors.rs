@@ -17,7 +17,8 @@ use std::vec::Vec;
 use ccm::KeyInit as _;
 use nona_testkit::{Random, compare_with_c, hex, setting, unhex, vector_lines};
 
-use crate::{Aead, Cipher, Derivation, Hash, OpeningKey, SealingKey};
+use crate::{Aead, Cipher, Derivation, Hash, Kem, KeyError, OpeningKey, SealingKey};
+use crate::{PrivateKey, PublicKey, SharedSecret};
 
 const VECTORS: &str = include_str!("../../../spec/vectors/02-cryptography.txt");
 
@@ -58,8 +59,52 @@ fn answer(question: &str) -> String {
                 Err(crate::OpenError::WrongSize) => "wrong size".into(),
             }
         }
+        ["digest", bytes] => {
+            let bytes = unhex(bytes);
+            let (one, other) = bytes.split_at(bytes.len() / 3);
+            hex(Hash::Sha256.of(&[one, other]).as_slice())
+        }
+        ["chain", salt, secret, first, second, size] => {
+            let mut output = vec![0; size.parse().unwrap()];
+            Derivation::new(Hash::Sha256, &unhex(salt), &unhex(secret))
+                .next(&unhex(first))
+                .and_then(|next| next.bytes(&unhex(second), &mut output))
+                .unwrap();
+            hex(&output)
+        }
+        ["pair", random] => {
+            let mut public = [0; 32];
+            let pair = PrivateKey::from_random(Kem::P256, &unhex(random), &mut public);
+            shown(pair.map(|_| hex(&public)))
+        }
+        ["encapsulate", public, random] => {
+            let mut ciphertext = [0; 32];
+            let answered = PublicKey::check(Kem::P256, &unhex(public))
+                .and_then(|public| public.encapsulate(&unhex(random), &mut ciphertext));
+            shown(answered.map(|shared| format!("{} {}", hex(&ciphertext), derived(&shared))))
+        }
+        ["decapsulate", random, ciphertext] => {
+            let pair = PrivateKey::from_random(Kem::P256, &unhex(random), &mut [0; 32]);
+            let shared = pair.and_then(|pair| pair.decapsulate(&unhex(ciphertext)));
+            shown(shared.map(|shared| derived(&shared)))
+        }
         _ => panic!("not a case: {question}"),
     }
+}
+
+/// What can be derived from a shared secret, because it does not come out itself.
+fn derived(shared: &SharedSecret) -> String {
+    let mut bytes = [0; 32];
+    let derivation = shared.derivation(Hash::Sha256, b"");
+    derivation.bytes(b"", &mut bytes).unwrap();
+    hex(&bytes)
+}
+
+fn shown(result: Result<String, KeyError>) -> String {
+    result.unwrap_or_else(|error| match error {
+        KeyError::NotAKey => "refused not-a-key".into(),
+        KeyError::WrongSize => "wrong size".into(),
+    })
 }
 
 #[test]
@@ -90,8 +135,36 @@ fn rust_and_c_agree() {
     assert!(compared > 0);
 }
 
-/// Most are short, and some as long as OSCORE allows or as blocks are.
+/// Every tenth is about public keys, which take longer. The keys are mostly good ones, and
+/// some that are changed, too short or no key at all.
 fn random_question(random: &mut Random) -> String {
+    if !random.one_in(10) {
+        return random_symmetric_question(random);
+    }
+    let key = |random: &mut Random| {
+        let mut key = random.bytes(32);
+        match random.below(12) {
+            0 => random.damage(&mut key),
+            1 => key[..16].fill(0xff),
+            2 => key[..28].fill(0),
+            _ => {}
+        }
+        hex(&key)
+    };
+    let (one, other) = (key(random), key(random));
+    let public = match answer(&format!("pair {other}")) {
+        public if public.starts_with("refused") || random.one_in(4) => other,
+        public => public,
+    };
+    match random.below(3) {
+        0 => format!("pair {one}"),
+        1 => format!("encapsulate {public} {one}"),
+        _ => format!("decapsulate {one} {public}"),
+    }
+}
+
+/// Most are short, and some as long as OSCORE allows or as blocks are.
+fn random_symmetric_question(random: &mut Random) -> String {
     let mut some = |usual: usize| {
         let size = match random.below(10) {
             0 => 0,
@@ -106,7 +179,11 @@ fn random_question(random: &mut Random) -> String {
     let secret = hex(&random.bytes(secret));
     if random.one_in(4) {
         let size = 1 + random.below(200);
-        return format!("hkdf {salt} {secret} {info} {size}");
+        return match random.below(4) {
+            0 => format!("digest {plaintext}"),
+            1 => format!("chain {salt} {secret} {info} {plaintext} {size}"),
+            _ => format!("hkdf {salt} {secret} {info} {size}"),
+        };
     }
     let plaintext = match random.below(100) {
         0 => hex(&random.bytes(4088)),

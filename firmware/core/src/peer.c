@@ -8,13 +8,11 @@
 
 #include <string.h>
 
-/* Times are in milliseconds (sections 2.4 to 2.7). */
+#include "sending.h"
+
+/* Times are in milliseconds (sections 2.5 to 2.7). */
 enum {
-    FIRST_WAIT = 2000, /* for an acknowledgement, and up to so much more: */
-    FIRST_WAIT_SPREAD = 1000,
-    LONGEST_SPAN = 45000,       /* from the first time that a message goes out to the last */
     TIME_TO_ANSWER = 1000,      /* before the acknowledgement goes out alone */
-    PATIENCE = 30000,           /* for an answer after that */
     BETWEEN_CHALLENGES = 10000, /* there are ten seconds */
     TIME_FOR_COPIES = 60000,    /* after which a copy of a request gets no reply */
     ONE_SECOND = 1000,
@@ -24,8 +22,7 @@ enum {
 };
 
 enum {
-    TIMES = 5,             /* that a message goes out at most, to each of ... */
-    MOST_ADDRESSES = 4,    /* ... so many addresses */
+    MOST_ADDRESSES = 4,    /* that a message goes to */
     MOST_REPLIES = 4,      /* to copies of one request in one second */
     FEW_NUMBERS = 20,      /* with fewer than these it is time to store a new one ... */
     BLOCK_OF_NUMBERS = 100 /* for so many messages */
@@ -48,16 +45,6 @@ enum {
     SEPARATE,     /* the answer goes by itself until it is acknowledged */
     DONE          /* there is an answer */
 };
-
-static uint64_t later(uint64_t time, uint64_t wait)
-{
-    return time < UINT64_MAX - wait ? time + wait : UINT64_MAX;
-}
-
-static bool same_address(const nona_address *a, const nona_address *b)
-{
-    return a->size == b->size && memcmp(a->bytes, b->bytes, a->size) == 0;
-}
 
 static bool same_token(const nona_token *a, nona_bytes b)
 {
@@ -140,13 +127,12 @@ static const nona_address *address_at(const nona_peer *peer, const nona_address 
     return all[place]->size > 0 ? all[place] : NULL;
 }
 
-/* An accepted message came from there. */
-static void note_address(nona_peer *peer, const nona_address *from)
+void nona_peer_came_from(nona_peer *peer, const nona_address *address)
 {
-    if (peer->seen.size > 0 && !same_address(&peer->seen, from)) {
+    if (peer->seen.size > 0 && !same_address(&peer->seen, address)) {
         peer->other = peer->seen;
     }
-    peer->seen = *from;
+    peer->seen = *address;
 }
 
 /* An option that may be missing, and of which only the first counts. */
@@ -173,37 +159,6 @@ static nona_bytes new_datagram(nona_buffer memory, const nona_coap_message *prot
 {
     return nona_coap_put_header(memory.data + NONA_COAP_HEADROOM, protected->encoded.size,
                                 NONA_COAP_CON, id, token_bytes(token));
-}
-
-static nona_peer_sending new_sending(uint16_t id)
-{
-    return (nona_peer_sending){.id = id, .left = TIMES};
-}
-
-static bool has_gone_out(const nona_peer_sending *sending)
-{
-    return sending->left < TIMES;
-}
-
-typedef enum { WAITS, GOES_OUT, IS_GIVEN_UP } step;
-
-/* Finds out what a message needs now, and counts it as done. */
-static step take_step(nona_peer_sending *sending, nona_moment moment)
-{
-    if (!has_gone_out(sending)) {
-        sending->wait = FIRST_WAIT + moment.random % (FIRST_WAIT_SPREAD + 1);
-        sending->latest = later(moment.now, LONGEST_SPAN);
-    } else if (moment.now < sending->due) {
-        return WAITS;
-    } else if (sending->left == 0 || moment.now > sending->latest) {
-        return IS_GIVEN_UP;
-    } else {
-        sending->wait *= 2;
-        sending->place = 1;
-    }
-    sending->left--;
-    sending->due = later(moment.now, sending->wait);
-    return GOES_OUT;
 }
 
 /*
@@ -462,6 +417,8 @@ nona_peer_status nona_peer_replace_key(nona_peer *peer, const nona_oscore_parame
 {
     nona_oscore_stop(&peer->context);
     peer->keys++;
+    peer->accepted = 0;
+    peer->given_up = 0;
     peer->stored = 0;
     peer->storing = 0;
     peer->is_challenged = false;
@@ -492,6 +449,26 @@ void nona_peer_stored(nona_peer *peer, uint64_t key, uint64_t number)
     if (number >= peer->storing) {
         peer->storing = 0;
     }
+}
+
+bool nona_peer_get_health(const nona_peer *peer, nona_peer_health *health)
+{
+    const uint8_t asked = peer->asked.state;
+    const bool is_promised = peer->asking.state == HEARD;
+    const bool is_asking = is_promised || peer->asking.state == SENDING;
+    *health = (nona_peer_health){
+        .recipient_id = peer->context.recipient_id,
+        .accepted = peer->accepted,
+        .given_up = peer->given_up,
+        .is_half_worn = nona_oscore_is_half_worn(&peer->context),
+        .is_worn_out = nona_oscore_is_worn_out(&peer->context),
+        .is_open = is_asking || peer->news.is_there || (asked != NOT_ASKED && asked != DONE),
+        .is_asking = is_asking,
+        .is_promised = is_promised,
+        .seen = peer->seen,
+        .other = peer->other,
+    };
+    return peer->context.aead != 0;
 }
 
 /* Asking (section 2.5) */
@@ -790,6 +767,20 @@ static bool is_asked_for(const nona_peer *peer, const nona_coap_datagram *datagr
            (datagram->type != NONA_COAP_ACK || datagram->id == peer->asking.sending.id);
 }
 
+/*
+ * Whether this answer or notification is for this conversation, whether it waits for that or not:
+ * the ID of this node here stands in front of the token (section 2.2). One that is not protected
+ * belongs to no conversation, and without a key there is none.
+ */
+static bool is_named_in(const nona_peer *peer, const nona_coap_datagram *answer)
+{
+    nona_bytes protection;
+    const nona_oscore_id *id = &peer->context.recipient_id;
+    return peer->context.aead != 0 &&
+           nona_coap_find(answer->message.options, NONA_COAP_OSCORE, &protection) > 0 &&
+           answer->token.size >= id->size && memcmp(answer->token.data, id->bytes, id->size) == 0;
+}
+
 bool nona_peer_is_for(const nona_peer *peer, const nona_address *from, nona_bytes datagram)
 {
     nona_coap_datagram read;
@@ -803,8 +794,7 @@ bool nona_peer_is_for(const nona_peer *peer, const nona_address *from, nona_byte
     if (nona_coap_is_request(read.message.code)) {
         return nona_oscore_is_stated_in(&peer->context, read.message);
     }
-    return is_asked_for(peer, &read) ||
-           (read.type != NONA_COAP_ACK && find_follow(peer, &read.token) != NULL);
+    return is_named_in(peer, &read);
 }
 
 static nona_peer_status receive_empty(nona_peer *peer, uint64_t now, const nona_address *from,
@@ -941,7 +931,8 @@ static nona_peer_status receive_request(nona_peer *peer, uint64_t now, const non
     peer->asked.is_due = false;
     peer->asked.has_copy = false;
     if (status == NONA_OSCORE_OK) {
-        note_address(peer, from);
+        peer->accepted++;
+        nona_peer_came_from(peer, from);
         peer->asked.state = is_confirmable ? OPEN : ACKNOWLEDGED;
         peer->asked.ticket = ++peer->tickets;
         peer->asked.at = later(now, TIME_TO_ANSWER);
@@ -1001,7 +992,7 @@ static nona_peer_status receive_answer(nona_peer *peer, nona_moment moment,
                                    ? NULL
                                    : find_follow(peer, &datagram->token);
     if (!is_answer && follow == NULL) {
-        if (is_confirmable) {
+        if (is_confirmable && is_named_in(peer, datagram)) {
             send_empty(peer, NONA_COAP_RST, datagram->id, from);
         }
         return NONA_PEER_UNEXPECTED;
@@ -1019,7 +1010,8 @@ static nona_peer_status receive_answer(nona_peer *peer, nona_moment moment,
     if (status != NONA_OSCORE_OK) {
         return (nona_peer_status)(NONA_PEER_OSCORE + (int)status);
     }
-    note_address(peer, from);
+    peer->accepted++;
+    nona_peer_came_from(peer, from);
     if (is_challenge(content)) {
         /* The other node has been restarted, and has forgotten who followed it before. */
         peer->is_challenged = true;
@@ -1156,6 +1148,7 @@ static bool look_at_asked(nona_peer *peer, nona_moment moment, nona_peer_due *du
                 wrap_answer(peer, NONA_COAP_CON, peer->asked.sending.id, &first->token);
             return true;
         case IS_GIVEN_UP:
+            peer->given_up += peer->asked.ticket != 0; /* a challenge does not count */
             peer->asked.state = DONE;
             end_follower_since(peer, peer->asked.origin.number);
             return false;
@@ -1185,6 +1178,7 @@ static bool look_at_asking(nona_peer *peer, nona_moment moment, nona_peer_due *d
         wait_until(due, peer->asking.sending.due);
         return false;
     }
+    peer->given_up += peer->asking.state != LOST;
     peer->asking.state = NOT_ASKING;
     due->kind = NONA_PEER_NO_ANSWER;
     return true;
@@ -1197,6 +1191,7 @@ static bool look_at_followers(nona_peer *peer, nona_moment moment, nona_peer_due
         switch (send_message(peer, &peer->news.sending, moment, home_of(peer), due)) {
         case GOES_OUT: due->datagram = peer->news.datagram; return true;
         case IS_GIVEN_UP:
+            peer->given_up++;
             peer->news.is_there = false;
             end_follower_since(peer, peer->news.follow);
             break;

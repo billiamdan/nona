@@ -18,8 +18,13 @@ set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
 set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
 set(TF_PSA_CRYPTO_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
 set(TF_PSA_CRYPTO_CONFIG_FILE "${CMAKE_CURRENT_SOURCE_DIR}/crypto_config.h" CACHE FILEPATH "" FORCE)
-if(NONA_SANITIZE)
-  # The library too, so that it is noticed if it is told a wrong size.
+if(NOT CMAKE_BUILD_TYPE)
+  # Without this, one key exchange takes 30 times as long.
+  add_compile_options(-O2)
+endif()
+if(NONA_SANITIZE AND NOT NONA_FUZZ)
+  # The library too, so that it is noticed if it is told a wrong size. A fuzzer would wait for
+  # that most of its time.
   add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
 endif()
 FetchContent_MakeAvailable(tf_psa_crypto)

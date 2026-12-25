@@ -1,0 +1,23 @@
+[package]
+name = "nona-handshake"
+description = "How two nodes come to the key of their conversation, and when they need another one"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+nona-cbor.workspace = true
+nona-coap.workspace = true
+nona-crypto.workspace = true
+nona-edhoc.workspace = true
+nona-oscore.workspace = true
+nona-peer.workspace = true
+
+[dev-dependencies]
+nona-testkit.workspace = true
