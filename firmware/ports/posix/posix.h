@@ -2,9 +2,9 @@
 
 /*
  * What a node needs from a computer with POSIX: a UDP socket, a clock, random numbers,
- * and a place for a number that survives a loss of power. And the lines of the standard
+ * and a place for a few lines that survive a loss of power. And the lines of the standard
  * input, for a node that is told there what to do. So far this is as much as the tests
- * with other implementations need, over IPv4.
+ * with other nodes need, over IPv4.
  */
 
 #ifndef NONA_PORT_POSIX_H
@@ -22,8 +22,9 @@
  */
 int nona_posix_open(uint16_t *port);
 
-/* An address of the conversation, here an IPv4 address and a port. */
+/* An address of the conversation, here an IPv4 address and a port, and its port again. */
 nona_address nona_posix_local_address(uint16_t port);
+uint16_t nona_posix_port_of(const nona_address *address);
 
 bool nona_posix_send(int socket, const nona_address *to, nona_bytes datagram);
 
@@ -59,13 +60,23 @@ bool nona_posix_next_line(nona_posix_input *input);
 /* The time since the computer was started, and a random number. */
 nona_moment nona_posix_moment(void);
 
-/*
- * The number in a file. If there is no such file, it is 0. Returns false if there is one
- * and it cannot be read. Then nobody knows which numbers have been used.
- */
-bool nona_posix_load(const char *path, uint64_t *number);
+/* Random bytes that nobody can predict. */
+void nona_posix_random(uint8_t *bytes, size_t size);
 
-/* Returns true only when the number is on the disk, and would be after a loss of power. */
-bool nona_posix_store(const char *path, uint64_t number);
+/*
+ * The text in a file, with a zero at its end. It is empty if there is no such file, and only then.
+ * Returns false if there is one and it cannot be read, or if there is no room for all of it. A
+ * file that is empty or contains a zero counts as one that cannot be read. Something has happened
+ * to it, and that is not the same as if there had never been one.
+ */
+bool nona_posix_load(const char *path, char *text, size_t room);
+
+/*
+ * Puts a text that is not empty into a file, in the place of the one before. Returns true only when
+ * it is on the disk, and would be after a loss of power. Until then either of the two may be there,
+ * but always a whole one. That is also so after false. Then nona_posix_load can give the new one
+ * out of the memory of the system, although a loss of power would bring the old one back.
+ */
+bool nona_posix_store(const char *path, const char *text);
 
 #endif /* NONA_PORT_POSIX_H */

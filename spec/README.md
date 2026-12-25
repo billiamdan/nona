@@ -1,6 +1,6 @@
 # The Nona specification
 
-**Status (24 December 2026):** an outline, and three written sections: the encoding, in [chapter 0](00-conventions.md), and the protection of messages and their transport, in [chapter 2](02-session.md). Protocol version 0 means that nothing is stable.
+**Status (25 December 2026):** an outline, and four written sections: the encoding, in [chapter 0](00-conventions.md), and the protection of messages, their transport and the handshake, in [chapter 2](02-session.md). Protocol version 0 means that nothing is stable.
 
 This folder is the contract between the implementations: the Rust Head in [crates/](../crates/) and the C firmware in [firmware/](../firmware/README.md). Neither is the reference. A change to anything that crosses a wire or is signed starts here, with test vectors, and then reaches both ([ADR-0015](../docs/decisions/0015-rust-head-c-firmware.md)).
 
@@ -14,7 +14,7 @@ A thin layer over IETF standards ([ADR-0014](../docs/decisions/0014-protocol-str
 |---|---|---|---|
 | 0 | [Conventions](00-conventions.md) | The encoding (written); notation, identifiers, versioning, error reporting | Phase 0 |
 | 1 | Credentials | The claims of a realm credential; the chain from root to Head to node; epochs; withdrawal | Phase 0 |
-| 2 | [Session](02-session.md) | The protection of messages with OSCORE, and what a node does after a restart (written); their transport with CoAP: repeating, following, large bodies (written); the EDHOC profiles `nona-0` and `nona-1`; the shared key and its replacement; who initiates; state across sleep | Phase 0 |
+| 2 | [Session](02-session.md) | The protection of messages with OSCORE, and what a node does after a restart (written); their transport with CoAP: repeating, following, large bodies (written); the EDHOC profile `nona-0`, the shared key and its replacement, who begins a handshake and when (written); the profile `nona-1`; state across sleep | Phase 0 |
 | 3 | Node interface | The CoAP resources of a node and their payloads | Phase 0 |
 | 4 | Descriptor | Properties, actions, events, risk tiers, instance facts; the registry of semantic types | Phase 0 |
 | 5 | Onboarding | The ceremony's messages over any byte pipe; reset | Phase 1 |

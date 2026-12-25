@@ -16,4 +16,5 @@ nona-coap.workspace = true
 nona-oscore.workspace = true
 
 [dev-dependencies]
+nona-handshake.workspace = true # the example begins with a handshake
 nona-testkit.workspace = true

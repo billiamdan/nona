@@ -19,3 +19,19 @@ bool nona_hash_exists(nona_hash hash)
 {
     return hash == NONA_HASH_SHA_256;
 }
+
+size_t nona_hash_size(nona_hash hash)
+{
+    return hash == NONA_HASH_SHA_256 ? 32 : 0;
+}
+
+const nona_kem_facts *nona_kem_facts_of(nona_kem kem)
+{
+    static const nona_kem_facts p_256 = {
+        .public_size = 32,
+        .ciphertext_size = 32,
+        .pair_random_size = 32,
+        .answer_random_size = 32,
+    };
+    return kem == NONA_KEM_P_256 ? &p_256 : NULL;
+}

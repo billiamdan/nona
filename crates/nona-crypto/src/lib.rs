@@ -7,10 +7,15 @@
 //! (ADR-0030).
 //!
 //! - A key can be used but not read, and it can do one thing: protect messages
-//!   ([`SealingKey`]) or open them ([`OpeningKey`]).
+//!   ([`SealingKey`]), open them ([`OpeningKey`]), or take part in one key exchange
+//!   ([`PrivateKey`]).
 //! - A key is wiped from memory when it is dropped, and debug output shows
 //!   nothing of it.
-//! - Sizes and limits are asked of the algorithm ([`Aead`]).
+//! - A public key that has arrived has to pass a check before anything can be computed
+//!   with it ([`PublicKey`]).
+//! - Sizes and limits are asked of the algorithm ([`Aead`], [`enum@Hash`], [`Kem`]).
+//! - Random numbers come from the caller. Those for a key exchange are a private key, so the
+//!   caller has to wipe them right after the call ([`wipe`]).
 //! - Input and output are separate buffers. Nothing is encrypted in place.
 //!
 //! ```
@@ -31,6 +36,31 @@
 //! let other = opening.open(&nonce, b"another header", &sealed, &mut plaintext);
 //! assert_eq!(other, Err(OpenError::NotAuthentic));
 //! assert_eq!(plaintext, [0; 5]);
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+//!
+//! Where two nodes do not share a secret yet, or want one that is new:
+//!
+//! ```
+//! use nona_crypto::{Hash, Kem, PrivateKey, PublicKey, wipe};
+//!
+//! // These would be random, and never the same again.
+//! let (mut random_of_a, mut random_of_b) = ([7; 32], [8; 32]);
+//!
+//! let mut public = [0; 32];
+//! let private = PrivateKey::from_random(Kem::P256, &random_of_a, &mut public)?;
+//! wipe(&mut random_of_a); // they are the private key
+//!
+//! // The other node gets the public key and answers.
+//! let mut ciphertext = [0; 32];
+//! let of_b = PublicKey::check(Kem::P256, &public)?.encapsulate(&random_of_b, &mut ciphertext)?;
+//! wipe(&mut random_of_b);
+//!
+//! let of_a = private.decapsulate(&ciphertext)?;
+//! let [mut a, mut b] = [[0; 32]; 2];
+//! of_a.derivation(Hash::Sha256, b"").bytes(b"a key", &mut a)?;
+//! of_b.derivation(Hash::Sha256, b"").bytes(b"a key", &mut b)?;
+//! assert_eq!(a, b);
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
@@ -57,6 +87,8 @@ mod vectors;
 #[cfg(kani)]
 mod proofs;
 
+mod kem;
+
 use core::fmt;
 
 use ccm::aead::array::{Array, typenum::Unsigned as _};
@@ -64,16 +96,21 @@ use ccm::aead::inout::InOutBuf;
 use ccm::{AeadCore, AeadInOut, KeyInit as _};
 use zeroize::Zeroize as _;
 
+pub use kem::{Kem, KeyError, PrivateKey, PublicKey, SharedSecret};
 /// Holds bytes that are as secret as a key, and wipes them when it is dropped.
 pub use zeroize::Zeroizing;
+#[cfg(kani)]
+pub use zeroize::optimization_barrier;
 
 #[cfg(not(kani))]
 type AesCcm = ccm::Ccm<aes::Aes128, ccm::consts::U8, ccm::consts::U13>;
 #[cfg(not(kani))]
-type HkdfSha256 = hkdf::Hkdf<sha2::Sha256>;
+type HkdfSha256 = hkdf::Hkdf<Sha256>;
+#[cfg(not(kani))]
+use sha2::Sha256;
 // Proofs take the cryptography for granted. Nothing but Kani can build this.
 #[cfg(kani)]
-use proofs::{AnyCipher as AesCcm, AnyHkdf as HkdfSha256};
+use proofs::{AnyCipher as AesCcm, AnyHash as Sha256, AnyHkdf as HkdfSha256};
 
 /// An algorithm that encrypts a message and makes any change to it noticeable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -142,14 +179,55 @@ pub struct Limits {
     pub size: usize,
 }
 
-/// The hash function that a key derivation is built on.
+/// A hash function, also as the one that a key derivation is built on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Hash {
     /// SHA-256.
     Sha256,
 }
 
+impl Hash {
+    /// The size of a digest in bytes, and of a secret that is made to derive others from.
+    pub const fn size(self) -> usize {
+        match self {
+            Hash::Sha256 => 32,
+        }
+    }
+
+    /// The digest of these parts, one after the other.
+    pub fn of(self, parts: &[&[u8]]) -> Digest {
+        match self {
+            Hash::Sha256 => {
+                let mut hasher = <Sha256 as sha2::Digest>::new();
+                for part in parts {
+                    sha2::Digest::update(&mut hasher, part);
+                }
+                Digest::Sha256(sha2::Digest::finalize(hasher).into())
+            }
+        }
+    }
+}
+
+/// What a hash function gives. It is no secret.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Digest {
+    /// A digest of [`Hash::Sha256`].
+    Sha256([u8; 32]),
+}
+
+impl Digest {
+    /// Its bytes.
+    pub fn as_slice(&self) -> &[u8] {
+        match self {
+            Digest::Sha256(bytes) => bytes,
+        }
+    }
+}
+
 /// Keys and other secrets, all derived from one secret with HKDF (RFC 5869).
+///
+/// To make one is the first half of HKDF, which RFC 5869 calls *extract*. To take something
+/// out of it is the second half, *expand*.
 pub struct Derivation(Extracted);
 
 enum Extracted {
@@ -163,7 +241,7 @@ impl Derivation {
         match hash {
             Hash::Sha256 => {
                 let (mut copy, extracted) = HkdfSha256::extract(Some(salt), secret);
-                copy.as_mut_slice().zeroize();
+                wipe(copy.as_mut_slice());
                 Derivation(Extracted::Sha256(extracted))
             }
         }
@@ -184,6 +262,19 @@ impl Derivation {
     pub fn bytes(&self, info: &[u8], output: &mut [u8]) -> Result<(), WrongSize> {
         match &self.0 {
             Extracted::Sha256(extracted) => extracted.expand(info, output).map_err(|_| WrongSize),
+        }
+    }
+
+    /// Another secret for this purpose, from which more can be derived. It has the size of
+    /// a digest.
+    pub fn next(&self, info: &[u8]) -> Result<Derivation, WrongSize> {
+        match &self.0 {
+            Extracted::Sha256(_) => {
+                let mut secret = Zeroizing::new([0; Hash::Sha256.size()]);
+                self.bytes(info, secret.as_mut_slice())?;
+                let extracted = HkdfSha256::from_prk(secret.as_slice()).map_err(|_| WrongSize)?;
+                Ok(Derivation(Extracted::Sha256(extracted)))
+            }
         }
     }
 
@@ -267,7 +358,7 @@ impl OpeningKey {
         };
         if opened.is_err() {
             // Whatever the reason was, the caller must not find anything in there.
-            plaintext.zeroize();
+            wipe(plaintext);
         }
         opened
     }
@@ -316,6 +407,14 @@ fn open<C: AeadInOut>(
     cipher
         .decrypt_inout_detached(nonce, associated, body, tag)
         .map_err(|_| OpenError::NotAuthentic)
+}
+
+/// Overwrites bytes with zeros, even where a compiler thinks it is in vain.
+///
+/// This is for a secret that is not in a [`Zeroizing`], such as the random bytes for a key
+/// exchange. It wipes what is here, and no copy of it.
+pub fn wipe(bytes: &mut [u8]) {
+    bytes.zeroize();
 }
 
 /// A nonce, a buffer or a message has a size that does not fit the algorithm.

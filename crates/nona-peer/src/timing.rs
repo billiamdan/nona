@@ -18,7 +18,7 @@ const LONGEST_SPAN: u64 = 45_000;
 /// How long an application may think before the acknowledgement goes out alone.
 pub(crate) const TIME_TO_ANSWER: u64 = 1_000;
 /// How long to wait for an answer after an empty acknowledgement.
-pub(crate) const PATIENCE: u64 = 30_000;
+pub const PATIENCE: u64 = 30_000;
 /// The least time between two challenges.
 pub(crate) const BETWEEN_CHALLENGES: u64 = 10_000;
 
@@ -116,9 +116,9 @@ impl Replies {
     }
 }
 
-/// How far the sending of a confirmable message has got.
+/// How far the sending of a confirmable message has got (section 2.4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Repetition {
+pub struct Repetition {
     /// How often it has gone out.
     sent: u8,
     /// When it went out first.
@@ -133,7 +133,7 @@ pub(crate) struct Repetition {
 
 /// What a confirmable message needs now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Step<A> {
+pub enum Step<A> {
     /// To go out to this address, maybe not for the first time.
     Send(A),
     /// Nothing before this time.
@@ -144,7 +144,7 @@ pub(crate) enum Step<A> {
 
 impl Repetition {
     /// It has not gone out yet.
-    pub(crate) const NEW: Repetition = Repetition {
+    pub const NEW: Repetition = Repetition {
         sent: 0,
         begun: 0,
         wait: 0,
@@ -154,8 +154,14 @@ impl Repetition {
 
     /// Whether it has gone out at least once, so that somebody can have
     /// acknowledged it.
-    pub(crate) fn has_begun(&self) -> bool {
+    pub fn has_begun(&self) -> bool {
         self.sent > 0
+    }
+
+    /// Whether it has gone out once more, and with that to all other addresses. A node that
+    /// sleeps for too long gives up before.
+    pub fn has_repeated(&self) -> bool {
+        self.sent > 1
     }
 
     /// With its times counted from `now`.
@@ -169,7 +175,7 @@ impl Repetition {
     /// Finds out what is needed, and counts it as done. The message goes to the first of
     /// these places, and when it is repeated, to all others as well, one after the other. If
     /// there is no first one, it can only wait.
-    pub(crate) fn step<A: Copy + PartialEq, const N: usize>(
+    pub fn step<A: Copy + PartialEq, const N: usize>(
         &mut self,
         moment: Moment,
         places: [Option<A>; N],

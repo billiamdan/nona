@@ -1,6 +1,6 @@
 # Roadmap
 
-**Status (24 December 2026):** the owner accepted the plan for the session layer; the rest is proposed. Phase 0 has begun. The order is lean: one thin end-to-end slice at a time, each phase ending in a demo that either works or does not. Nothing is installed or bought ahead of the phase that needs it. Phases 0 to 3 are planned in detail; later phases are outlines that will be sharpened when they come up.
+**Status (25 December 2026):** the owner accepted the plan for the session layer; the rest is proposed. Phase 0 has begun. The order is lean: one thin end-to-end slice at a time, each phase ending in a demo that either works or does not. Nothing is installed or bought ahead of the phase that needs it. Phases 0 to 3 are planned in detail; later phases are outlines that will be sharpened when they come up.
 
 ## Spikes
 
@@ -31,13 +31,14 @@ The session layer is Nona's own code in Rust and in C ([ADR-0026](decisions/0026
 | 8 | A node meets a Head it does not know: full handshake with credentials | A node accepts a second Head of its realm and refuses a stranger | 6 |
 | 9 | Review by an outside specialist | Its findings are closed | Before 7 |
 
-**Where it stands (24 December 2026).**
+**Where it stands (25 December 2026).**
 
-- **Step 2 is done:** the encoding ([ADR-0029](decisions/0029-one-strict-encoding.md)) and the interface to the borrowed ciphers ([ADR-0030](decisions/0030-symmetric-cryptography.md)). Public keys join that interface with step 5, and the check for hostile keys moved there with them.
+- **Step 2 is done:** the encoding ([ADR-0029](decisions/0029-one-strict-encoding.md)) and the interface to the borrowed ciphers ([ADR-0030](decisions/0030-symmetric-cryptography.md)). Public keys joined that interface with step 5, and with them the check for hostile keys.
 - **Step 3 is done:** OSCORE reproduces the vectors of RFC 8613, aiocoap and libcoap understand it, and its state passes the model test and its proof, restarts included ([ADR-0031](decisions/0031-how-nona-uses-oscore.md), [ADR-0032](decisions/0032-proofs-of-the-protocol-code.md)).
 - **Step 4 is done:** libcoap's client reads and follows a property of a Nona node over UDP, and a Nona node does the same with libcoap's server, on both sides and with losses on the way ([ADR-0033](decisions/0033-how-nona-uses-coap.md)). The seven duties that the OSCORE library leaves to its caller are rules of the [specification](../spec/02-session.md#2-transport) now: one request at a time, the same bytes when something is repeated, a limit for challenges, patience for an answer, the value of a challenge in every request until one gets through, no harmful request twice, and an end to everything under a key that is replaced.
-- **Step 5 is next.** It brings the key that is still set by hand. What it has to settle besides the handshake itself: how two nodes notice that one of them has lost the key, what keeps forged messages from wearing out one key after the other, and how a Head notices that it was restored from a backup ([open questions 33, 34 and 37](open-questions.md#to-find-out)). It also hands out the short names under which two nodes protect their messages. A node needs another one for each node that it talks to, all of the same size and of five bytes at most, because that is how requests and answers find their conversation.
-- **Waiting for the owner's go-ahead:** ESP-IDF, for step 1, and a coverage-guided fuzzer. CBMC and Kani were installed on 23 December 2026. The [quality bar](quality-bar.md) lists what is still missing for each part.
+- **Step 5 is done:** two nodes that share a key make a session and the next shared key out of it, on both sides, with lakers and libedhoc in both roles ([ADR-0034](decisions/0034-how-nona-uses-edhoc.md), [ADR-0035](decisions/0035-public-key-cryptography.md)). The shared key is replaced so that a loss of power at any moment leaves the two with a key in common. A Head that has lost a session calls its nodes, and a key is replaced when half of it is used up. One conversation runs over UDP from the shared key to a followed value, also after either of the two was started again. A fuzzer gives the same input to both sides ([ADR-0036](decisions/0036-a-fuzzer-for-both-sides.md)).
+- **Step 6 is next:** code size, stack and "no allocation" have to be measured in CI. It can wait until Phase 1, and Phase 0 goes on with its exit demo.
+- **Waiting for the owner's go-ahead:** ESP-IDF, for step 1. CBMC and Kani were installed on 23 December 2026. The [quality bar](quality-bar.md) lists what is still missing for each part.
 
 ## Phase 0: a walking skeleton on the development machine
 

@@ -20,7 +20,10 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-CRATES = ("nona-cbor", "nona-coap", "nona-crypto", "nona-oscore", "nona-peer")
+CRATES = (
+    "nona-cbor", "nona-coap", "nona-crypto", "nona-edhoc", "nona-handshake", "nona-oscore",
+    "nona-peer",
+)  # fmt: skip
 TESTED_WITH = "0.69.0"
 
 

@@ -594,12 +594,10 @@ impl World {
             if belongs == "no" {
                 assert!(is_strange, "it did belong here: {result}");
             } else {
-                // An answer can still state a wrong sender. It need not state any.
-                let is_request = code.is_some_and(|code| Code(code).is_request());
-                assert!(
-                    result != strange[0] && !(is_request && is_strange),
-                    "{result}"
-                );
+                // An answer can still come too late, or state a wrong sender. It need not
+                // state any.
+                let is_answer = code.is_some_and(|code| code != 0 && !Code(code).is_request());
+                assert!(is_answer || !is_strange, "{result}");
             }
         }
         if (kind, code, &result[..]) == (6, Some(0), "nothing") {

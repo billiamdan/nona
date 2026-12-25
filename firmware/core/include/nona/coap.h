@@ -62,6 +62,7 @@ enum {
     NONA_COAP_URI_PORT = 7,
     NONA_COAP_OSCORE = 9, /* RFC 8613 */
     NONA_COAP_URI_PATH = 11,
+    NONA_COAP_CONTENT_FORMAT = 12,
     NONA_COAP_MAX_AGE = 14,
     NONA_COAP_BLOCK2 = 23, /* RFC 7959: part of an answer */
     NONA_COAP_BLOCK1 = 27, /* RFC 7959: part of a request */

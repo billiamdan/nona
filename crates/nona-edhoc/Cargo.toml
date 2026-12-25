@@ -1,0 +1,19 @@
+[package]
+name = "nona-edhoc"
+description = "EDHOC with a pre-shared key: two nodes make a new key from one that they share"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+nona-cbor.workspace = true
+nona-crypto.workspace = true
+
+[dev-dependencies]
+nona-testkit.workspace = true

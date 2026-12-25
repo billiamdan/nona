@@ -13,10 +13,12 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
 option(NONA_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" ON)
+option(NONA_FUZZ "Let a fuzzer see which parts of the core it reaches (fuzz/run.py)" OFF)
 
-# src/oscore.c needs the functions that nona/crypto.h asks a port for.
+# src/oscore.c and src/edhoc.c need the functions that nona/crypto.h asks a port for.
 add_library(nona_core STATIC
-  src/block.c src/cbor.c src/coap.c src/crypto.c src/nona.c src/oscore.c src/peer.c)
+  src/block.c src/cbor.c src/coap.c src/crypto.c src/edhoc.c src/handshake.c src/nona.c
+  src/oscore.c src/peer.c)
 target_include_directories(nona_core PUBLIC include)
 target_compile_options(nona_core PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wimplicit-fallthrough -Werror)
 
@@ -26,6 +28,12 @@ if(NONA_SANITIZE)
   target_compile_options(nona_core PUBLIC
     -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
   target_link_options(nona_core PUBLIC -fsanitize=address,undefined)
+endif()
+
+if(NONA_FUZZ)
+  # Clang only.
+  target_compile_options(nona_core PRIVATE
+    -fsanitize-coverage=inline-8bit-counters,pc-table,trace-cmp)
 endif()
 
 include(CTest)
@@ -57,33 +65,54 @@ if(BUILD_TESTING)
     target_link_libraries(${name} PRIVATE nona_port_psa tfpsacrypto)
   endfunction()
 
+  nona_session_test_program(test_crypto tests/test_crypto.c)
+  add_test(NAME crypto COMMAND test_crypto)
+
   nona_session_test_program(test_oscore tests/test_oscore.c)
   add_test(NAME oscore COMMAND test_oscore)
+
+  nona_session_test_program(test_edhoc tests/test_edhoc.c)
+  add_test(NAME edhoc COMMAND test_edhoc)
+
+  nona_session_test_program(test_handshake tests/test_handshake.c)
+  add_test(NAME handshake COMMAND test_handshake)
 
   nona_session_test_program(test_peer tests/test_peer.c)
   add_test(NAME peer COMMAND test_peer)
 
-  # The port under other names, so that the test can stand in between and fail.
+  # The port under other names, so that the tests can stand in between and fail.
   add_library(nona_port_psa_behind OBJECT ../ports/psa/crypto.c)
   target_link_libraries(nona_port_psa_behind PRIVATE nona_core tfpsacrypto)
-  target_compile_definitions(nona_port_psa_behind PRIVATE
-    nona_crypto_derive_key=real_derive_key nona_crypto_derive_bytes=real_derive_bytes
-    nona_crypto_seal=real_seal nona_crypto_open=real_open nona_crypto_destroy=real_destroy)
-  nona_test_program(test_oscore_failures
-    tests/test_oscore_failures.c $<TARGET_OBJECTS:nona_port_psa_behind>)
-  target_link_libraries(test_oscore_failures PRIVATE tfpsacrypto)
-  add_test(NAME oscore_failures COMMAND test_oscore_failures)
+  foreach(name derive_key derive_bytes seal open destroy digest extract extract_bytes expand
+      expand_key expand_bytes make_key_pair check_public_key encapsulate decapsulate)
+    target_compile_definitions(nona_port_psa_behind PRIVATE nona_crypto_${name}=real_${name})
+  endforeach()
+  set(behind $<TARGET_OBJECTS:nona_port_psa_behind>)
+  nona_test_program(test_oscore_failures tests/test_oscore_failures.c ${behind})
+  nona_test_program(test_edhoc_failures tests/test_edhoc_failures.c tests/failing.c ${behind})
+  nona_test_program(test_handshake_failures
+    tests/test_handshake_failures.c tests/failing.c ${behind})
+  foreach(name oscore_failures edhoc_failures handshake_failures)
+    target_link_libraries(test_${name} PRIVATE tfpsacrypto)
+    add_test(NAME ${name} COMMAND test_${name})
+  endforeach()
 
-  set(answer tests/answer.c tests/support.c ../ports/psa/test_import_key.c)
+  set(answer tests/answer.c tests/answer_edhoc.c tests/answer_handshake.c tests/line.c
+    tests/support.c ../ports/psa/test_import_key.c)
   nona_session_test_program(test_session_vectors tests/test_session_vectors.c ${answer})
   target_include_directories(test_session_vectors PRIVATE tests)
-  foreach(name cryptography coap oscore datagrams blocks transport)
+  foreach(name cryptography coap oscore datagrams blocks transport edhoc handshake)
     add_test(NAME ${name}_vectors COMMAND test_session_vectors ${vectors}/02-${name}.txt)
   endforeach()
 
+  # The same answers for fuzz/run.py, which asks in the same process.
+  add_library(nona_answers STATIC EXCLUDE_FROM_ALL ${answer} tests/cbor_support.c)
+  target_link_libraries(nona_answers PRIVATE nona_core nona_port_psa tfpsacrypto)
+  target_include_directories(nona_answers PRIVATE tests)
+
   # These are not tests. Two of them answer the tests on the Rust side that are named
   # rust_and_c_agree and compare the two sides. The third one is a node on the
-  # network, for tests/coap_outside.py.
+  # network, for crates/nona-peer/tests/nodes.rs and tests/coap_outside.py.
   nona_test_program(cbor_judge tests/cbor_judge.c ${cbor_support})
   nona_session_test_program(session_judge tests/session_judge.c ${answer})
   target_include_directories(session_judge PRIVATE tests)

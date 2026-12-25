@@ -39,7 +39,8 @@ const MAX_CONTENT_SIZE: usize = 1088;
 /// The conversation with one other node.
 ///
 /// `A` is an address, whatever that is on the link in question. This only compares
-/// addresses and hands them back.
+/// addresses and hands them back. One place should always have the same one: a socket for
+/// IPv4 and IPv6 at once, for example, knows two forms of an IPv4 address.
 ///
 /// There must be one of these for each [`Context`], and it has to last as long as
 /// the node runs. After every call ask [`poll`](Peer::poll) what is due, until it
@@ -58,6 +59,10 @@ pub struct Peer<A> {
     places: usize,
     /// How many keys there have been so far.
     key_count: u64,
+    /// How many messages have been accepted under the present one.
+    accepted: u64,
+    /// How many of this node have got neither an answer nor an acknowledgement.
+    given_up: u64,
     /// The highest number that is known to be stored for the present one.
     stored: u64,
     /// A number on its way to the storage.
@@ -213,7 +218,8 @@ pub enum Tokens {
 pub struct Key(u64);
 
 impl Key {
-    /// The first key has 1, the next one 2, and so on.
+    /// The first key has 1, the next one 2, and so on. This begins again with every [`Peer`], so it
+    /// is no name for a place in the storage: see [`Due::Store`].
     pub fn number(self) -> u64 {
         self.0
     }
@@ -273,6 +279,14 @@ pub enum Due<'p, A> {
     Send(A, &'p [u8]),
     /// Write this number into storage that survives a loss of power, over the one
     /// before it for the same key, and call [`Peer::stored`] with both when it is there.
+    ///
+    /// Every key needs a place of its own there, which no other key has ever had (section 2.10).
+    /// The number of a [`Key`] is no name for it, because every [`Peer`] counts from the beginning.
+    /// Take the place of the session itself, or a number that is stored together with it and goes
+    /// up with each one.
+    ///
+    /// A Head keeps its sessions in memory only (section 1.3). So it writes nothing here, and calls
+    /// [`Peer::stored`] at once.
     Store(Key, u64),
     /// The request of this node is over without an answer. Nobody knows whether it was
     /// carried out.
@@ -287,6 +301,36 @@ pub enum Due<'p, A> {
     Wait(u64),
     /// Nothing until something else happens.
     Idle,
+}
+
+/// How a conversation goes under its present key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Health<'p, A> {
+    /// The Recipient ID of this key, which stands for the session.
+    pub recipient_id: &'p [u8],
+    /// How many messages of the other node have been accepted. The first one shows that it
+    /// has the key, and every further one that it still has it.
+    pub accepted: u64,
+    /// How many messages of this node it has given up: requests that got no answer, and
+    /// answers and notifications that got no acknowledgement. A challenge does not count,
+    /// because anybody can bring one about with an old request.
+    pub given_up: u64,
+    /// Half of what the key can bear is used up.
+    pub is_half_worn: bool,
+    /// All of it is.
+    pub is_worn_out: bool,
+    /// A request of either side has no answer yet, or a message of this node no
+    /// acknowledgement.
+    pub is_open: bool,
+    /// The request is one of this node. Until it has ended, the node can ask nothing else.
+    pub is_asking: bool,
+    /// The other node has acknowledged that request, and still owes the answer.
+    pub is_promised: bool,
+    /// Where the last accepted message came from.
+    pub seen: Option<A>,
+    /// The other address that this node has learned (section 2.2). If somebody has passed on
+    /// the last message, it can be the right one.
+    pub other: Option<A>,
 }
 
 /// What came of telling the other node how something is.
@@ -419,9 +463,10 @@ fn asks_to_stop(request: &Message<'_>) -> bool {
 }
 
 impl<A: Copy + PartialEq> Peer<A> {
-    /// Begins the conversation.
+    /// Begins the conversation. After that it has to learn the addresses that the storage holds:
+    /// see [`came_from`](Peer::came_from).
     ///
-    /// `address` says where the other node is, if that is known. `first_id` is the
+    /// `address` is what somebody has stated, if that is known. `first_id` is the
     /// first message ID, and should be random. `places` says how many follows there
     /// can be in each direction. That should be as many as there are topics. `tokens`
     /// says whether the other node is one of Nona.
@@ -445,6 +490,8 @@ impl<A: Copy + PartialEq> Peer<A> {
             next_id: first_id,
             places,
             key_count: 1,
+            accepted: 0,
+            given_up: 0,
             stored: 0,
             storing: None,
             asking: None,
@@ -472,11 +519,28 @@ impl<A: Copy + PartialEq> Peer<A> {
         self.given = address;
     }
 
+    /// The last message of the other node came from there: the last one of a handshake, or the last
+    /// one before this node was started again. So what this node sends goes there from now on,
+    /// until it learns something better. The address before that becomes the other one.
+    ///
+    /// A conversation that begins has to learn first what the storage holds: [`Health::other`], and
+    /// then [`Health::seen`]. If it begins with a handshake, the address of that comes after these.
+    /// Otherwise somebody who has passed on one message could part the two (section 2.2).
+    ///
+    /// This is also why these are not addresses for [`Peer::new`] and
+    /// [`set_address`](Peer::set_address), which nobody else can change.
+    pub fn came_from(&mut self, address: A) {
+        let before = self.seen.replace(address);
+        self.other = before.filter(|&before| before != address).or(self.other);
+    }
+
     /// Replaces the key. Whatever was open under the old one is over, and
     /// [`poll`](Peer::poll) says so (section 2.10).
     pub fn replace_key(&mut self, context: Context) {
         self.context = context;
         self.key_count = self.key_count.saturating_add(1);
+        self.accepted = 0;
+        self.given_up = 0;
         self.stored = 0;
         self.storing = None;
         self.is_lost |= self.asking.take().is_some();
@@ -501,6 +565,25 @@ impl<A: Copy + PartialEq> Peer<A> {
         self.context.stored(number);
         self.stored = self.stored.max(number);
         self.storing = self.storing.filter(|&storing| storing > number);
+    }
+
+    /// How the conversation goes under the present key. Whoever decides about another
+    /// handshake needs to know that.
+    pub fn health(&self) -> Health<'_, A> {
+        Health {
+            recipient_id: self.context.recipient_id(),
+            accepted: self.accepted,
+            given_up: self.given_up,
+            is_half_worn: self.context.is_half_worn(),
+            is_worn_out: self.context.is_worn_out(),
+            is_asking: self.asking.is_some(),
+            is_promised: matches!(&self.asking, Some(a) if matches!(a.phase, Phase::Acknowledged(_))),
+            is_open: self.asking.is_some()
+                || self.news.is_some()
+                || matches!(&self.asked, Some(asked) if !matches!(asked.stage, Stage::Done)),
+            seen: self.seen,
+            other: self.other,
+        }
     }
 
     /// Asks the other node something. There is one answer, or none, and until then
@@ -573,7 +656,10 @@ impl<A: Copy + PartialEq> Peer<A> {
     /// Answers a request. If the answer has an Observe option, a follow begins, and
     /// `topic` is the number under which the caller knows the resource.
     ///
-    /// There is always a number for the answer: whatever else this node sends leaves one.
+    /// There is always a number for the answer: whatever else this node sends leaves one. And every
+    /// request should get an answer at once, also one that the application does not know. With some
+    /// of them the other node only wants to see whether the session still works (section 3.10). If
+    /// there is no answer, it makes another one, again and again.
     pub fn answer(
         &mut self,
         ticket: Ticket,
@@ -695,7 +781,8 @@ impl<A: Copy + PartialEq> Peer<A> {
     ///
     /// A node with several conversations asks each of them first, and calls
     /// [`receive`](Peer::receive) only where the answer is yes. A datagram that belongs to
-    /// none can go to any of them.
+    /// none can be part of a handshake, or come from a node that believes in a session which
+    /// is not there (section 3.10).
     pub fn is_for(&self, from: A, datagram: &[u8]) -> bool {
         let Ok(datagram) = Datagram::read(datagram) else {
             return false;
@@ -713,10 +800,16 @@ impl<A: Copy + PartialEq> Peer<A> {
             let message = datagram.message(&mut buffer);
             return message.is_ok_and(|request| self.context.is_stated_in(&request));
         }
-        let mut follows = self.follows.iter();
-        self.asking.as_ref().is_some_and(|a| a.waits_for(&datagram))
-            || follows.any(|f| f.exchange.is_some() && f.token == datagram.token)
-                && datagram.kind != Kind::Acknowledgement
+        self.is_named_in(&datagram)
+    }
+
+    /// Whether this answer or notification is for this conversation, whether it waits for that
+    /// or not: the ID of this node here stands in front of the token (section 2.2). One that
+    /// is not protected belongs to no conversation.
+    fn is_named_in(&self, answer: &Datagram<'_>) -> bool {
+        let is_protected = answer.options().any(|o| o.number == option::OSCORE);
+        let token = answer.token.as_slice();
+        is_protected && token.starts_with(self.context.recipient_id())
     }
 
     /// Whether something from there can be about a message that goes to this place at first.
@@ -830,7 +923,7 @@ impl<A: Copy + PartialEq> Peer<A> {
         };
         match self.context.verify_request(message, out) {
             Ok(Opened::Accepted(content, origin)) => {
-                self.came_from(from);
+                self.accept_from(from);
                 self.ticket_count = self.ticket_count.saturating_add(1);
                 let (ticket, number) = (Ticket(self.ticket_count), origin.number());
                 let token = self.token_for(number, arrived.token);
@@ -966,7 +1059,7 @@ impl<A: Copy + PartialEq> Peer<A> {
             }
             _ => None,
         }) else {
-            if is_confirmable {
+            if is_confirmable && self.is_named_in(datagram) {
                 self.send_empty(Kind::Reset, id, from);
             }
             return Err(Refusal::Unexpected);
@@ -1004,7 +1097,7 @@ impl<A: Copy + PartialEq> Peer<A> {
         message: &Message<'_>,
         content: &Message<'_>,
     ) {
-        self.came_from(from);
+        self.accept_from(from);
         if is_challenge(content) {
             // The other node has been restarted, and has forgotten who followed it before.
             self.is_challenged = true;
@@ -1130,6 +1223,8 @@ impl<A: Copy + PartialEq> Peer<A> {
                         }
                         Step::Wait(time) => wait(time),
                         Step::GiveUp => {
+                            let is_challenge = asked.ticket.is_none();
+                            self.given_up = self.given_up.saturating_add((!is_challenge).into());
                             asked.stage = Stage::Done;
                             let number = asked.number;
                             self.end_followers(|f| f.origin.number() == number);
@@ -1154,6 +1249,7 @@ impl<A: Copy + PartialEq> Peer<A> {
                 Step::Send(address) => return Next::Request(address),
                 Step::Wait(time) => wait(time),
                 Step::GiveUp => {
+                    self.given_up = self.given_up.saturating_add(1);
                     self.asking = None;
                     return Next::Other(Due::NoAnswer);
                 }
@@ -1165,6 +1261,7 @@ impl<A: Copy + PartialEq> Peer<A> {
                 Step::Send(address) => return Next::News(address),
                 Step::Wait(time) => wait(time),
                 Step::GiveUp => {
+                    self.given_up = self.given_up.saturating_add(1);
                     let number = news.number;
                     self.news = None;
                     self.end_followers(|f| f.origin.number() == number);
@@ -1199,10 +1296,10 @@ impl<A: Copy + PartialEq> Peer<A> {
         [first, self.seen, self.given, self.other]
     }
 
-    /// An accepted message came from there.
-    fn came_from(&mut self, address: A) {
-        let before = self.seen.replace(address);
-        self.other = before.filter(|&before| before != address).or(self.other);
+    /// A message has been accepted.
+    fn accept_from(&mut self, address: A) {
+        self.accepted = self.accepted.saturating_add(1);
+        self.came_from(address);
     }
 
     fn send_empty(&mut self, kind: Kind, id: u16, to: A) {

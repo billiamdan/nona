@@ -62,20 +62,46 @@ pub fn vector_lines(file: &str, is_case: impl Fn(&str) -> bool) -> Vec<&str> {
     lines
 }
 
-/// Random numbers, the same ones for the same seed: SplitMix64.
+/// Random numbers, the same ones for the same seed: SplitMix64. Or somebody else makes the
+/// first choices, such as a fuzzer.
 #[derive(Debug, Clone)]
-pub struct Random(u64);
+pub struct Random {
+    state: u64,
+    /// One byte for each choice, the last one first.
+    choices: Vec<u8>,
+}
 
 impl Random {
     /// Begins with a seed.
     pub fn new(seed: u64) -> Self {
-        Random(seed)
+        Random {
+            state: seed,
+            choices: Vec::new(),
+        }
+    }
+
+    /// Takes the first choices from these bytes. After that it goes on as with the seed 0.
+    pub fn from_choices(choices: &[u8]) -> Self {
+        Random {
+            state: 0,
+            choices: choices.iter().rev().copied().collect(),
+        }
     }
 
     /// Any number.
     pub fn number(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
+        if let Some(choice) = self.choices.pop() {
+            // Any number has to be possible, and a small one as likely as a large one.
+            let size = usize::from(choice % 9);
+            let bytes = self
+                .choices
+                .split_off(self.choices.len().saturating_sub(size));
+            return bytes
+                .iter()
+                .fold(0, |number, &byte| number << 8 | u64::from(byte));
+        }
+        self.state = self.state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.state;
         z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
         z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
         z ^ (z >> 31)
@@ -83,7 +109,14 @@ impl Random {
 
     /// A number from 0 to `limit - 1`.
     pub fn below(&mut self, limit: usize) -> usize {
-        (self.number() % limit as u64) as usize
+        match self.choices.pop() {
+            Some(choice) if limit <= 256 => usize::from(choice) % limit,
+            Some(choice) => {
+                self.choices.push(choice);
+                (self.number() % limit as u64) as usize
+            }
+            None => (self.number() % limit as u64) as usize,
+        }
     }
 
     /// True once in `n` times.
@@ -98,7 +131,11 @@ impl Random {
 
     /// This many bytes.
     pub fn bytes(&mut self, count: usize) -> Vec<u8> {
-        (0..count).map(|_| self.number() as u8).collect()
+        let one = |_| match self.choices.pop() {
+            Some(choice) => choice,
+            None => self.number() as u8,
+        };
+        (0..count).map(one).collect()
     }
 
     /// Changes, removes or inserts one byte, or cuts the message short.

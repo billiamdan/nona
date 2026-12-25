@@ -1,6 +1,6 @@
 # 2. Session
 
-**Status (24 December 2026):** draft, protocol version 0. Section 1, the protection of messages, and section 2, their transport in datagrams, are written. How two nodes agree on a key and how a session survives sleep are not written yet; until then a key is set by hand, for tests only. The reasons behind section 1 are in [ADR-0031](../docs/decisions/0031-how-nona-uses-oscore.md), those behind section 2 in [ADR-0033](../docs/decisions/0033-how-nona-uses-coap.md).
+**Status (25 December 2026):** draft, protocol version 0. Three sections are written: the protection of messages, their transport in datagrams, and the handshake in which two nodes agree on a key. The post-quantum profile `nona-1` and the handshake with credentials are not written yet. The reasons behind section 1 are in [ADR-0031](../docs/decisions/0031-how-nona-uses-oscore.md), those behind section 2 in [ADR-0033](../docs/decisions/0033-how-nona-uses-coap.md), and those behind section 3 in [ADR-0034](../docs/decisions/0034-how-nona-uses-edhoc.md).
 
 The words must, must not, should and may carry the meanings of RFC 2119 and RFC 8174. Bytes are written in hexadecimal.
 
@@ -52,7 +52,9 @@ A node has one counter for everything it protects under a context: requests, res
 
 **The stored number must never go down.** A lower number must not be written over a higher one, not even when both are on their way to the memory at the same time. A number that comes from a backup, or from a snapshot of the whole machine, may be lower than the last one used. A node that was restored from either must not use the contexts in it again.
 
-A new context is stored together with its key and with the number 0. If a stored number cannot be read, the context must not be used again, and never as if the number were 0.
+A new context is stored together with its key and with the number 0, or at once with the end of the first block. If a stored number cannot be read, the context must not be used again, and never as if the number were 0.
+
+**A node that keeps a key in its memory only need not store the numbers.** When it loses its power, the key is gone with them, so no number can come back. Each number counts as stored at once. A Head must do it this way, because its storage can be brought back from a backup (section 3.9). It must also not be set back to a snapshot that contains its memory, and it cannot notice that by itself.
 
 Taking a number and using it up is one step. So is comparing the number of a request with the ones before and noting it. Two messages under one context must not go through these steps at the same time (RFC 8613, sections 7.2 and 7.4).
 
@@ -111,7 +113,7 @@ After a restart a node has forgotten the requests it was waiting for and the res
 | Messages that turned out not to be authentic | 2^14 = 16,384 | The receiver, from 0 after each start |
 | Size of a ciphertext with its tag | 4,096 bytes | Both |
 
-The values belong to the algorithm, not to OSCORE, and come from draft-ietf-core-oscore-key-limits, version 08. When the first or the second limit is reached, the key must not be used any more, and the two nodes need a new one.
+The values belong to the algorithm, not to OSCORE, and come from draft-ietf-core-oscore-key-limits, version 08. When the first or the second limit is reached, the key must not be used any more, and the two nodes need a new one. They agree on it when half of a limit is used up (section 3.9).
 
 **Nobody acts on a request whose answer cannot arrive.** Three rules see to that:
 
@@ -160,7 +162,7 @@ Check 5 needs neither the key nor a number. It comes before the limits, so that 
 
 A refused message changes nothing, with two exceptions: a message that is not authentic is counted, and a request with bad content has used up its number. So has a request that is not proven.
 
-**A refused message gets no answer.** RFC 8613 allows unprotected error messages, but anyone could forge them. How a node finds out that the other one has lost the key belongs to the handshake. Section 2.11 names the few empty messages that CoAP needs all the same.
+**A refused message gets no answer.** RFC 8613 allows unprotected error messages, but anyone could forge them. How a node finds out that the other one has lost the key stands in section 3.10. Section 2.11 names the few empty messages that CoAP needs all the same.
 
 **The same request once more gets the same answer.** If an answer was lost, the sender repeats its request, with the same bytes. The node refuses it as `not-new`, sees that it is the last one that it has accepted or challenged, and sends the same answer again, also with the same protected bytes (section 2.6). That uses up no number, and a challenge that is sent again this way does not count as a second one. A node must remember only authentic requests for this purpose, and must recognise them by what is protected. Otherwise a stranger could put another message in the place of the real one.
 
@@ -182,7 +184,7 @@ Before protection comes into play, a message has to be readable as such. It is r
 - **Age.** A number shows that a request is newer than the ones before. It does not show how long the request was on its way. Someone who can hold back everything from some moment on can deliver it later, in order. A command for which that matters needs a proof of its own: a challenge from the application, or a time limit. The challenge of section 1.5 does not help, because its value stays the same until the next restart. What Nona does here is [not decided yet](../docs/open-questions.md).
 - **Certainty after a lost answer.** If the answer to a request is lost and the node is restarted, nobody knows any more whether the request was carried out.
 - **Secrecy of the traffic itself.** Sizes, times, the two IDs and the numbers are visible.
-- **Protection after a key is stolen.** That depends on how the key was agreed on.
+- **Protection after a key is stolen.** Whoever has it can read and forge all messages under it, those that were recorded before included. The next handshake puts an end to that.
 
 ### 1.11 Test vectors
 
@@ -194,7 +196,7 @@ Before protection comes into play, a message has to be readable as such. It is r
 
 Section 1 turns a message into one that nobody can read or change. This section says how two nodes get such messages to each other in datagrams, which can be lost, repeated, delayed and overtaken, and which anyone can read and send. The format is that of CoAP over UDP (RFC 7252), together with following a resource (RFC 7641) and large bodies in blocks (RFC 7959). Nona uses a small part of each, and somebody else's implementation of CoAP and OSCORE can talk to a node that keeps to it. The reasons are in [ADR-0033](../docs/decisions/0033-how-nona-uses-coap.md).
 
-Everything here is about two nodes that share a key. A node that talks to several others does all of it for each one separately. There are no proxies, no messages to several receivers at once, and no messages without protection. The handshake will be the exception to the last point.
+Everything here is about two nodes that share a key. A node that talks to several others does all of it for each one separately. There are no proxies, no messages to several receivers at once, and no messages without protection. The handshake is the exception to the last point (section 3.7).
 
 ### 2.1 The datagram
 
@@ -240,7 +242,7 @@ A datagram is read from left to right. The first of these rules that is broken d
 
 **An answer travels in the acknowledgement** of its request if the application gives it within one second. If not, the node sends an empty acknowledgement, and the answer follows in a confirmable message of its own (RFC 7252, section 5.2.2). A node must accept an answer in any of the three types. It acknowledges a confirmable one with an empty message, once it has accepted it.
 
-**A message ID** belongs to every confirmable or not confirmable message. In each conversation a node counts them up by one, from a random number at its start. An acknowledgement or a reset has the message ID of the message that it is about. RFC 7252, section 4.4, forbids to use one again within 247 seconds. A node would have to send 265 messages in every second to come to that, and it would not confuse a node that follows section 2.6.
+**A message ID** belongs to every confirmable or not confirmable message. In each conversation a node counts them up by one, from a random number at its start. An acknowledgement or a reset has the message ID of the message that it is about. RFC 7252, section 4.4, forbids to use one again towards the same address within 247 seconds. Within a conversation a node would have to send 265 messages in every second to come to that. It can happen after a restart, because nobody stores the last ID, and with messages that do not take part in this count: the two requests of a handshake have random IDs (section 3.7), and the calls of a Head count from 0 (section 3.10). That does no harm. A copy of a request is told by what is protected (section 2.6), one in a handshake by its payload, and nobody looks at the ID of a call. At worst an acknowledgement is taken for that of another message, which is no worse than a forged one (section 2.3).
 
 **The token of a request** is the Recipient ID of the node that asks, and behind it the number of the request (section 1.3), written as in the OSCORE option. The ID shows that node to which of its conversations an answer belongs, and the number to which request. So no two of its requests under a key have the same token, not in two conversations and not after a restart. For this all Recipient IDs of a node have the same size. They have at most five bytes, so that there is room for the number.
 
@@ -253,27 +255,33 @@ A datagram is read from left to right. The first of these rules that is broken d
 | What arrives | What tells the conversation |
 |---|---|
 | A request | The sender that its OSCORE option states. The request passes the checks 1 to 3 of section 1.8 |
-| An answer or a notification | Its token. It does not state its sender, and its address can be a new one |
+| An answer or a notification | The ID at the front of its token. It does not state its sender, and its address can be a new one |
 | An empty acknowledgement, or a reset | Its address, and the ID of a message that is under way to there |
 | A ping | Its address |
 
-It must not hand a datagram to one conversation after the other until one of them takes it. A confirmable notification would get a reset from the first wrong one, and that ends a follow (section 2.7). Only a datagram that belongs to none of them is unexpected, and section 2.3 says what it gets.
+A request or an answer without the OSCORE option belongs to none of them. It can only be part of a handshake (section 3.7).
+
+It must not hand a datagram to one conversation after the other until one of them takes it. **If a protected message belongs to none of them, somebody believes in a session that is not there.** Section 3.10 says what comes of that. It gets no reset: the sender would take that for an answer and never find out.
 
 Every other node has an address of its own. If a gateway stands in front of several, their addresses say which of them is meant. Otherwise nobody could tell to which conversation an acknowledgement belongs.
 
-**An address is only the place where a message goes. It proves nothing about who is there.** Whoever gets hold of a new message can pass it on from another address. So a node knows up to three addresses of another one:
+**Every datagram is for one node.** Nona sends nothing to a multicast or a broadcast address, and what was sent to one does not count. The port knows where a datagram was sent to, and drops such a one. Otherwise a single forged datagram could make all nodes on a link do something at the same moment.
 
-- the one from which the last accepted message came;
+**An address is only the place where a message goes. It proves nothing about who is there.** On an IP network it is the IP address together with the UDP port. So a single computer has as many addresses as it likes. And whoever gets hold of a new message can pass it on from another address. So a node knows up to three addresses of another one:
+
+- the one from which the last accepted message came, or, after a handshake, the last message of that;
 - the last other one from which an accepted message came, or a copy of the last request, if that was accepted (section 2.6);
 - the one that it was given, if there is one.
+
+**When the first of these changes, the address before becomes the second one.** That also goes for the end of a handshake. A conversation that begins learns first what the storage holds, the older address before the newer one, and then the one of the handshake, if there was one. Otherwise somebody who passes on the last two messages of a single handshake could make both nodes forget where the other one is.
 
 What goes where:
 
 - An acknowledgement and a reset go to where the message came from that they are about, and so does an answer inside an acknowledgement.
 - A confirmable answer goes to where its request came from. A request and a notification go to where the last accepted message came from, and to the given address as long as there was none.
-- **When one of these three is repeated, it goes there again and to all other addresses that the node knows,** once to each. So somebody who passes on messages costs it a wait of two or three seconds and not the connection, as long as one of the addresses is right. Somebody with two addresses can take the place of all but the given one. Then the connection is back as soon as the other node sends something new. So a node should be given an address whenever one is known.
+- **When one of these three is repeated, it goes there again and to all other addresses that the node knows,** once to each. So somebody who passes on messages costs it a wait of two or three seconds and not the connection, as long as one of the addresses is right. Somebody with two addresses can take the place of all but the given one. If that happens to one of the two nodes, the connection is back as soon as the other one sends something new. If it happens to both, and neither was given a right address, they have lost each other. So at least one of the two should always be given an address, and it has to stay right.
 - A request that is not proven (section 1.5) is not accepted, so it does not change the address.
-- A node can be given another address at any time, or none. One that knows no address cannot ask. It has to wait until the other node has something to say, so it should keep the last address next to its stored number.
+- A node can be given another address at any time, or none. One that knows no address cannot ask. It has to wait until the other node has something to say, so it should store the addresses that it has learned (section 3.10).
 
 ### 2.3 What is not protected proves nothing
 
@@ -286,11 +294,11 @@ The header, the token and all empty messages are outside the protection. Anyone 
 | A reset for its answer or notification | It stops repeating the message. If a follow has begun with the same request, that is over (section 2.7) |
 | A reset for its request | Nothing |
 | A ping | It sends a reset, as RFC 7252, section 4.3, expects |
-| A confirmable answer with a token for which it is not waiting | It sends a reset, so that the other node stops repeating it |
+| A confirmable answer that belongs to this conversation (section 2.2), with a token for which it is not waiting | It sends a reset, so that the other node stops repeating it |
 
 An acknowledgement or a reset counts only if it comes from one of the addresses to which the message goes.
 
-**Nothing else that is refused gets a reply** (section 1.8). RFC 7252 would send a reset for a request that cannot be used. Nona does not, and it ignores such a reset when one arrives: whoever can send a datagram could otherwise end any request. How a node learns that the other one has lost the key is [still open](../docs/open-questions.md).
+**Nothing else that is refused gets a reply** (section 1.8). RFC 7252 would send a reset for a request that cannot be used. Nona does not, and it ignores such a reset when one arrives: whoever can send a datagram could otherwise end any request. How a node learns that the other one has lost the key is in section 3.10.
 
 ### 2.4 Repetition
 
@@ -435,7 +443,9 @@ An option with an odd number is *critical* (RFC 7252, section 5.4.1). A node tha
 - the request for which it is still waiting ends, and nobody knows whether it was carried out;
 - everything that it follows is over, and so is everything in which it is followed;
 - it forgets the last request, its own answer to that, and any challenge;
-- **a stored number of the old key says nothing about the new one,** not even if it was on its way to the storage and arrives only now. If a node took it for a number of the new key, it would use numbers that are not stored, and use them once more after the next restart. A node also needs a place of its own in the storage for each key. A late write for the old one must not take the place of the new one's number. The same holds if a node ends a conversation and begins another one with the same node under a new key.
+- **a stored number of the old key says nothing about the new one,** not even if it was on its way to the storage and arrives only now. If a node took it for a number of the new key, it would use numbers that are not stored, and use them once more after the next restart. The same holds if a node ends a conversation and begins another one with the same node under a new key.
+
+**Each key needs a place of its own in the storage for its number,** and that place must never have belonged to another key. A late write for the old key must not take the place of the new one's number. A count of the keys that begins again with every start is no name for such a place: after a loss of power the present key would get the place of an earlier one, and with it a number that is too low. And as long as the new key is not stored, nothing may be written over the number of the old one. Otherwise a loss of power in between brings the old key back with a number that it has used.
 
 The message IDs go on.
 
@@ -465,7 +475,7 @@ An application that asks, answers or notifies:
 
 A notification is never refused as `store-first`. It waits until a number is stored, as if another one was on its way (section 2.7).
 
-**What is refused changes nothing,** apart from the two exceptions in section 1.8. There are three replies to refused messages: the reset for an answer that nobody is waiting for, the reply to a copy of the last request (section 2.6), and one more. If a confirmable notification is refused as `not-new`, the node acknowledges it. It has probably seen it before, and the acknowledgement was lost.
+**What is refused changes nothing,** apart from the two exceptions in section 1.8. There are three replies to refused messages: the reset for an answer that belongs to this conversation and that nobody is waiting for, the reply to a copy of the last request (section 2.6), and one more. If a confirmable notification is refused as `not-new`, the node acknowledges it. It has probably seen it before, and the acknowledgement was lost.
 
 ### 2.12 What this does not give
 
@@ -480,3 +490,346 @@ A notification is never refused as `store-first`. It waits until a number is sto
 - [vectors/02-datagrams.txt](vectors/02-datagrams.txt): datagrams and how they are read, those of RFC 7252 and RFC 7641 among them.
 - [vectors/02-blocks.txt](vectors/02-blocks.txt): the Block options, cutting a body and putting one together, with the examples of RFC 7959.
 - [vectors/02-transport.txt](vectors/02-transport.txt): stories of one or two nodes, datagram by datagram, with losses, restarts and hostile messages. The first ones follow the figures in RFC 7252, Appendix A.
+
+## 3. The handshake
+
+Two nodes that share a key make two new ones from it: a key for the messages of section 1, and the next shared key. They do so with EDHOC (RFC 9528) and its method for shared keys (draft-ietf-lake-edhoc-psk, version 11). The bytes of its messages are those of these two documents. This section says which of their options Nona uses, how the messages travel, when a node begins a handshake, and when the old shared key goes. The reasons are in [ADR-0034](../docs/decisions/0034-how-nona-uses-edhoc.md).
+
+**One of the two nodes begins, always the same one.** RFC 9528 calls it the Initiator and the other one the Responder. An Extension begins with its Head, because it knows where the Head is and may be asleep when the Head would want to call. Below, *the node* is the one that begins and *the Head* the one that answers. For other pairs, the one that needs the other begins. Who begins between two Heads, chapter 10 will say. The two store the roles together with their first shared key, and neither takes a message that belongs to the other role.
+
+### 3.1 The profile `nona-0`
+
+| Parameter | Value |
+|---|---|
+| Method | 4: both sides have the same shared key. The draft suggests this number; IANA has not assigned it yet |
+| Cipher suite | 2: AES-CCM-16-64-128, SHA-256 and a key exchange on the curve P-256. Section 1 uses the same cipher and the same hash function |
+| Message 4 | It is always sent |
+| Name of the shared key | A key identifier (`kid`) and nothing else |
+| External authorization data | Nona sends none. A node skips what it does not know, unless it is marked as critical (section 3.12) |
+| Size | Apart from a public key, a message has at most 128 bytes. A credential (section 3.2) has at most 128 bytes, too |
+| Encoding | The strict form of [chapter 0](00-conventions.md) |
+
+In the words of RFC 9528, section 3.9, this is an application profile. That is why it can do without suite 3, which section 8 of the RFC demands of everybody else. A node offers this suite and no other, and does not try another one if the Head refuses it. Which profile two nodes use is a setting that they got when the owner brought them together. Nobody on the way can talk them into a weaker one.
+
+### 3.2 The shared key
+
+| Part | What it is |
+|---|---|
+| The key | 32 bytes from a cryptographic random number generator, or derived in the handshake before. It belongs to SHA-256: no profile with another hash function may use it |
+| Its name | 2 bytes, random for the first key and derived for every other |
+| Two credentials | One says who the node is, the other who the Head is |
+
+**Two nodes share it and nobody else.** It serves this handshake and nothing else. The first one comes from the onboarding ceremony (chapter 5). With another implementation the first key and its name may have other sizes: 16 to 64 bytes for the key, and at most 8 for the name.
+
+**A credential** is a small set of claims, `credential` in [02-session.cddl](02-session.cddl): the name of the node, and the name of the first shared key of the two. It is never sent. Both sides put both into the derivation, so a handshake succeeds only if they agree on who they are. The two must be different. Otherwise somebody could send a node its own messages back, and it would take them for those of the other one. They stay the same as long as every shared key comes from the one before. What a node is allowed to do can change in the meantime, so it does not stand here but in the realm credential (chapter 1).
+
+**The name says which key is meant and nothing more.** A Head may have several keys with the same name. It tries each of them.
+
+### 3.3 The four messages
+
+| Message | From | What it holds |
+|---|---|---|
+| 1 | The node | The method, the suite, a public key made for this handshake, and the ID that the node wants to have |
+| 2 | The Head | Its own public key, made for this handshake, and encrypted with the result of the exchange the ID that the Head wants to have |
+| 3 | The node | The name of the shared key, encrypted, and a tag that only the shared key can produce |
+| 4 | The Head | A tag that only the shared key can produce |
+
+After message 3 the Head knows that it talks to the node, and after message 4 the node knows that it talks to the Head. Until then the node must not take anything for certain that has come out of the handshake.
+
+**Every key pair is used in one handshake only,** and both nodes wipe the private key as soon as they have the result of the exchange. A node must not begin or answer before it has 32 random bytes that nobody can predict. These bytes are the private key itself. So whoever has handed them over keeps no copy, and wipes them, whatever comes of the message.
+
+**A received public key must be checked before it is used.** It is an x-coordinate below the prime of the curve, and there is a point on the curve that has it. About half of all 32-byte values have none.
+
+The derivations are those of RFC 9528, section 4, and of section 4 of the draft. In two more places the name of the shared key stands in the same short form as in the message: in what is authenticated with message 3, and in the last of the three hashes. RFC 9528, section 3.5.3.2, has that form only for what is encrypted in a message, and the draft can be read either way. Its test vectors come out only with the short form.
+
+### 3.4 The names of the nodes
+
+**The ID that a node asks for in a handshake becomes its Recipient ID** (section 1.1), and the Sender ID of the other one. The bytes are the same.
+
+- It has 1 to 5 bytes, and all IDs that a node gives itself have the same size (section 2.2). An Extension can do with one byte. A Head should use two.
+- It is none that the node uses at the moment, in a session or in another handshake. The node chooses it at random among those that are free.
+- The Head must not choose the ID that stands in message 1. If message 2 contains the node's own ID, the node refuses it.
+- The ID of the other node can have up to 7 bytes, because another implementation may choose it.
+
+### 3.5 What comes out
+
+Four values come out of a finished handshake, each with the exporter of RFC 9528, section 4.2.1, and an empty context:
+
+| Label | Size | What it is |
+|---|---|---|
+| 0 | 16 bytes | The Master Secret of section 1.1 |
+| 1 | 8 bytes | The Master Salt |
+| 2 | 32 bytes | The next shared key |
+| 3 | 2 bytes | Its name |
+
+The labels 2 and 3 are the draft's suggestion, like the number of the method. Everything else that was derived on the way is wiped. The session begins with the number 0 (section 1.3).
+
+None of the four leads to another one, or back to the shared key from which they were made. Whoever steals a shared key later cannot compute the ones before it.
+
+Two nodes that have come to their key this way are nodes of Nona, and know the tokens of each other's requests (section 2.2). If one of them is another implementation, the other one has to store that together with the first shared key.
+
+### 3.6 When the old key goes
+
+Every handshake replaces the shared key, also the first one. A loss of power must never leave the two with different keys, because then only the cable could bring them together again. So the Head keeps two keys for a while, in these steps:
+
+1. **The Head accepts message 3.** It stores the next key beside the old one. When that is done, it sends message 4. From now on it uses the new session, and the old one is over.
+2. **The node accepts message 4.** It stores the next key and the new session in the place of the old ones. When that is done, it uses the new session, and asks something right away (section 3.10).
+3. **The Head accepts the first message under the new session.** Now it knows that the node has the next key, and erases the old one.
+
+"Stored" means that it is still there after a loss of power. What the Head stores for a node it stores in this order, and one after the other.
+
+**Each step writes one record, and a record counts only if it is whole.** The one before it is erased after that, and of two whole ones the newer counts. So after a loss of power there is either what was there before, or all of the new. The two keys that a Head has for a node belong into one record, because nobody could tell from two single ones which key the node has. The number of a new session goes into the record of the session, or into a place that no other session has had (section 2.10). A node that has to use two records writes the next key first, and the new session after that. The other way round, a loss of power between the two would lock it out: it would start with the new session, the Head would take that for a sign that the node has the next key, and erase the old one, which is the only one that the node has.
+
+| When the power fails | The node has | The Head has |
+|---|---|---|
+| Before step 1 is stored | The old key | The old key |
+| Before step 2 is stored | The old key | Both |
+| Before step 3 is stored | The next key | Both |
+| After that | The next key | The next key |
+
+In every row the Head has the key that the node has. For that four rules are needed:
+
+- **A node has one handshake at a time with a Head.** If it begins another one, it has given up the one before, and accepts nothing more for it.
+- **A node uses its newest key,** and no older one.
+- **A Head has at most two keys for each node.** If message 3 comes with the older one, the node has not got the newer one, and the next key takes its place. If it comes with the newer one, the older one is erased, and the next key stands beside the newer.
+- **A Head refuses message 3 of a handshake that began before the last one that it has accepted from this node,** under the name `too-old`. The node has given that one up. Somebody can have held the message back, and it would push the key of the later handshake aside, which is the one that the node has. If a Head gets to know a node while it is running, or is told about it once more, every handshake that has begun before that is too old. What it is told comes from the storage. It must be read there after the Head has forgotten the node, and when nothing of that node is on its way to there any more. Otherwise it can lack the key that the node has just got, and then the two are locked out.
+
+**If the storage fails:**
+
+- In step 1 the Head sends no message 4 and forgets the next key. It goes on waiting for message 3, as if none had arrived, but what has begun before this handshake stays too old. The node repeats message 3, so there is another try.
+- In step 2 the node has no session until the result is stored. It must not use the new one, and the Head has ended the old one. The node tries to store the same result once more after a minute, and then after twice as long each time, up to 64 minutes. Until then it begins no other handshake, because the result of that would have to go to the same storage. A write that was reported as failed may have worked. That does no harm, because the next one writes the same.
+- In step 3 the Head does not accept the old key any more. It writes the same once more a minute after the last try, until one of these is reported as done. Each of them will do. But it knows that only as long as it runs. If it is started again before the old key is gone, it finds both, and accepts both.
+
+A write may be reported as failed only when nothing of it can reach the storage any more. Otherwise it could take the place of something newer.
+
+**What a node reads can be gone after the next loss of power,** if it comes from a cache. Only a write that has worked settles that, and after a start a node cannot know whether its last write had worked. So after every start it writes once more what it has read, and uses the session and the key only when this has worked. If it fails, the node tries again as in step 2. Without this rule the Head would erase the old key, and that could be the one that the node finds after the next loss of power. A Head need not do this. What it has read it uses only to accept handshakes, and it stores both keys anew with each of them.
+
+**A handshake has succeeded for a node when its result is stored,** not before. What this chapter says about a handshake that succeeds counts from then on.
+
+**Whatever was open under the old session ends with it** (section 2.10). If a node replaces a session that still works, it should wait until nothing is open.
+
+### 3.7 How the messages travel
+
+The messages travel in CoAP, as RFC 9528, Appendix A.2.1, describes. A handshake is two requests of the node with their answers:
+
+| | Message 1 | Message 2 | Message 3 | Message 4 |
+|---|---|---|---|---|
+| CoAP | POST | 2.04 (Changed) | POST | 2.04 (Changed) |
+| Uri-Path | `.well-known`, `edhoc` | | `.well-known`, `edhoc` | |
+| Content-Format | 65 | 64 | 65 | 64 |
+| Payload | `f5` and the message | The message | The ID of the Head and the message | The message |
+| Size of the message | 37 or 38 bytes | 37 | 13 | 9 |
+| Size of the datagram | 67 or 68 bytes | 48 | 45 | 20 |
+
+The sizes are those with an ID of one byte for the node and of two for the Head. `f5` says that a handshake begins. The ID says in message 3 which one goes on.
+
+**None of this is protected,** and section 2.3 holds here, too: whatever a stranger sends must have no worse effect than a lost message. So neither of the two nodes ends a handshake because of a message that it has to refuse. It goes on waiting for the right one. The node also says nothing about it. RFC 9528, section 9.7, allows both for a message that is probably forged. The Head sends an error (section 3.11), and goes on all the same. That departs from section 6 of the RFC, by which whoever sends an error ends the handshake. Then a single forged message 3 would be enough to stop a node.
+
+**The node** knows up to six addresses at which its Head may be. The first three are those of section 2.2, in this order: the one from which the last accepted message came, the other one, and the one that it was given. After them come those of calls, three at most (section 3.10). An address that stands there twice counts once, in its first place. The addresses of calls count only while the reason for the handshake is urgent (section 3.9). Otherwise the session works, and the node knows where its Head is.
+
+The node sends its requests as section 2.4 says: confirmable, five times at most, and always the same bytes. Message 1 goes to the first of these addresses at first, and message 3 to where message 2 came from. When they are repeated, they go there again and to all others that the node knows at that moment.
+
+The tokens of these requests have four random bytes, so that nobody can guess them who does not see them. Their message IDs are random, too. **An answer counts if it has the token of the request,** and in an acknowledgement also its message ID. It can come in a confirmable message of its own, too. The node acknowledges each one that has this token, also if it has to refuse what is in it.
+
+**It does not matter from which address an answer comes.** A Head with two networks may answer from the other one, and a node that expects something else would never get a session. RFC 7252, section 5.3.2, demands that an answer leaves from where the request arrived, and a Head should see to that. But a node does not rely on it.
+
+**Only message 2 ends the repetition of message 1.** An empty acknowledgement does not, and neither does an error. Anybody can send them, and not every address that the node knows belongs to its Head. After a power cut a printer can have the one that the Head had before. If the node took its error for an answer, the message would never get to the other addresses.
+
+Message 3 is only for the Head that has sent message 2. If an empty acknowledgement or an error comes from there, the node stops repeating it, and the right answer may follow within 30 seconds, as in section 2.5. From any other address they mean nothing.
+
+**Another Head can have an address that the node knows, too.** It answers message 1 as every Head does, and that handshake leads nowhere. It may be the quicker one every time. So if message 1 was for all addresses, and the handshake comes to nothing after message 3 has gone out, **every address gets a turn.** That is a handshake in which message 1 goes to this address and to no other one, also when it is repeated. The turns follow the order above. They begin behind the address from which message 2 came, or behind the first one if the node does not know that address, and go all the way round, so that this one has the last turn.
+
+There are also turns if message 1 was for all addresses, but the node gives up before it has repeated it. That happens to a node that sleeps for more than 45 seconds (section 2.4). Then they begin behind the only address to which it has gone. Otherwise the others would never get it.
+
+Whatever comes of these handshakes, the turns go on and do not begin again. After the last one message 1 is for all addresses again. The next turn is fixed as soon as a handshake has come to nothing. An address that becomes known after that has a turn if its place comes later in the order. One that is gone has none. If the node knows only one address, there are no turns, because nothing would be different.
+
+**A node that sleeps has to wake up whenever something is due in a handshake.** Then it looks first at what has arrived, and after that at what is due. One that always comes later may never get a session. Its request can be over after 45 seconds (section 2.4), although the answer is still on its way. And after 100 seconds the Head has given up the handshake (section 3.8).
+
+**The Head** answers in the acknowledgement. It repeats nothing by itself. If a message arrives that it has accepted before, the same byte for byte, it sends the same answer once more, whatever the header of the copy says. It must not work through it a second time. A copy that arrives before there is an answer gets nothing, and the next one gets the answer. The Head does not remember what it has refused, so a copy of that is checked once more.
+
+### 3.8 Unfinished handshakes
+
+Anybody can send message 1. It costs a Head a place in memory and two multiplications on the curve. Therefore:
+
+- **A handshake has 100 seconds for message 3 to arrive.** An honest node that is awake whenever something is due needs at most 90: 45 for each of its requests.
+- **After message 4 has gone out for the first time a handshake stays for 60 seconds,** so that copies get their answer. As long as the Head is storing the result, it stays, however long that takes, unless nothing can come of it any more: a later handshake of the same node was accepted, the key with which it was made is gone, or the Head has forgotten the node. But the node waits for message 4 only 62 to 93 seconds (section 2.4), and the way there and back is part of that. So a Head whose storage always needs more than a minute never gets to the end of a handshake. The same happens if many nodes come back at once and their results wait for one another. So a Head should store the results of several nodes together if it can. If it cannot begin to write a result within 45 seconds after message 3 has arrived, it should leave it out and go on as after a write that has failed. Otherwise it stores one result after the other for nodes that have given up already.
+- **A Head has a fixed number of places for handshakes, two at least.** It should have twice as many as it has nodes. Then all can come back at the same time, although a node of another Head may try this one by mistake (section 3.7). With fewer of them, nodes that are far away can push each other out again and again, and it takes hours until the last one is back. If all are taken, a new handshake takes the place of the oldest one. But if half of the places or more belong to handshakes from the same address as the new one, it takes that of the oldest of those. One whose result is being stored keeps its place. If there is none that may go, the new one gets no place. So somebody with one address can take half of the places at most from others, rounded up. Somebody with many of them can push out a node, and a single computer has enough ports for that. It takes as many messages as there are places, and all of them between two messages of the node, or half as many if they seem to come from the node itself.
+- **In one handshake at most 16,384 messages with a wrong tag are tried,** as under any key (section 1.7). If several keys have the name in question, each one that does not fit counts.
+
+### 3.9 When a node begins one
+
+**A session lasts as long as nothing is wrong with it.** The node begins a handshake if one of these holds:
+
+| # | Reason |
+|---|---|
+| 1 | It has no session with its Head, or cannot read the stored one |
+| 2 | The session is lost: the node had to doubt it, and the Head has not shown that it still has it (section 3.10) |
+| 3 | The key is used up altogether (section 1.7) |
+| 4 | Half of what the key can bear is used up: half of its 2^20 numbers, or half of the 2^14 messages that may fail |
+| 5 | The Head asks for it under the protection of the session: a POST to the path of section 3.7 without a payload. The node answers it with 2.04. A Head does this when half of a limit is used up on its side, and again every two minutes as long as nothing comes of it. If a request of its own is open at that time, this one is the next |
+
+It should also begin one when a session is a day old, unless that costs too much on its link. The less traffic there is under one key, the less is lost with it.
+
+**The first three are urgent.** With the others the session still works, and it goes on until the new one is there. For them the node waits until nothing is open (section 3.6): until every request has its answer, and every other message its acknowledgement. What is only followed does not count. Two minutes after it could have begun, it begins all the same. A reason remains until a handshake succeeds. Only a lost session can turn out to work after all.
+
+During a handshake the node sends no new request under the old session, because its answer could be lost. If the handshake comes to nothing, the node goes on with the old session until the next one. A handshake that is under way goes on even if its reason has ended.
+
+**A Head keeps its sessions in memory only,** never in a file or a database. If it is started again, they are gone, and every node makes a new one. That is why nobody can bring back an old session with a backup, and use its numbers a second time (section 1.3). The shared keys do belong in the storage. To use one of them twice does no harm. If a node is taken out of a Head for good, its session has to end as well. Otherwise it goes on until the Head is started again.
+
+**There is a pace.** The shortest wait between the beginnings of two handshakes with the same Head is 60 seconds, and up to 30 more at random. The node draws it when a handshake begins, and nothing makes the next one begin sooner. After a handshake that has failed the wait is two minutes, after the next one four, and so on, up to 64 minutes. Each of these gets up to half of its length on top, at random, too. After a handshake that has succeeded the waits begin with the shortest one again. A node that has just started knows of no handshake before, and may begin at once.
+
+**The random part takes nodes out of step with each other.** They can lose their sessions at the same moment, for example when their Head is started again and calls all of them. If all of them went on at the same time, and the Head had fewer places than it should, they could push each other out of these every time (section 3.8).
+
+While the addresses have their turns (section 3.7) and the reason is urgent, each wait is the shortest one, and the waits do not grow. After the last turn they go on growing from where they were before the first one. If the reason is not urgent, there is no hurry, and they grow after every turn, too.
+
+**When there is an urgent reason and there was none before, the node begins to look for its Head.** There are no turns any more, and message 1 is for all addresses. The next handshake may begin after the shortest wait, and the waits begin with that one again. The same goes if somebody states another address of the Head than before while the reason is urgent. If it happens during a handshake, the node begins to look anew when that is over, if the reason is urgent then.
+
+**A call can make one wait shorter** (section 3.10). If the handshake after it fails, the waits go on growing from where they were.
+
+**So forged messages cannot wear out one key after the other for free.** Somebody who sends 16,384 of them still puts an end to a key. But the two nodes agree on another one when half of them have arrived, and nothing is interrupted. To get ahead of that, somebody has to send about 180 messages in every second, for as long as the two are to stay apart. This costs a node one write to its storage in a minute, or two if it stores the first numbers of the session by themselves (section 1.3), and no more. The shared key itself does not wear out: every handshake protects its messages with keys of its own.
+
+### 3.10 The call
+
+A Head that has lost a session cannot begin a handshake, and nobody would believe it: whatever it says without a key could come from anybody. But it can give the node a reason to find out.
+
+**The call** is a POST to the path of section 3.7, not confirmable, without a token, without a payload and without protection. It leaves from the address at which the Head takes message 1, because that is where the node will send it. The message IDs of a Head's calls count up from 0 after every start, and nobody looks at them (section 2.2). In RFC 9528, Appendix A.2.2, the same request asks for message 1 as its answer. A node of Nona does not take it for that, because anybody can send it.
+
+**A Head doubts that a node has a session with it**
+
+- from its start and after every handshake, until it accepts the first message under the new session;
+- when it has given up a message to the node: a request that got no answer, or an answer or a notification that got no acknowledgement (sections 2.4 and 2.5);
+- when a protected message has come from an address of the node that belongs to none of its sessions;
+- when the key of the session is used up (section 1.7);
+- when it has accepted nothing from the node for 64 minutes. That finds whatever else can have gone wrong, and costs a node that has nothing to say one question in an hour.
+
+The doubt ends as soon as the Head accepts something from the node after that. Only if the key is used up, it lasts until the next handshake. Whatever the node says then, the Head cannot answer it any more.
+
+**As long as it doubts, it calls.** The first call goes out at once, the next one ten seconds later, and after that each wait is twice as long as the one before, up to 16 minutes. After a handshake the first wait is two minutes, the next one four, and so on, up to 16 as well. If there is another reason while the Head doubts already, one more call goes out at once, and the wait that was running begins anew. The same goes if somebody states an address of the node that the Head did not know. Between two calls to the same node, and between a handshake and a call, there is always a second.
+
+A call goes to every address that the Head knows of the node (section 2.2), once to each. If a protected message that belongs to none of its sessions comes from any other address, one call goes to there. In one second a Head calls no more than ten nodes, and no more than ten other addresses. A second begins with the first call after the last one was over. Many nodes only do what they are told. For them the calls are the only way to a new session, so a Head must not give up.
+
+**The node doubts, too,** that its Head still has the session
+
+- when it has given up a message to the Head, as above. A challenge does not count, because anybody can bring one about with an old request;
+- when it has got a call, or a protected request that belongs to none of its sessions. Then the Head believes in a session that the node does not have;
+- when a handshake has come to nothing after message 3 had gone out. The Head may have ended the session. And while the handshake lasted, the node could not find out. If the session was lost already, this is its chance to show that it works after all.
+
+**Then it asks the Head something under the session.** Any request will do, for example a GET without options, also one that is open already. Like every request in a session it goes to the addresses of section 2.2. The doubt begins at once, or when the handshake that is under way has come to nothing. If the node has accepted nothing from the Head 15 seconds later, **the session is lost,** even if the question could not go out before that. Only if the Head has acknowledged a request by then and still owes its answer, the node waits for what comes of that. Until then no handshake begins, unless the key is used up altogether. With such a key the node does not begin to doubt either, because no question would get through.
+
+**As soon as the node accepts something from the Head, whatever it is, the doubt was wrong,** and a session that was lost by then works again. All calls up to that moment are settled, too. A message that is given up during a doubt, or when the session is lost, is nothing new. One that was given up during a handshake counts when that is over, also if something was accepted in between.
+
+**The Head has more time if it needs more.** If more than 7.5 seconds have passed from the beginning of the last doubt to the next message that the node has accepted, the Head has twice that time from then on instead of the 15 seconds, but two minutes at most. That also holds if the session was lost in between. Otherwise a link with a long way there and back would lose its session with every call.
+
+**The Head answers such a question at once,** even if its application is busy or slow, or does not know what is asked: 4.04 (Not Found) is an answer. It must not wait for anything but its own storage. If a Head never answers, the node takes every session for lost and makes the next one, about once in a minute and a half and without end.
+
+**A question that cannot go out at once,** for example because a number has to be stored first, is tried again after a second, then after two, and so on, up to 64. It is due until the node has accepted something or the session is lost.
+
+**A call gets no answer.** The node remembers that there was one, and what it knows about the address at that moment. A protected request that belongs to none of its sessions is as good as a call in all that follows. The node takes it up when no handshake is under way and it does not doubt already, and not before a minute has passed since the last doubt that was wrong. If the reason for a handshake is not urgent, or if there is none, the node doubts, as above. If it is urgent, the call says that the Head is there, and the next handshake may begin after the shortest wait (section 3.9). While the addresses have their turns (section 3.7), that also holds for the first handshake after them.
+
+**A call from another Head should not count that much.** Whatever a node sends under a session that is lost makes such a Head call. So a node whose own Head is away would begin a handshake about once in a minute, and all of them for nothing.
+
+As far as a node can tell, an address belongs to another Head if message 2 came from there, and then an error to message 3. If message 1 had gone to a single address by the time when message 2 arrived, that one counts as well, because a Head may answer from another address than the one at which it was asked. After a call from such an address the next handshake may begin 15 minutes after the shortest wait. The node remembers this for each of its six addresses, until a handshake succeeds or another address takes the place.
+
+If no error has come, it may have been the right Head. It may have been slow with its storage, or message 4 was lost. So its calls count as those from any other address. But once 16 handshakes with an address have come to nothing in this way, something is wrong there that will not be over soon. Perhaps the storage of the Head has failed. From then on its calls count no more than those of another Head. The node counts these handshakes for each of the six addresses, too.
+
+A forged call therefore costs a request and its answer, once in a minute. Only somebody who can also hold back that answer brings about a handshake, and it does no more than replace the session.
+
+**A call can come from an address that the node does not know yet,** because the Head has another one now. Then the node notes it, and message 1 goes there, too. There are three places for such addresses. Each keeps its place until it has had its chance: until a handshake has sent message 1 there and no message 2 has come from anywhere, or until it had its turn (section 3.7). An error or an acknowledgement is no message 2. After that it stays until another one needs the place. A new address takes the first empty place. If there is none, it takes the first one whose address has had its chance. If there is none of these either, the call counts, but the node does not note where it came from. Another call from an address that has a place changes nothing about it. A handshake that succeeds settles all calls, and the node forgets their addresses.
+
+So three wrong addresses cannot keep the node from hearing of its Head, whoever calls from them. More of them can, if they call all the time. The address of another Head counts, too, and a single computer has enough of them.
+
+A call does not say which Head it is from. A node with several Heads takes it for a call of each of them, because two of them may have exchanged their addresses.
+
+**Each of the two should store where the other one is,** together with the keys: all three addresses of section 2.2, and the two that it has learned in one record. Those must not take the place of the one that it was given, because somebody can have passed on the messages. Whoever does that with many messages changes them many times, so storing them once in a few minutes is enough. After a start each has all three again. With the last one alone, somebody who passes on a single exchange could part the two for good, if both lose their power after that. A Head that knows no address of a node cannot call it, and a node that knows none of its Head has to wait for a call.
+
+**A Head whose own address has changed** should send every node something under its session. Then the nodes know where it is. If it does not, a node finds out with the next call.
+
+**A node should ask its Head something from time to time** if nothing else has shown that the session still works. Every ten minutes is enough where that costs little. If the Head does not know where the node is, only that helps. When the session is lost, there is nothing more to ask, except after a handshake as above.
+
+**A node asks its Head something right after every handshake, and right after a start with a stored session.** The first of these questions tells the Head that the node has the next key (section 3.6). The second one finds out whether the Head was restarted in the meantime. Then the Head answers with a call, and the node knows 15 seconds later what it would otherwise find out only with its next message. For both the node has as much time as for every other request. If it gives them up, it doubts.
+
+### 3.11 What an outsider gets to see
+
+**A Head answers a message that it refuses with an error** (RFC 9528, section 6): 4.00 (Bad Request) with the Content-Format 64 and one of these payloads.
+
+| When | Payload |
+|---|---|
+| Message 1 asks for a suite that the Head does not want | Code 2 and the suites that it supports, for `nona-0` this is `0202` |
+| Anything else about message 1, and everything about message 3 | Code 1 and the text `refused` |
+
+If the Head cannot do its part at the moment, because its cryptography fails or because it has no place or no ID to give, there is no answer. That is nothing that the node could do better, and it repeats its message anyway.
+
+So nobody learns from the answer to message 3 whether the Head knows a key, a handshake or neither. If a request cannot be read, or is not a confirmable POST to this path, there is no answer (section 2.3), and neither is there one if it has a critical option that has no place here (section 3.12). A node sends no error to the Head. It just waits for the right message.
+
+**An error gets no answer.** Another implementation can send one to the Head, in a POST with the ID of the Head in front of it (RFC 9528, Appendix A.2.1). If an ID is followed by an integer and one more item, and by nothing else, that is an error, because no message 3 looks like that. The Head takes no notice of it, whatever its code is, and goes on waiting for message 3.
+
+**An error proves nothing,** because anybody can send one. After message 1 the node goes on as if nothing had come. After message 3 it is as good as an empty acknowledgement (section 3.7), and the calls from its sender count less from then on (section 3.10).
+
+**A Head must not ask for an Echo.** RFC 9528, Appendix A.2, lets it answer message 1 with 4.01 and an Echo option, so that a node has to show that it can be reached at its address. To a node of Nona every answer except 2.04 is an error. It would repeat message 1 without the option, and never get a session.
+
+**What it takes a Head to refuse a message says a little more.** The time can tell whether it knows a key of this name. And a protected message that belongs to none of its sessions is answered with a call. The names and the IDs are random and change with every handshake, so that shows how many nodes a Head has, and when one of them gets another key, but not which one it is.
+
+Somebody who only listens sees the public keys, the two IDs, the sizes and the times. The name of the shared key is encrypted. Somebody who poses as the Head and answers message 1 can read the name, but cannot finish the handshake. The name changes with every handshake.
+
+### 3.12 What is checked, and in which order
+
+The first check that fails decides. A refused message changes nothing, except that a message with a wrong tag is counted, and that after message 3 an error ends the repetition (section 3.7).
+
+A message of the handshake:
+
+| # | Check | Refusal | Message |
+|---|---|---|---|
+| 1 | It has the size of section 3.1 at most | `too-long` | All |
+| 2 | It has the form of [02-session.cddl](02-session.cddl), in the strict form of chapter 0. In message 2 there is something encrypted after a public key of the right size | `malformed` | All |
+| 3 | The method is 4 | `method` | 1 |
+| 4 | The last one of the suites is supported, and none before it | `suite` | 1 |
+| 5 | The public key has the right size (message 1) and passes the check of section 3.3 | `bad-key` | 1, 2 |
+| 6 | What was encrypted has the right form | `bad-content` | 2, 3 |
+| 7 | The ID has at most 7 bytes. In message 2 it is not the node's own | `bad-id` | 1, 2 |
+| 8 | There is a key with this name | `unknown-key` | 3 |
+| 9 | The limit of messages with a wrong tag is not reached (section 3.8) | `worn-out` | 3, 4 |
+| 10 | The tag is right, for one of the keys with this name | `not-authentic` | 3, 4 |
+| 11 | What was protected has the right form | `bad-content` | 3, 4 |
+| 12 | It contains no external authorization data that is critical and unknown | `critical` | All |
+
+External authorization data is critical if its label is negative.
+
+A datagram that arrives at a Head:
+
+| # | Check | Refusal | Answer |
+|---|---|---|---|
+| 1 | It can be read | The names of section 2.1 | None |
+| 2 | It is not protected. Otherwise it belongs to none of the sessions (section 2.2) | `unexpected` | None, but maybe a call |
+| 3 | It is a confirmable POST to the path of section 3.7. Its only other critical options are Uri-Host and Uri-Port | `unexpected` | None |
+| 4 | The payload is a sequence that begins with `f5` or with an ID, and something follows | `malformed` | An error |
+| 5 | What follows an ID is not an error itself (section 3.11) | `error` | None |
+| 6 | It has been accepted before | None. It gets the same answer | Message 2 or 4 |
+| 7 | For message 3: there is a handshake with this ID that waits for it. There is none for an ID that is too long | `unknown-handshake` | An error |
+| 8 | The checks above | Their names | An error |
+| 9 | For message 3: this handshake did not begin before the last one that was accepted from this node, or before the Head knew the node | `too-old` | An error |
+
+A datagram that arrives at a node:
+
+| # | Check | Refusal |
+|---|---|---|
+| 1 | It can be read | The names of section 2.1 |
+| 2 | It is a call, or a protected request that belongs to no session (section 3.10), or an answer to the request that is open, or the first empty acknowledgement of message 3 from where message 2 came from (section 3.7). An answer has no critical option, and a call at most those that a Head allows in the table above | `unexpected` |
+| 3 | The answer is 2.04 | `error` |
+| 4 | The checks above | Their names |
+
+### 3.13 What this does not give
+
+- **A way back after the Head has lost a shared key.** If a Head is brought back from a backup, its shared keys are as old as the backup, and every node that has made a handshake since has a newer one. The two then have to be brought together again over the cable. Until then such a node goes on trying, about every 16 minutes, or a little more often if the Head has several addresses: the Head calls all the time if it knows an address of the node, and otherwise because of the question that the node asks under its old session after each of these handshakes. That costs a battery something. Only if the Head knows no address, and the node has no session, it is once in 64 to 96 minutes. The full handshake with credentials (step 8 of the [roadmap](../docs/roadmap.md#building-the-session-layer)) will be another way.
+- **Resistance against somebody who wants to disturb.** Whoever sees message 1 and answers it faster than the Head makes that handshake fail, and can do so every time. A node without a session then gets none as long as that goes on. A session that works goes on, and the node can use it nearly all the time: such a handshake takes two minutes at most, the waits between them grow, and after each of them the node finds out whether the session still works. But if nobody can replace it, 16,384 forged messages put an end to it. Whoever also acknowledges every request of the node in the name of the Head makes a lost message of every lost datagram, because the node does not repeat it. If one datagram in twenty gets lost, the node can then use its session for four fifths of the time.
+- **A sure way to a Head that has moved, whatever others do.** If the Head has a new address that the node does not know, the node needs a call from there. Four wrong addresses that call all the time can keep it from that (section 3.10), and a single computer has more of them. Then somebody has to state the new address.
+- **Rest for a node without a Head.** Whoever sends it a call every minute makes it try again after every shortest wait, and not less and less often. So it hardly sleeps, and that costs a battery much. A single call in the name of somebody else makes it send a few datagrams there with every handshake, until the Head is back. That is up to 400 in a day, if another Head has an address of the right one.
+- **A way to each other if neither knows where the other one is.** At least one of the two has to know an address where the other one can be reached. Somebody with two addresses who passes on two exchanges can bring this about, unless one of the two was given a right address (section 2.2).
+- **Safety from a thief.** Whoever has the shared key can pose as either of the two nodes. After the first handshake of the thief, the key of the real node is of no use any more, so the theft does not stay hidden. The key before that one is of use to a thief, too, until the Head has erased it (section 3.6).
+- **Secrecy from a quantum computer in every case.** With `nona-0`, somebody who has recorded a handshake, steals the shared key from which it was made, and has such a computer can read what followed. Every shared key is erased after its handshake, so there is not much time for that. The profile `nona-1` closes this gap.
+- **An erased key that is really gone.** What a storage calls erased can still lie in the memory chip. That is up to the port.
+
+### 3.14 Test vectors
+
+- [vectors/02-cryptography.txt](vectors/02-cryptography.txt): also the key exchange on P-256, with the draft's keys, those of the Wycheproof project, and keys that must be refused.
+- [vectors/02-edhoc.txt](vectors/02-edhoc.txt): stories of one or two nodes, message by message. The first one is that of the draft, Appendix B.
+- [vectors/02-handshake.txt](vectors/02-handshake.txt): the same with datagrams, times, stored keys, losses and restarts.

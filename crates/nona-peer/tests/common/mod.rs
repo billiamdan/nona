@@ -46,6 +46,11 @@ impl From<Unreadable> for No {
     }
 }
 
+/// C has no more bits for it either.
+fn topic_of(word: &str) -> u32 {
+    word.parse().expect("a number of 32 bits")
+}
+
 fn number(word: &str) -> u64 {
     word.parse().expect("a number")
 }
@@ -127,17 +132,42 @@ impl Node {
                 let is_for = peer.is_for(from, &unhex(datagram));
                 return Ok(if is_for { "yes" } else { "no" }.into());
             }
+            ["health", _] => {
+                let health = peer.health();
+                return Ok(format!(
+                    "{} {} {} {} {} {} {}",
+                    hex(health.recipient_id),
+                    health.accepted,
+                    health.given_up,
+                    if health.is_worn_out {
+                        "worn-out"
+                    } else if health.is_half_worn {
+                        "half-worn"
+                    } else {
+                        "fresh"
+                    },
+                    match (health.is_promised, health.is_asking, health.is_open) {
+                        (true, ..) => "promised",
+                        (_, true, _) => "asking",
+                        (.., true) => "open",
+                        _ => "quiet",
+                    },
+                    health.seen.map_or("none".into(), |seen| hex(&[seen])),
+                    health.other.map_or("none".into(), |other| hex(&[other])),
+                ));
+            }
             ["rekey", _, ref parameters @ ..] => peer.replace_key(context(parameters)?),
+            ["came-from", _, from] => peer.came_from(address(from).expect("an address")),
             ["ask", _, message] => peer.ask(&Message::read(&unhex(message))?)?,
             ["answer", _, ticket, topic, message] => {
                 let message = unhex(message);
                 let message = Message::read(&message)?;
                 // An application cannot make up a ticket here, as it can in C.
                 let ticket = self.tickets.get(&number(ticket)).ok_or(Refusal::Gone)?;
-                peer.answer(*ticket, number(topic) as u32, &message)?;
+                peer.answer(*ticket, topic_of(topic), &message)?;
             }
             ["tell", _, topic, message] => {
-                let told = peer.tell(number(topic) as u32, &Message::read(&unhex(message))?)?;
+                let told = peer.tell(topic_of(topic), &Message::read(&unhex(message))?)?;
                 return Ok(match told {
                     Told::Sent => "sent".into(),
                     Told::Later => "later".into(),

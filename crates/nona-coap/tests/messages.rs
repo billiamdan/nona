@@ -3,34 +3,15 @@
 //! The test vectors of the specification, what must hold for any message, and the
 //! comparison with the C side.
 
+mod common;
+
 use std::collections::HashMap;
 
+use common::{answer_to_message as answer, describe_message as describe};
 use nona_coap::{Code, Message, Options, Unreadable, WriteError, Writer};
 use nona_testkit::{Random, compare_with_c, hex, setting, unhex, vector_lines};
 
 const VECTORS: &str = include_str!("../../../spec/vectors/02-coap.txt");
-
-/// What a message holds, in the notation of `spec/vectors/README.md`. Every
-/// readable message is also written again from what it holds, which must give
-/// the same bytes.
-fn describe(encoded: &[u8]) -> Result<String, Unreadable> {
-    let message = Message::read(encoded)?;
-    assert_eq!(message.encoded(), encoded);
-    let mut text = format!("is {}", message.code());
-    let mut buffer = vec![0; encoded.len()];
-    let mut writer = Writer::new(&mut buffer, message.code());
-    for option in message.options() {
-        text += &format!(" {}:{}", option.number, hex(option.value));
-        writer.option(option.number, option.value);
-    }
-    if !message.payload().is_empty() {
-        text += &format!(" payload {}", hex(message.payload()));
-    }
-    writer.payload(message.payload());
-    let written = writer.finish().map(|message| message.encoded());
-    assert_eq!(written, Ok(encoded), "the writer reproduces the message");
-    Ok(text)
-}
 
 #[test]
 fn every_vector_has_the_stated_result() {
@@ -39,10 +20,6 @@ fn every_vector_has_the_stated_result() {
         let encoded = question.strip_prefix("message ").expect("a message");
         assert_eq!(answer(&unhex(encoded)), expected, "{line}");
     }
-}
-
-fn answer(encoded: &[u8]) -> String {
-    describe(encoded).unwrap_or_else(|refusal| format!("unreadable {}", refusal.name()))
 }
 
 /// Every message of up to three bytes, and random ones that are nearly right.

@@ -2,7 +2,6 @@
 
 #include "answer.h"
 
-#include <inttypes.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -13,91 +12,11 @@
 
 static const nona_aead AEAD = NONA_AEAD_AES_CCM_16_64_128;
 
-/* The words of a line. Bytes that were read from it are kept until it is done. */
-enum { MAX_WORDS = 12 };
-
-struct line {
-    char *copy;
-    const char *words[MAX_WORDS];
-    size_t count;
-    uint8_t *bytes[MAX_WORDS];
-    const char *whole;
-};
-
-static void fail(const struct line *line, const char *why)
-{
-    fprintf(stderr, "%s: %s\n", why, line->whole);
-    exit(1);
-}
-
-static void split_line(const char *text, struct line *line)
-{
-    *line = (struct line){.whole = text};
-    line->copy = checked(malloc(strlen(text) + 1));
-    strcpy(line->copy, text);
-    for (char *word = strtok(line->copy, " "); word != NULL; word = strtok(NULL, " ")) {
-        if (line->count == MAX_WORDS) {
-            fail(line, "too many words");
-        }
-        line->words[line->count++] = word;
-    }
-}
-
-static void free_line(struct line *line)
-{
-    for (size_t i = 0; i < MAX_WORDS; i++) {
-        free(line->bytes[i]);
-    }
-    free(line->copy);
-}
-
-static nona_bytes bytes_at(struct line *line, size_t i)
-{
-    size_t size = 0;
-    if (line->bytes[i] != NULL || read_hex(line->words[i], &line->bytes[i], &size) == NULL) {
-        fail(line, "not hexadecimal");
-    }
-    return (nona_bytes){line->bytes[i], size};
-}
-
-static uint64_t number_at(const struct line *line, size_t i)
-{
-    char *end;
-    const uint64_t number = strtoull(line->words[i], &end, 10);
-    if (end == line->words[i] || *end != '\0') {
-        fail(line, "not a number");
-    }
-    return number;
-}
-
-static void add_bytes(struct text *answer, nona_bytes bytes)
-{
-    if (bytes.size == 0) {
-        text_add(answer, "-");
-    }
-    text_add_hex(answer, bytes.data, bytes.size);
-}
-
-static void add_number(struct text *answer, uint64_t number)
-{
-    char shown[24];
-    snprintf(shown, sizeof shown, "%" PRIu64, number);
-    text_add(answer, shown);
-}
-
-/* Memory of exactly this size, filled with something that is not zero. */
-static nona_buffer buffer_of(size_t size)
-{
-    nona_buffer buffer = {checked(malloc(size > 0 ? size : 1)), size};
-    memset(buffer.data, 0xa5, size > 0 ? size : 1);
-    return buffer;
-}
-
 /* The borrowed cryptography */
 
 static void answer_hkdf(struct line *line, struct text *answer)
 {
-    nona_buffer output = buffer_of(number_at(line, 4));
+    nona_buffer output = buffer_of(number_up_to(line, 4, MAX_ROOM));
     if (nona_crypto_derive_bytes(NONA_HASH_SHA_256, bytes_at(line, 1), bytes_at(line, 2),
                                  bytes_at(line, 3), output)) {
         add_bytes(answer, (nona_bytes){output.data, output.size});
@@ -150,9 +69,111 @@ static void answer_seal(struct line *line, struct text *answer, nona_key_use use
     nona_crypto_destroy(key);
 }
 
+static void answer_digest(struct line *line, struct text *answer)
+{
+    /* In two parts, so that both ways through the library are taken. */
+    const nona_bytes whole = bytes_at(line, 1);
+    const size_t half = whole.size / 2;
+    const nona_bytes parts[] = {{whole.data, half},
+                                {whole.size > 0 ? whole.data + half : NULL, whole.size - half}};
+    uint8_t digest[NONA_HASH_MAX_SIZE];
+    const nona_buffer place = {digest, nona_hash_size(NONA_HASH_SHA_256)};
+    if (nona_crypto_digest(NONA_HASH_SHA_256, parts, 2, place)) {
+        add_bytes(answer, (nona_bytes){place.data, place.size});
+    } else {
+        text_add(answer, "failed");
+    }
+}
+
+/* Two secrets, one made out of the other, and bytes out of the second one. */
+static void answer_chain(struct line *line, struct text *answer)
+{
+    nona_buffer output = buffer_of(number_up_to(line, 5, MAX_ROOM));
+    nona_secret first, second = 0;
+    if (nona_crypto_extract_bytes(NONA_HASH_SHA_256, bytes_at(line, 1), bytes_at(line, 2),
+                                  &first) &&
+        nona_crypto_expand(NONA_HASH_SHA_256, first, bytes_at(line, 3), &second) &&
+        nona_crypto_expand_bytes(NONA_HASH_SHA_256, second, bytes_at(line, 4), output)) {
+        add_bytes(answer, (nona_bytes){output.data, output.size});
+    } else {
+        text_add(answer, "failed");
+    }
+    nona_crypto_destroy(first);
+    nona_crypto_destroy(second);
+    free(output.data);
+}
+
+/* Shows what can be derived from a shared secret, because it does not come out itself. */
+static void add_shared(struct text *answer, nona_secret shared)
+{
+    static const nona_bytes nothing = {NULL, 0};
+    uint8_t bytes[32];
+    nona_secret secret;
+    if (nona_crypto_extract(NONA_HASH_SHA_256, nothing, shared, &secret) &&
+        nona_crypto_expand_bytes(NONA_HASH_SHA_256, secret, nothing,
+                                 (nona_buffer){bytes, sizeof bytes})) {
+        add_bytes(answer, (nona_bytes){bytes, sizeof bytes});
+    } else {
+        text_add(answer, "failed");
+    }
+    nona_crypto_destroy(secret);
+    nona_crypto_destroy(shared);
+}
+
+/* After a refusal there must be no key, whatever stood there before. */
+static void has_to_be_none(struct text *answer, uint32_t key)
+{
+    if (key != 0) {
+        text_add(answer, "a key and ");
+    }
+}
+
+static void answer_kem(struct line *line, struct text *answer)
+{
+    const nona_kem kem = NONA_KEM_P_256;
+    const nona_kem_facts *facts = nona_kem_facts_of(kem);
+    const char *command = line->words[0];
+    nona_buffer output = buffer_of(facts->public_size);
+    nona_private_key pair = UINT32_MAX;
+    nona_secret shared = UINT32_MAX;
+    nona_key_verdict verdict = NONA_KEY_BAD;
+    if (strcmp(command, "pair") == 0) {
+        if (nona_crypto_make_key_pair(kem, bytes_at(line, 1), &pair, output)) {
+            verdict = NONA_KEY_GOOD;
+            add_bytes(answer, (nona_bytes){output.data, output.size});
+        } else {
+            has_to_be_none(answer, pair);
+        }
+    } else if (strcmp(command, "encapsulate") == 0) {
+        pair = 0;
+        nona_public_key checked;
+        verdict = nona_crypto_check_public_key(kem, bytes_at(line, 1), &checked);
+        if (nona_crypto_encapsulate(&checked, bytes_at(line, 2), output, &shared)) {
+            add_bytes(answer, (nona_bytes){output.data, output.size});
+            text_add(answer, " ");
+            add_shared(answer, shared);
+        } else {
+            has_to_be_none(answer, shared);
+            verdict = verdict == NONA_KEY_GOOD ? NONA_KEY_BAD : verdict; /* the random bytes */
+        }
+    } else if (nona_crypto_make_key_pair(kem, bytes_at(line, 1), &pair, output)) {
+        verdict = nona_crypto_decapsulate(kem, pair, bytes_at(line, 2), &shared);
+        if (verdict == NONA_KEY_GOOD) {
+            add_shared(answer, shared);
+        } else {
+            has_to_be_none(answer, shared);
+        }
+    }
+    if (verdict != NONA_KEY_GOOD) {
+        text_add(answer, verdict == NONA_KEY_BAD ? "refused not-a-key" : "failed");
+    }
+    nona_crypto_destroy(pair);
+    free(output.data);
+}
+
 /* CoAP messages */
 
-static const char *name_of_unreadable(nona_coap_status status)
+const char *name_of_unreadable(nona_coap_status status)
 {
     switch (status) {
     case NONA_COAP_OK: return "ok";
@@ -320,13 +341,33 @@ static const nona_block *block_at(struct line *line, size_t word, nona_block *bl
     return block;
 }
 
+/* The same where there has to be one. */
+static nona_block some_block_at(struct line *line, size_t word, nona_block_status *status)
+{
+    nona_block block = {0};
+    if (block_at(line, word, &block, status) == NULL) {
+        fail(line, "a block is missing");
+    }
+    return block;
+}
+
+/* The size that a node wants for its blocks. nona_block_cut relies on it that there is one. */
+static uint16_t block_size_at(const struct line *line, size_t word)
+{
+    const uint64_t size = number_up_to(line, word, NONA_BLOCK_LARGEST);
+    if (size < 16 || (size & (size - 1)) != 0) {
+        fail(line, "no block has this size");
+    }
+    return (uint16_t)size;
+}
+
 static nona_block_status answer_blocks(struct line *line, struct text *answer)
 {
     const char *command = line->words[0];
     nona_block_status status = NONA_BLOCK_OK;
     nona_block block = {0};
     if (strcmp(command, "block") == 0 && line->count == 2) {
-        block_at(line, 1, &block, &status);
+        block = some_block_at(line, 1, &status);
         if (status == NONA_BLOCK_OK) {
             text_add(answer, "is ");
             add_number(answer, block.number);
@@ -339,7 +380,7 @@ static nona_block_status answer_blocks(struct line *line, struct text *answer)
         nona_part part = {0};
         const nona_block *asked = block_at(line, 3, &block, &status);
         if (status == NONA_BLOCK_OK) {
-            status = nona_block_cut(number_at(line, 1), (uint16_t)number_at(line, 2), asked, &part);
+            status = nona_block_cut(number_at(line, 1), block_size_at(line, 2), asked, &part);
         }
         if (status == NONA_BLOCK_OK) {
             if (part.has_block) {
@@ -353,9 +394,9 @@ static nona_block_status answer_blocks(struct line *line, struct text *answer)
             add_number(answer, part.size);
         }
     } else if (strcmp(command, "after") == 0 && line->count == 3) {
-        nona_block confirmed, next;
-        block_at(line, 1, &block, &status);
-        block_at(line, 2, &confirmed, &status);
+        nona_block next;
+        block = some_block_at(line, 1, &status);
+        const nona_block confirmed = some_block_at(line, 2, &status);
         if (status == NONA_BLOCK_OK) {
             status = nona_block_after(block, confirmed, &next);
         }
@@ -419,6 +460,8 @@ void forget_nodes(void)
     }
     memset(bodies, 0, sizeof bodies);
     forget_peers();
+    forget_edhoc();
+    forget_handshakes();
 }
 
 /* Finds the node with this name, or else a free place. */
@@ -604,7 +647,7 @@ static void answer_story(struct line *line, struct text *answer)
     if (strcmp(command, "reserve") == 0 && line->count == 3) {
         uint64_t number;
         const nona_oscore_status status =
-            nona_oscore_reserve(context, (uint32_t)number_at(line, 2), &number);
+            nona_oscore_reserve(context, number_32_at(line, 2), &number);
         if (status == NONA_OSCORE_OK) {
             add_number(answer, number);
         } else {
@@ -688,12 +731,12 @@ static struct peer *peer_at(const char *name)
     return NULL;
 }
 
-static nona_address address_at(struct line *line, size_t word)
+nona_address address_at(struct line *line, size_t word)
 {
     const nona_bytes bytes = bytes_at(line, word);
     nona_address address = {.size = (uint8_t)bytes.size};
-    if (bytes.size > sizeof address.bytes) {
-        fail(line, "the address is too long");
+    if (bytes.size == 0 || bytes.size > sizeof address.bytes) {
+        fail(line, "not an address");
     }
     memcpy(address.bytes, bytes.data, bytes.size);
     return address;
@@ -729,6 +772,7 @@ static bool is_well(nona_peer_status status, struct text *answer)
 
 static void answer_peer(struct line *line, struct text *answer)
 {
+    static const char *const kinds_of_tokens[] = {"known", "any", NULL};
     struct peer *peer = peer_at(line->words[1]);
     if (peer != NULL) {
         forget_peer(peer);
@@ -739,7 +783,7 @@ static void answer_peer(struct line *line, struct text *answer)
         fail(line, "too many peers, or the name is too long");
     }
     strcpy(peer->name, line->words[1]);
-    const size_t places = number_at(line, 10);
+    const size_t places = number_up_to(line, 10, MAX_ROOM);
     peer->memory = (nona_peer_memory){
         .content = buffer_of(NONA_PEER_CONTENT_SIZE),
         .request = buffer_of(NONA_COAP_MAX_DATAGRAM_SIZE),
@@ -753,9 +797,13 @@ static void answer_peer(struct line *line, struct text *answer)
     const nona_oscore_parameters parameters = parameters_at(line, &id_context);
     const bool has_address = strcmp(line->words[8], "none") != 0;
     const nona_address address = has_address ? address_at(line, 8) : (nona_address){0};
-    const uint16_t first_id = (uint16_t)strtoul(line->words[9], NULL, 16);
+    const char *id = line->words[9];
+    if (strlen(id) > 4 || id[strspn(id, "0123456789abcdef")] != '\0') {
+        fail(line, "not a message ID");
+    }
+    const uint16_t first_id = (uint16_t)strtoul(id, NULL, 16);
     const nona_peer_tokens tokens =
-        strcmp(line->words[11], "any") == 0 ? NONA_PEER_ANY_TOKENS : NONA_PEER_KNOWN_TOKENS;
+        choice_at(line, 11, kinds_of_tokens) == 0 ? NONA_PEER_KNOWN_TOKENS : NONA_PEER_ANY_TOKENS;
     if (is_well(nona_peer_start(&peer->peer, &peer->memory, &parameters, number_at(line, 7),
                                 has_address ? &address : NULL, first_id, tokens),
                 answer)) {
@@ -767,7 +815,7 @@ static void answer_peer(struct line *line, struct text *answer)
 
 static nona_moment moment_at(const struct line *line)
 {
-    return (nona_moment){number_at(line, 2), (uint32_t)number_at(line, 3)};
+    return (nona_moment){number_at(line, 2), number_32_at(line, 3)};
 }
 
 static void add_with_number(struct text *answer, const char *word, uint64_t number)
@@ -853,6 +901,32 @@ static bool answer_transport(struct line *line, struct text *answer)
         text_add(answer, nona_peer_is_for(peer, &from, bytes_at(line, 3)) ? "yes" : "no");
         return true;
     }
+    if (strcmp(command, "health") == 0 && line->count == 2) {
+        nona_peer_health health;
+        nona_peer_get_health(peer, &health);
+        add_bytes(answer, (nona_bytes){health.recipient_id.bytes, health.recipient_id.size});
+        text_add(answer, " ");
+        add_number(answer, health.accepted);
+        text_add(answer, " ");
+        add_number(answer, health.given_up);
+        text_add(answer, health.is_worn_out    ? " worn-out"
+                         : health.is_half_worn ? " half-worn"
+                                               : " fresh");
+        text_add(answer, health.is_promised ? " promised "
+                         : health.is_asking ? " asking "
+                         : health.is_open   ? " open "
+                                            : " quiet ");
+        const nona_address *addresses[] = {&health.seen, &health.other};
+        for (size_t i = 0; i < 2; i++) {
+            text_add(answer, i > 0 ? " " : "");
+            if (addresses[i]->size > 0) {
+                text_add_hex(answer, addresses[i]->bytes, addresses[i]->size);
+            } else {
+                text_add(answer, "none");
+            }
+        }
+        return true;
+    }
     if (strcmp(command, "stored") == 0 && line->count == 4) {
         nona_peer_stored(peer, number_at(line, 3), number_at(line, 2));
     } else if (strcmp(command, "address") == 0 && line->count == 3) {
@@ -865,13 +939,16 @@ static bool answer_transport(struct line *line, struct text *answer)
         nona_bytes id_context;
         const nona_oscore_parameters parameters = parameters_at(line, &id_context);
         status = nona_peer_replace_key(peer, &parameters, number_at(line, 7));
+    } else if (strcmp(command, "came-from") == 0 && line->count == 3) {
+        const nona_address address = address_at(line, 2);
+        nona_peer_came_from(peer, &address);
     } else if (strcmp(command, "ask") == 0 && line->count == 3) {
         status = nona_peer_ask(peer, bytes_at(line, 2));
     } else if (strcmp(command, "answer") == 0 && line->count == 5) {
-        status = nona_peer_answer(peer, number_at(line, 2), (uint32_t)number_at(line, 3),
+        status = nona_peer_answer(peer, number_at(line, 2), number_32_at(line, 3),
                                   bytes_at(line, 4));
     } else if (strcmp(command, "tell") == 0 && line->count == 4) {
-        status = nona_peer_tell(peer, (uint32_t)number_at(line, 2), bytes_at(line, 3));
+        status = nona_peer_tell(peer, number_32_at(line, 2), bytes_at(line, 3));
         well = "sent";
     } else if (strcmp(command, "forget") == 0 && line->count == 3) {
         nona_peer_forget(peer, number_at(line, 2));
@@ -906,6 +983,14 @@ void answer(const char *text, struct text *answer)
         answer_seal(&line, answer, NONA_KEY_PROTECTS);
     } else if (strcmp(command, "unseal") == 0 && line.count == 5) {
         answer_seal(&line, answer, NONA_KEY_OPENS);
+    } else if (strcmp(command, "digest") == 0 && line.count == 2) {
+        answer_digest(&line, answer);
+    } else if (strcmp(command, "chain") == 0 && line.count == 6) {
+        answer_chain(&line, answer);
+    } else if ((strcmp(command, "pair") == 0 && line.count == 2) ||
+               ((strcmp(command, "encapsulate") == 0 || strcmp(command, "decapsulate") == 0) &&
+                line.count == 3)) {
+        answer_kem(&line, answer);
     } else if (strcmp(command, "message") == 0 && line.count == 2) {
         answer_message(&line, answer);
     } else if (strcmp(command, "datagram") == 0 && line.count == 2) {
@@ -916,7 +1001,8 @@ void answer(const char *text, struct text *answer)
             text_add(answer, "refused ");
             text_add(answer, name_of_bad_block(status));
         }
-    } else if (line.count >= 2 && answer_transport(&line, answer)) {
+    } else if (line.count >= 2 && (answer_handshake(&line, answer) || answer_edhoc(&line, answer) ||
+                                   answer_transport(&line, answer))) {
         /* It is done. */
     } else if (strcmp(command, "context") == 0 && line.count == 8) {
         answer_context(&line, answer);

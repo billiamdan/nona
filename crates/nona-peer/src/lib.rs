@@ -98,6 +98,6 @@ mod peer;
 mod refusal;
 mod timing;
 
-pub use peer::{Due, Follow, Key, Peer, Received, Ticket, Tokens, Told};
+pub use peer::{Due, Follow, Health, Key, Peer, Received, Ticket, Tokens, Told};
 pub use refusal::Refusal;
-pub use timing::Moment;
+pub use timing::{Moment, PATIENCE, Repetition, Step};

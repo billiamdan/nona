@@ -8,7 +8,6 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <inttypes.h>
 #include <libgen.h>
 #include <limits.h>
 #include <netinet/in.h>
@@ -45,6 +44,11 @@ nona_address nona_posix_local_address(uint16_t port)
     const struct sockaddr_in ip = {.sin_addr.s_addr = htonl(INADDR_LOOPBACK),
                                    .sin_port = htons(port)};
     return from_socket_address(&ip);
+}
+
+uint16_t nona_posix_port_of(const nona_address *address)
+{
+    return ntohs(to_socket_address(address).sin_port);
 }
 
 int nona_posix_open(uint16_t *port)
@@ -127,22 +131,30 @@ nona_moment nona_posix_moment(void)
     clock_gettime(CLOCK_MONOTONIC, &time);
     /* Rounded up, so that a wait that has just ended is over. */
     moment.now = (uint64_t)time.tv_sec * 1000 + ((uint64_t)time.tv_nsec + 999999) / 1000000;
-    if (getentropy(&moment.random, sizeof moment.random) != 0) {
-        abort(); /* there are always four random bytes */
-    }
+    nona_posix_random((uint8_t *)&moment.random, sizeof moment.random);
     return moment;
 }
 
-bool nona_posix_load(const char *path, uint64_t *number)
+void nona_posix_random(uint8_t *bytes, size_t size)
 {
-    *number = 0;
+    if (getentropy(bytes, size) != 0) {
+        abort(); /* the system always has up to 256 of them */
+    }
+}
+
+bool nona_posix_load(const char *path, char *text, size_t room)
+{
+    text[0] = '\0';
     FILE *file = fopen(path, "r");
     if (file == NULL) {
         return errno == ENOENT;
     }
-    const bool is_read = fscanf(file, "%" SCNu64, number) == 1;
+    const size_t size = fread(text, 1, room, file);
+    const bool is_whole = size < room && !ferror(file);
     fclose(file);
-    return is_read;
+    text[is_whole ? size : 0] = '\0';
+    /* With a zero inside, the caller would take the beginning for all of it. */
+    return size > 0 && strlen(text) == size;
 }
 
 /* Waits until a file or a folder is on the disk, and not only on its way there. */
@@ -158,7 +170,7 @@ static bool reaches_the_disk(int file)
 }
 
 /* Writes a new file and lets it take the place of the old one. One of the two is always whole. */
-bool nona_posix_store(const char *path, uint64_t number)
+bool nona_posix_store(const char *path, const char *text)
 {
     char new_path[PATH_MAX], folder[PATH_MAX];
     if ((size_t)snprintf(new_path, sizeof new_path, "%s.new", path) >= sizeof new_path) {
@@ -169,8 +181,8 @@ bool nona_posix_store(const char *path, uint64_t number)
     if (file == NULL) {
         return false;
     }
-    const bool is_written = fprintf(file, "%" PRIu64 "\n", number) > 0 && fflush(file) == 0 &&
-                            reaches_the_disk(fileno(file));
+    const bool is_written =
+        fputs(text, file) >= 0 && fflush(file) == 0 && reaches_the_disk(fileno(file));
     if (fclose(file) != 0 || !is_written || rename(new_path, path) != 0) {
         return false;
     }

@@ -200,6 +200,16 @@ uint64_t nona_oscore_left(const nona_oscore_context *context);
 nona_oscore_status nona_oscore_has_numbers(const nona_oscore_context *context, uint32_t count);
 
 /*
+ * Whether half of what the key can bear is used up: half of its numbers, or half of the
+ * messages that may turn out not to be authentic. It is time for another key then, while this
+ * one still works.
+ */
+bool nona_oscore_is_half_worn(const nona_oscore_context *context);
+
+/* Whether all of it is used up. Then there can be no request any more, and no answer. */
+bool nona_oscore_is_worn_out(const nona_oscore_context *context);
+
+/*
  * The last Echo value of fewer than NONA_OSCORE_MIN_ECHO_SIZE bytes that came in an
  * answer, or nothing. It is the only one of that size that a request may contain. After
  * a challenge every request has to.

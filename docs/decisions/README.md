@@ -34,6 +34,8 @@ Numbering restarted at 0001 on 12 December 2026. The records 0000 to 0023 of the
 | [0028](0028-two-signatures-on-long-lived-records.md) | Records that outlive a session can carry two signatures. Amends 0017 and 0023 | Accepted |
 | [0030](0030-symmetric-cryptography.md) | RustCrypto on the Head and Mbed TLS on the node supply the symmetric cryptography | Accepted (the libraries), Proposed (the interface and the upkeep) |
 | [0032](0032-proofs-of-the-protocol-code.md) | CBMC and Kani prove the code that runs, and the replay rules hold for every number | Accepted (the tools), Proposed (the method) |
+| [0035](0035-public-key-cryptography.md) | RustCrypto on the Head and Mbed TLS on the node supply P-256 | Accepted (the library on the Head), Proposed (the interface) |
+| [0036](0036-a-fuzzer-for-both-sides.md) | libFuzzer looks for inputs on which one side fails or the two differ | Accepted (the tool), Proposed (the method) |
 
 ## Proposed architecture
 
@@ -50,6 +52,7 @@ Numbering restarted at 0001 on 12 December 2026. The records 0000 to 0023 of the
 | [0029](0029-one-strict-encoding.md) | One strict form of CBOR for everything, and readers refuse the rest | Proposed |
 | [0031](0031-how-nona-uses-oscore.md) | Every message has its own number, a node accepts only rising ones, and a restart needs proof | Proposed |
 | [0033](0033-how-nona-uses-coap.md) | One request at a time, one remembered request, and nothing unprotected decides anything | Proposed |
+| [0034](0034-how-nona-uses-edhoc.md) | Only the node begins a handshake, the old key goes last, and a Head stores no session | Proposed |
 
 ## Adding a record
 

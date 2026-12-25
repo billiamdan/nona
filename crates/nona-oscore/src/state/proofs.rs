@@ -382,6 +382,21 @@ fn numbers_are_asked_for() {
     }
 }
 
+/// A key that is worn out is one for which another number, or another message that is not
+/// authentic, is refused for good. Before that it is half worn.
+#[kani::proof]
+#[kani::unwind(4)]
+fn how_worn_a_key_is() {
+    let (world, state) = World::any();
+    let has_none_left = state.next >= world.limits.messages;
+    assert_eq!(state.has(1) == Err(Refusal::WornOut), has_none_left);
+    let is_refused = has_none_left || state.can_open().is_err();
+    assert_eq!(state.is_worn_out(), is_refused);
+    assert!(state.is_half_worn() || !is_refused);
+    kani::cover!(is_refused && !has_none_left);
+    kani::cover!(state.is_half_worn() && !is_refused);
+}
+
 /// It can also be lost: then this never happens.
 #[kani::proof]
 #[kani::unwind(4)]

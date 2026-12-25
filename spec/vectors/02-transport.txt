@@ -7,6 +7,7 @@
 #   peer NODE SECRET SALT ID_CONTEXT SENDER_ID RECIPIENT_ID STORED ADDRESS MESSAGE_ID PLACES TOKENS = ok
 #   stored NODE NUMBER KEY = ok                    a number is stored now
 #   rekey NODE SECRET SALT ID_CONTEXT SENDER_ID RECIPIENT_ID STORED = ok
+#   came-from NODE ADDRESS = ok                    the last message of the handshake
 #   ask NODE MESSAGE = ok                          the application asks
 #   answer NODE TICKET TOPIC MESSAGE = ok          the application answers
 #   tell NODE TOPIC MESSAGE = sent                 the application says how something is now
@@ -16,6 +17,7 @@
 #   receive NODE TIME RANDOM ADDRESS BYTES = ...   a datagram arrives
 #   poll NODE TIME RANDOM = ...                    what has to be done now
 #   belongs NODE ADDRESS BYTES = yes, or no        whether a datagram is for this conversation
+#   health NODE = ID ACCEPTED GIVEN_UP ...         how the conversation goes under this key
 #
 # Any of them can also end in "refused NAME", and reading in "unreadable NAME".
 # In the stories the address of the head is 0a, that of the node 0b, and 0c is a
@@ -30,15 +32,20 @@ stored head 100 1 = ok
 peer node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 0a 2000 4 known = ok
 poll node 0 0 = store 100 1
 stored node 100 1 = ok
+health head = 01 0 0 fresh quiet none none
 ask head 01b474656d70 = ok
 poll head 0 0 = send 0b 42021000010093090002ff4bbe5e37f9b25494f1c965cd023b
 poll head 0 0 = wait 2000
+health head = 01 0 0 fresh asking none none
 receive node 10 0 0a 42021000010093090002ff4bbe5e37f9b25494f1c965cd023b = request 1 01b474656d70
+health node = 02 1 0 fresh open 0a none
 answer node 1 0 45ff18d7 = ok
 poll node 10 0 = send 0a 624410000100920100ffb2d5343c40b5d260d27c16b1
 poll node 10 0 = idle
+health node = 02 1 0 fresh quiet 0a none
 receive head 20 0 0b 624410000100920100ffb2d5343c40b5d260d27c16b1 = answer 45ff18d7
 poll head 20 0 = idle
+health head = 01 1 0 fresh quiet 0b none
 
 story Figure 18: the request is lost
 peer head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 0b 1000 4 known = ok
@@ -190,10 +197,14 @@ poll head 29999 0 = wait 30000
 poll head 30000 0 = send 0b 42021000010093090002ff4bbe5e37f9b25494f1c965cd023b
 poll head 30000 0 = wait 62000
 poll head 62000 0 = no-answer
+health head = 01 0 1 fresh quiet none none
 poll head 62000 0 = idle
 # Then the next request may go.
 ask head 01b474656d70 = ok
 poll head 62000 0 = send 0b 42021001010193090102ff7511e809a2dd1aa7228cf91a47f6
+# With another key the counts begin again.
+rekey head 505152535455565758595a5b5c5d5e5f - none 02 01 0 = ok
+health head = 01 0 0 fresh quiet none none
 
 story The first wait has up to 3 seconds, and the last time is then 45 seconds after the first
 peer head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 0b 1000 4 known = ok
@@ -1454,6 +1465,7 @@ answer node 2 2 4560ff18d7 = ok
 poll node 110 0 = send 0a 6245100101016101320101ff4567ffacbb2bb76995b370cbbe
 receive head 120 0 0b 6245100101016101320101ff4567ffacbb2bb76995b370cbbe = follow 2 4560ff18d7
 tell node 1 4560ff1801 = sent
+health node = 02 2 0 fresh open 0a none
 poll node 1000 0 = send 0a 4245200001006102320102ff08280ec4a04fb7e57105fd5fb2
 poll node 3000 0 = send 0a 4245200001006102320102ff08280ec4a04fb7e57105fd5fb2
 poll node 7000 0 = send 0a 4245200001006102320102ff08280ec4a04fb7e57105fd5fb2
@@ -1463,6 +1475,7 @@ tell node 2 4560ff1802 = later
 poll node 31000 0 = wait 63000
 # That follow is over. Whether anybody still follows the other one shows when it has news.
 poll node 63000 0 = behind 2
+health node = 02 2 1 fresh quiet 0a none
 tell node 1 4560ff1801 = nobody
 tell node 2 4560ff1802 = sent
 poll node 63000 0 = send 0a 4245200101016103320103ff0474e2e9afef8664468d8ba277
@@ -1487,15 +1500,19 @@ poll head 100 0 = send 0b 42021001010193090102ff7511e809a2dd1aa7228cf91a47f6
 receive node 110 0 0a 42021001010193090102ff7511e809a2dd1aa7228cf91a47f6 = request 2 01b474656d70
 poll node 1110 0 = send 0a 60001001
 answer node 2 0 45ff18d7 = ok
+health node = 02 2 0 fresh open 0a none
 poll node 2000 0 = send 0a 424420000101920101ff45f81863739606ac1efa6ad9
 poll node 4000 0 = send 0a 424420000101920101ff45f81863739606ac1efa6ad9
 poll node 8000 0 = send 0a 424420000101920101ff45f81863739606ac1efa6ad9
 poll node 16000 0 = send 0a 424420000101920101ff45f81863739606ac1efa6ad9
 poll node 32000 0 = send 0a 424420000101920101ff45f81863739606ac1efa6ad9
 poll node 64000 0 = idle
+health node = 02 2 1 fresh quiet 0a none
 # It has nothing to do with the follow. With this one another follow begins, and ends.
 receive head 64000 0 0b 60001001 = nothing
+health head = 01 1 0 fresh promised 0b none
 poll head 94000 0 = no-answer
+health head = 01 1 1 fresh quiet 0b none
 ask head 01605162 = ok
 poll head 94000 0 = send 0b 4205100201026033090202ff60acedc5cccc77a61467f3f6
 receive node 94010 0 0a 4205100201026033090202ff60acedc5cccc77a61467f3f6 = request 3 01605162
@@ -2176,6 +2193,38 @@ poll head 13010 0 = send 0b 42021002010293090202ff6078c8c26adeb5fae32290230f08cd
 receive node 13020 0 0a 60002000 = nothing
 receive node 13020 0 0a 42021002010293090202ff6078c8c26adeb5fae32290230f08cd073b = request 1 01b474656d70d1e464
 
+story A challenge that nobody acknowledges is not counted
+peer head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 0b 1000 4 known = ok
+poll head 0 0 = store 100 1
+stored head 100 1 = ok
+ask head 02b467617465 = ok
+poll head 0 0 = send 0b 42021000010093090002ff48be4d33e0a75bfa80f4e136f5fe
+give-up head = ok
+poll head 0 0 = idle
+ask head 01b474656d70 = ok
+poll head 0 0 = send 0b 42021001010193090102ff7511e809a2dd1aa7228cf91a47f6
+# The node has been started again. Somebody brings it two old requests, one after the other.
+peer node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 100 0a 2000 4 known = ok
+poll node 0 0 = store 200 1
+stored node 200 1 = ok
+receive node 1000 0 0c 42021000010093090002ff48be4d33e0a75bfa80f4e136f5fe = nothing
+poll node 1000 0 = send 0c 624410000100920164ffd8e0cd4f6647c219d747d0f6
+receive node 2000 0 0c 42021001010193090102ff7511e809a2dd1aa7228cf91a47f6 = nothing
+poll node 2000 0 = send 0c 60001001
+poll node 11000 0 = send 0c 424420000101920165ffb6a3f286bf6c4e27152b5eb8
+health node = 02 0 0 fresh open none none
+poll node 13000 0 = send 0c 424420000101920165ffb6a3f286bf6c4e27152b5eb8
+poll node 13000 0 = send 0a 424420000101920165ffb6a3f286bf6c4e27152b5eb8
+poll node 17000 0 = send 0c 424420000101920165ffb6a3f286bf6c4e27152b5eb8
+poll node 17000 0 = send 0a 424420000101920165ffb6a3f286bf6c4e27152b5eb8
+poll node 25000 0 = send 0c 424420000101920165ffb6a3f286bf6c4e27152b5eb8
+poll node 25000 0 = send 0a 424420000101920165ffb6a3f286bf6c4e27152b5eb8
+poll node 41000 0 = send 0c 424420000101920165ffb6a3f286bf6c4e27152b5eb8
+poll node 41000 0 = send 0a 424420000101920165ffb6a3f286bf6c4e27152b5eb8
+poll node 41000 0 = wait 73000
+poll node 73000 0 = idle
+health node = 02 0 0 fresh quiet none none
+
 story One number stays free for the answer that is owed
 peer head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 0b 1000 4 known = ok
 poll head 0 0 = store 100 1
@@ -2716,6 +2765,31 @@ receive node 0 0 0c 4000ffff = nothing
 poll node 0 0 = send 0c 7000ffff
 poll node 0 0 = idle
 
+story An answer that belongs to another conversation gets no reset
+peer head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 0b 1000 4 known = ok
+poll head 0 0 = store 100 1
+stored head 100 1 = ok
+# The token begins with an ID that is not the one of this conversation. Whoever sends that believes in a session that is not there.
+belongs head 0b 4245600003006101320101ff49a8792fe0b087447a49e11139 = no
+receive head 10 0 0b 4245600003006101320101ff49a8792fe0b087447a49e11139 = refused unexpected
+poll head 10 0 = idle
+# Without protection it belongs to no conversation, whatever its token is.
+belongs head 0b 424560000100ff01 = no
+receive head 10 0 0b 424560000100ff01 = refused unexpected
+poll head 10 0 = idle
+# This one belongs here, but nobody waits for it.
+belongs head 0b 4245600001006101320101ff49a8792fe0b087447a49e11139 = yes
+receive head 10 0 0b 4245600001006101320101ff49a8792fe0b087447a49e11139 = refused unexpected
+poll head 10 0 = send 0b 70006000
+poll head 10 0 = idle
+# So does this one, although no request can have a token without a number. The next one has none at all.
+belongs head 0b 41456001016101320101ff49a8792fe0b087447a49e11139 = yes
+receive head 10 0 0b 41456001016101320101ff49a8792fe0b087447a49e11139 = refused unexpected
+poll head 10 0 = send 0b 70006001
+belongs head 0b 404560026101320101ff49a8792fe0b087447a49e11139 = no
+receive head 10 0 0b 404560026101320101ff49a8792fe0b087447a49e11139 = refused unexpected
+poll head 10 0 = idle
+
 story A forged acknowledgement
 peer head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 0b 1000 4 known = ok
 poll head 0 0 = store 100 1
@@ -3209,9 +3283,11 @@ stored node 100 1 = ok
 ask node 01605474656d70 = ok
 poll node 0 0 = send 0a 4205200002006033090001fff64a789fe909c9f5fc87a6170e20bd
 receive head 10 0 0c 4205200002006033090001fff64a789fe909c9f5fc87a6170e20bd = request 1 01605474656d70
+health head = 01 1 0 fresh open 0c none
 poll head 1010 0 = send 0c 60002000
 poll node 2000 0 = send 0a 4205200002006033090001fff64a789fe909c9f5fc87a6170e20bd
 receive head 2010 0 0b 4205200002006033090001fff64a789fe909c9f5fc87a6170e20bd = nothing
+health head = 01 1 0 fresh open 0c 0b
 answer head 1 7 4560ff18d7 = ok
 poll head 2020 0 = send 0b 62452000020060320100ff0f6ad54a43c4ae96ab93b2739c
 poll head 2020 0 = send 0c 42451000020060320100ff0f6ad54a43c4ae96ab93b2739c
@@ -3568,7 +3644,8 @@ belongs other-head 0c 4245600003006101320101ff49a8792fe0b087447a49e11139 = yes
 belongs head 0c 4245600003006101320101ff49a8792fe0b087447a49e11139 = no
 receive other-head 110 0 0c 4245600003006101320101ff49a8792fe0b087447a49e11139 = news 1 4560ff18d8
 poll other-head 110 0 = send 0c 60006000
-belongs other-head 0d 62455000030060320100ff323f75e66f74b1a223b463b36d = no
+# It still names that conversation, although nobody waits for it any more.
+belongs other-head 0d 62455000030060320100ff323f75e66f74b1a223b463b36d = yes
 # An acknowledgement or a reset has the message ID of something that is under way, and comes from where that went. A ping is only an address.
 belongs head 0b 60001000 = yes
 belongs head 0b 70001000 = no
@@ -3606,9 +3683,13 @@ ask head 01b474656d70 = ok
 poll head 100 0 = send 0b 42021001010193090102ff7511e809a2dd1aa7228cf91a47f6
 receive node 110 0 0a 42021001010193090102ff7511e809a2dd1aa7228cf91a47f6 = request 2 01b474656d70
 tell node 7 4560ff18d8 = sent
+health node = 02 2 0 fresh open 0a none
 poll node 110 0 = send 0a 4245200001006101320101ff4567ffacb48b668961d8c4b44c
 rekey head 505152535455565758595a5b5c5d5e5f - none 02 01 0 = ok
 rekey node 505152535455565758595a5b5c5d5e5f - none 01 02 0 = ok
+# What was counted under the old key does not count any more.
+health head = 01 0 0 fresh quiet 0b none
+health node = 02 0 0 fresh quiet 0a none
 # The first number has to be stored. Then the head hears what is over.
 poll head 200 0 = store 100 2
 stored head 100 2 = ok
@@ -3782,6 +3863,30 @@ receive head 60 0 0b 624410010100920132ff4f76974b5f493be698cb0a9b = nothing
 poll head 60 0 = send 0b 42021002010193090102ffca41a43a019e785a92e7030591d0b5c057
 receive node 70 0 0a 42021002010193090102ffca41a43a019e785a92e7030591d0b5c057 = request 1 01b474656d70d1e432
 
+story After a handshake a request goes to where its last message came from
+peer node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 0a 2000 4 known = ok
+poll node 0 0 = store 100 1
+stored node 100 1 = ok
+peer head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 0b 1000 4 known = ok
+poll head 0 0 = store 100 1
+stored head 100 1 = ok
+ask head 01b474656d70 = ok
+poll head 0 0 = send 0b 42021000010093090002ff4bbe5e37f9b25494f1c965cd023b
+receive node 10 0 0a 42021000010093090002ff4bbe5e37f9b25494f1c965cd023b = request 1 01b474656d70
+rekey node 505152535455565758595a5b5c5d5e5f - none 01 02 0 = ok
+came-from node 0d = ok
+health node = 02 0 0 fresh quiet 0d 0a
+poll node 20 0 = store 100 2
+stored node 100 2 = ok
+ask node 01b474656d70 = ok
+poll node 20 0 = send 0d 42022000020093090001ffd1632363b33a7d6c2aa0034b9739
+poll node 2020 0 = send 0d 42022000020093090001ffd1632363b33a7d6c2aa0034b9739
+poll node 2020 0 = send 0a 42022000020093090001ffd1632363b33a7d6c2aa0034b9739
+poll node 2020 0 = wait 6020
+# With the key alone, nobody has said that the other node is somewhere else.
+rekey node 606162636465666768696a6b6c6d6e6f - none 01 02 0 = ok
+health node = 02 0 0 fresh quiet 0d 0a
+
 story Numbers are stored ahead
 peer node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 0a 2000 4 known = ok
 peer head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 0 0b 1000 4 known = ok
@@ -3820,6 +3925,34 @@ stored node 100 1 = ok
 poll node 0 0 = idle
 stored node 180 1 = ok
 poll node 0 0 = idle
+
+# The same with the first session. The address that the node was given is another one.
+peer node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 0a 2000 4 known = ok
+came-from node 0d = ok
+health node = 02 0 0 fresh quiet 0d none
+poll node 0 0 = store 100 1
+stored node 100 1 = ok
+ask node 01b474656d70 = ok
+poll node 0 0 = send 0d 42022000020093090001fff69e588ee114eeaff4bab88b8079
+poll node 2000 0 = send 0d 42022000020093090001fff69e588ee114eeaff4bab88b8079
+poll node 2000 0 = send 0a 42022000020093090001fff69e588ee114eeaff4bab88b8079
+
+story Half of a key is used up
+peer head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 524287 0b 1000 4 known = ok
+poll head 0 0 = store 524387 1
+stored head 524387 1 = ok
+health head = 01 0 0 fresh quiet none none
+ask head 01b474656d70 = ok
+health head = 01 0 0 half-worn asking none none
+rekey head 505152535455565758595a5b5c5d5e5f - none 02 01 0 = ok
+health head = 01 0 0 fresh quiet none none
+# With the last number everything is used up.
+peer head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 1048575 0b 1000 4 known = ok
+poll head 0 0 = store 1048576 1
+stored head 1048576 1 = ok
+health head = 01 0 0 half-worn quiet none none
+ask head 01b474656d70 = ok
+health head = 01 0 0 worn-out asking none none
 
 story The end of a key
 peer head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 1048574 0b 1000 4 known = ok
@@ -4024,4 +4157,4 @@ poll node 210 0 = send 0a 624400000102920102ff08b7e90bc627f479d0a3081e
 receive head 220 0 0b 624400000102920102ff08b7e90bc627f479d0a3081e = answer 45ff18d7
 
 # The number of cases above.
-cases 3619
+cases 3730

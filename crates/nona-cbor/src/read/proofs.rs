@@ -59,6 +59,36 @@ pub fn any_item<'a: 'a>(input: &'a [u8]) -> Result<Item<'a>, Refusal> {
     })
 }
 
+/// Stands in for [`Items::read`] in the same way.
+pub fn any_sequence<'a: 'a>(input: &'a [u8]) -> Result<Items<'a>, Refusal> {
+    if kani::any() {
+        return Err(Refusal::NotAllowed);
+    }
+    Ok(Items { rest: input })
+}
+
+/// Stands in for the next one of [`Items`]. It takes any number of bytes, one at least, and
+/// holds an integer, the end of these bytes, or something else.
+pub fn any_next<'a: 'a>(items: &mut Items<'a>) -> Option<Item<'a>> {
+    let size: usize = kani::any();
+    kani::assume(size > 0);
+    let (encoded, rest) = items.rest.split_at_checked(size)?;
+    items.rest = rest;
+    let content = encoded
+        .get(kani::any()..)
+        .filter(|c| c.len() < encoded.len());
+    let value = match (kani::any(), content) {
+        (0_u8, _) => Value::Int(kani::any()),
+        (1, Some(content)) => Value::Bytes(content),
+        (2, Some(content)) => Value::Array(Items { rest: content }),
+        _ => Value::Bool(kani::any()),
+    };
+    Some(Item {
+        encoded: Encoded(encoded),
+        value,
+    })
+}
+
 // What stands in for each part
 
 fn any_one(input: &[u8], levels: usize, _: bool) -> Result<(Item<'_>, &[u8]), Refusal> {

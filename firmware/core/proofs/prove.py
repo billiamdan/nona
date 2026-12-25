@@ -82,8 +82,56 @@ def about_a_peer(name: str, solver: str = "minisat2", as_it_is: str = "") -> Ste
         ),
         other_turns="model_same_address.0:24,model_same_token.0:9,token_of.0:9,token_of.1:9"
         ",silence_after.0:5,step_silence_after.0:5,asks_to_stop.0:4,is_id_and_number.0:9"
-        ",memcmp.0:9,address_at.0:4,send_message.0:4,next_place.0:4",
+        ",memcmp.0:9,address_at.0:4,send_message.0:4,next_place.0:4,is_named_here.0:9",
         solver=solver,
+    )
+
+
+def is_the_end_of(items: str) -> tuple[str, ...]:
+    """What is left of these items ends where all of them end."""
+    first = f"__CPROVER_loop_entry({items}.data)"
+    size = f"__CPROVER_loop_entry({items}.size)"
+    return (
+        f"__CPROVER_same_object({items}.data, {first})",
+        f"{items}.size <= {size}",
+        f"(unsigned long){items}.data + {items}.size == (unsigned long){first} + {size}",
+    )
+
+
+def about_a_handshake(name: str) -> Step:
+    """One call in a handshake. The parts with a loop of their own are proved by themselves."""
+    parts = ("read_data", "read_suites", "apply_keystream", "same")
+    return Step(name, models=parts, solver="minisat2")
+
+
+def about_an_exchange(name: str, more_turns: str = "", solver: str = "minisat2") -> Step:
+    """One call of a node or of a Head, which has two places and two nodes."""
+    of_coap = ("read_datagram", "find", "unknown_critical")
+    return Step(
+        name,
+        models=(
+            *("is_path", "write_datagram", "spread", "take_step", "address_at", "same_address"),
+            *(f"nona_coap_{f}" for f in of_coap),
+        ),
+        other_turns="memcmp.0:33,model_same_address.0:24,send_request.0:7,send_request.1:4"
+        ",take_result.0:5,find_key.0:5,receive_1.0:4,leave_out_copies.0:6,leave_out_copies.1:7"
+        ",list_places.0:4,is_among.0:7,pass_turn.0:7,begin_turns.0:7,first_place.0:7"
+        ",note_caller.0:4,send_call.0:4,head_holds.0:4,check_places.0:4,step_node_poll.0:4"
+        ",check_whether_called.0:7,check_whether_called.1:4,check_whether_called.2:4"
+        ",check_whether_called.3:4,check_pace.0:7,receive_at_head.0:4,receive_at_head.1:4"
+        ",begin_head_with.2:4"
+        ",check_in_vain.0:7,is_in_vain.0:7,led_nowhere.0:7,node_holds.0:7,step_node_stored.0:7"
+        ",check_call.0:4,check_call.1:4,check_call.2:4" + more_turns,
+        solver=solver,
+    )
+
+
+def about_places(name: str, more_turns: str) -> Step:
+    """A part of a node that looks at all six places at which its Head may be."""
+    return Step(
+        name,
+        other_turns="leave_out_copies.0:6,leave_out_copies.1:7,list_places.0:4,is_among.0:7"
+        ",pass_turn.0:7,begin_turns.0:7,first_place.0:7," + more_turns,
     )
 
 
@@ -259,7 +307,122 @@ PROOFS = (
             Step("write"),
             Step("stored"),
             Step("has_numbers"),
+            Step("wear"),
         ),
+    ),
+    Proof(
+        name="edhoc",
+        turns=10,
+        steps=(
+            about_a_handshake("begin"),
+            about_a_handshake("receive_1"),
+            about_a_handshake("answer_1"),
+            about_a_handshake("receive_2"),
+            about_a_handshake("answer_2"),
+            about_a_handshake("receive_3"),
+            about_a_handshake("accept_3"),
+            about_a_handshake("answer_3"),
+            about_a_handshake("receive_4"),
+            about_a_handshake("export"),
+            about_a_handshake("stop"),
+            about_a_handshake("put_short"),
+            Step("read_data", loops=True),
+            Step("read_suites", loops=True),
+            Step("apply_keystream", other_turns="apply_keystream.0:129"),
+        ),
+        loops={
+            "read_data.0": Loop(
+                always=is_the_end_of("items"),
+                changes="items, item, may_have_value, *is_critical",
+                shrinks="items.size",
+                names={
+                    "items": "items",
+                    "is_critical": "is_critical",
+                    "item": "1::item",
+                    "may_have_value": "1::may_have_value",
+                },
+            ),
+            "read_suites.0": Loop(
+                always=(
+                    *is_the_end_of("list"),
+                    "count <= __CPROVER_loop_entry(list.size)",
+                    "count + list.size <= __CPROVER_loop_entry(list.size)",
+                ),
+                changes="list, item, suite, count, is_before, is_last",
+                shrinks="list.size",
+                names={
+                    "item": "item",
+                    "suite": "1::suite",
+                    "list": "1::list",
+                    "count": "1::count",
+                    "is_before": "1::is_before",
+                    "is_last": "1::is_last",
+                },
+            ),
+        },
+    ),
+    Proof(
+        name="handshake",
+        sources=("src/coap.c",),
+        turns=3,
+        steps=(
+            about_an_exchange("node_start"),
+            about_an_exchange("node_stop"),
+            about_an_exchange("node_set_address"),
+            about_an_exchange("node_asked"),
+            about_an_exchange("node_begin"),
+            about_an_exchange("node_receive_request", solver="cadical"),
+            about_an_exchange("node_receive_answer", solver="cadical"),
+            about_an_exchange("node_stored"),
+            about_an_exchange("node_poll"),
+            about_an_exchange("head_start"),
+            about_an_exchange("head_stop"),
+            about_an_exchange("head_add"),
+            about_an_exchange("head_remove"),
+            about_an_exchange("head_set_address"),
+            about_an_exchange("head_look_at", solver="cadical"),
+            about_an_exchange("hear_of_lost_session"),
+            about_an_exchange("head_receive_1", solver="cadical"),
+            about_an_exchange("head_receive_3"),
+            about_an_exchange("head_refuse_3"),
+            about_an_exchange(
+                "choose_place",
+                ",choose_place.0:5" + "".join(f",step_choose_place.{i}:5" for i in range(4)),
+            ),
+            about_an_exchange("find_key", ",step_find_key.0:5"),
+            about_an_exchange("is_taken"),
+            about_an_exchange("head_stored"),
+            about_an_exchange("head_poll"),
+            Step("write_datagram", models=("nona_coap_finish",), other_turns="strlen.0:12"),
+            Step("spread"),
+            about_places("address_at", "step_address_at.0:7"),
+            about_places("send_request", "send_request.0:8,send_request.1:4,next_place.0:7"),
+            about_places("leave_out_copies", "step_leave_out_copies.0:7,step_leave_out_copies.1:7"),
+            about_places(
+                "turns",
+                "step_turns.0:7,step_turns.1:7,step_turns.2:7,step_turns.3:7,place_behind.0:7",
+            ),
+            about_places("first_place", "step_first_place.0:7,step_first_place.1:7"),
+            Step("is_path", models=("nona_coap_next", "strlen", "memcmp"), loops=True),
+        ),
+        loops={
+            "is_path.0": Loop(
+                always=(*is_the_end_of("options.left"), "segments <= 2"),
+                changes="options, option, segments",
+                shrinks="options.left.size",
+                names={
+                    "options": "options",
+                    "option": "1::option",
+                    "segments": "1::segments",
+                },
+            ),
+        },
+    ),
+    Proof(
+        name="purposes",
+        sources=("src/cbor.c",),
+        turns=10,
+        steps=(Step("write_info", models=("nona_cbor_finish_sequence",)),),
     ),
     Proof(
         name="peer",
@@ -271,6 +434,7 @@ PROOFS = (
             about_a_peer("replace_key"),
             about_a_peer("stored"),
             about_a_peer("set_address"),
+            about_a_peer("came_from"),
             about_a_peer("ask"),
             about_a_peer("give_up"),
             about_a_peer("answer"),
@@ -279,6 +443,7 @@ PROOFS = (
             about_a_peer("silence_after", solver="cadical"),
             about_a_peer("receive"),
             about_a_peer("is_for"),
+            about_a_peer("get_health"),
             about_a_peer("receive_empty"),
             about_a_peer("receive_request"),
             about_a_peer("receive_copy"),

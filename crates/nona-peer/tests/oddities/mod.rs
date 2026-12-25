@@ -61,7 +61,11 @@ fn context(key: u32, ids: [u8; 2], stored: u64) -> Context {
 impl Oddities {
     /// Lets this many odd things happen to a node.
     pub fn new(seed: u64, steps: usize) -> Self {
-        let mut random = Random::new(seed);
+        Self::with(Random::new(seed), steps)
+    }
+
+    /// The same with choices that somebody else may have made.
+    pub fn with(mut random: Random, steps: usize) -> Self {
         let key = random.number() as u32;
         let storage = *random.choose(&[0, 0, 0, 100, 70_000, (1 << 20) - 30]);
         let mut oddities = Oddities {
@@ -163,6 +167,9 @@ impl Oddities {
     }
 
     fn next(&mut self) {
+        if self.random.one_in(8) {
+            self.step("health n".into());
+        }
         match self.random.below(100) {
             96 | 97 if !self.random.one_in(4) => self.request(),
             0..=29 => self.request(),
@@ -221,6 +228,10 @@ impl Oddities {
                 self.storage = *self.random.choose(&[0, 0, 300]);
                 let (key, storage) = (self.key, self.storage);
                 self.step(format!("rekey n {key:032x} - none 01 02 {storage}"));
+                if self.random.one_in(2) {
+                    let from = *self.random.choose(&["0a", "0c", "0d"]);
+                    self.step(format!("came-from n {from}"));
+                }
                 if self.random.one_in(2) {
                     self.partner = context(key, [2, 1], 0);
                 }

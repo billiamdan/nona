@@ -284,8 +284,11 @@ static void test_without_a_key(void)
     nona_oscore_parameters bad = parameters_of(true);
     bad.recipient_id = bad.sender_id;
     CHECK(nona_peer_ask(&head.peer, GET) == NONA_PEER_OK);
+    nona_peer_health health;
+    CHECK(nona_peer_get_health(&head.peer, &health) && health.is_asking);
     CHECK(nona_peer_replace_key(&head.peer, &bad, 0) ==
           NONA_PEER_OSCORE + NONA_OSCORE_BAD_PARAMETER);
+    CHECK(!nona_peer_get_health(&head.peer, &health));
     nona_peer_due due;
     nona_peer_poll(&head.peer, START, &due);
     CHECK(due.kind == NONA_PEER_NO_ANSWER);

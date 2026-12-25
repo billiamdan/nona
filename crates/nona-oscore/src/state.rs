@@ -115,6 +115,17 @@ impl State {
         self.stored.saturating_sub(self.next)
     }
 
+    /// Whether half of what the key can bear is used up: half of its numbers, or half of the
+    /// messages that may fail.
+    pub(crate) fn is_half_worn(&self) -> bool {
+        self.next >= self.limits.messages / 2 || self.failures >= self.limits.failures / 2
+    }
+
+    /// Whether all of it is: there is no number left, or too many messages have failed.
+    pub(crate) fn is_worn_out(&self) -> bool {
+        self.next >= self.limits.messages || self.failures >= self.limits.failures
+    }
+
     /// The next message is about to be protected, so its number is used up.
     pub(crate) fn use_next(&mut self) {
         self.next = self.next.saturating_add(1);

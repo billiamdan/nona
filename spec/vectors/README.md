@@ -5,12 +5,14 @@ Files that both implementations must agree with, byte for byte: the Rust Head in
 | File | Chapter | What it holds |
 |---|---|---|
 | [00-encoding.txt](00-encoding.txt) | [0, section 1](../00-conventions.md) | About 400 messages in and outside the strict form: every example of RFC 8949, Appendices A and F; one value in every encoding CBOR allows; structures of OSCORE, EDHOC and CWT; and the edges of Nona's own rules |
-| [02-cryptography.txt](02-cryptography.txt) | [2, section 1.1](../02-session.md) | The borrowed algorithms: the vectors of RFC 5869, RFC 3610 and NIST, the key derivations of RFC 8613, and ciphertexts with one bit changed |
+| [02-cryptography.txt](02-cryptography.txt) | [2, sections 1.1 and 3.3](../02-session.md) | The borrowed algorithms: the vectors of RFC 5869, RFC 3610 and NIST, the key derivations of RFC 8613, and ciphertexts with one bit changed. Then the key exchange on P-256, with the cases of Wycheproof and public keys that are none |
 | [02-coap.txt](02-coap.txt) | [2, section 1.9](../02-session.md) | CoAP messages without their transport header, readable and not |
 | [02-oscore.txt](02-oscore.txt) | [2, section 1](../02-session.md) | Stories of one or two nodes: those of RFC 8613, Appendix C, then hostile messages, restarts and limits |
 | [02-datagrams.txt](02-datagrams.txt) | [2, section 2.1](../02-session.md) | CoAP messages with their header, readable and not, those of RFC 7252 and RFC 7641 among them |
 | [02-blocks.txt](02-blocks.txt) | [2, section 2.8](../02-session.md) | Large bodies: the Block options, cutting a body and putting one together, with the examples of RFC 7959 |
 | [02-transport.txt](02-transport.txt) | [2, section 2](../02-session.md) | Stories of one or two nodes, datagram by datagram: those of the figures in RFC 7252, Appendix A, then losses, restarts, hostile messages and a new key |
+| [02-edhoc.txt](02-edhoc.txt) | [2, sections 3.1 to 3.5](../02-session.md) | Handshakes message by message: that of the draft for shared keys, Appendix B, then hostile messages, IDs of every kind and limits |
+| [02-handshake.txt](02-handshake.txt) | [2, sections 3.6 to 3.12](../02-session.md) | A node and its Head, datagram by datagram: losses, storage that fails, calls, the pace, places that are taken, and strangers |
 
 In every file a line that begins with `#` is a comment, bytes are in hexadecimal, and `-` stands for no bytes. The last line, `cases` and a number, says how many cases there are, so that a test notices when it skipped one.
 
@@ -40,11 +42,18 @@ One case per line again: something to do, ` = `, and what comes out. A refusal h
 
 ```text
 hkdf SALT SECRET INFO SIZE = BYTES
+chain SALT SECRET INFO INFO SIZE = BYTES
+digest BYTES = BYTES
 seal KEY NONCE AAD PLAINTEXT = BYTES
 unseal KEY NONCE AAD CIPHERTEXT = is PLAINTEXT
+pair RANDOM = PUBLIC
+encapsulate PUBLIC RANDOM = CIPHERTEXT BYTES
+decapsulate RANDOM CIPHERTEXT = BYTES
 message BYTES = is CODE OPTIONS PAYLOAD
 datagram BYTES = is TYPE ID TOKEN CODE OPTIONS PAYLOAD
 ```
+
+`chain` is `hkdf` with one step more: the first INFO makes another secret, and the second one makes the bytes from that. In the lines with a key exchange RANDOM is what a private key is made from, and PUBLIC is the x-coordinate of a point on P-256. CIPHERTEXT is the answer to it, which here is another public key. No implementation gives the shared secret away. So BYTES are 32 bytes that HKDF makes from it, without a salt and with an empty INFO.
 
 A message is written as its code, `0.01` for example, then each option as its number, a colon and its value, then the word `payload` and the payload if there is one. A datagram has its type in front of that (`con`, `non`, `ack` or `rst`), its message ID in hexadecimal, and its token.
 
@@ -81,6 +90,7 @@ In `02-transport.txt` a node has a security context as above and everything of s
 | `stored NODE NUMBER KEY` | It learns that this number is stored for this key. The keys count from 1 | `ok` |
 | `address NODE ADDRESS` | It is given another address of the other node, or `none` | `ok` |
 | `rekey NODE SECRET SALT ID_CONTEXT SENDER_ID RECIPIENT_ID STORED` | It replaces the key | `ok` |
+| `came-from NODE ADDRESS` | It learns where the last message of the handshake came from that has made the present key | `ok` |
 | `ask NODE MESSAGE` | Its application asks something | `ok` |
 | `give-up NODE` | Its application does not want to wait for the answer any more | `ok` |
 | `answer NODE TICKET TOPIC MESSAGE` | Its application answers the request with this ticket. TOPIC is a number for the resource, and only matters if a follow begins with this answer | `ok` |
@@ -89,6 +99,7 @@ In `02-transport.txt` a node has a security context as above and everything of s
 | `receive NODE TIME RANDOM ADDRESS BYTES` | A datagram arrives from this address | See below |
 | `poll NODE TIME RANDOM` | It is asked what has to be done now | See below |
 | `belongs NODE ADDRESS BYTES` | It is asked whether a datagram from this address is for this conversation. That changes nothing | `yes` or `no` |
+| `health NODE` | It is asked how the conversation goes under the present key. That changes nothing, either | Seven words, see below |
 
 When a datagram arrives, the application gets one of these:
 
@@ -101,6 +112,16 @@ When a datagram arrives, the application gets one of these:
 | `end FOLLOW MESSAGE` | An answer that ends a follow |
 | `restarted` | Its request ends with a challenge, and nobody knows whether it was carried out |
 | `nothing` | The datagram is good, and there is nothing in it for the application |
+
+`health` gives seven words:
+
+1. The Recipient ID of the node.
+2. How many messages of the other one it has accepted under this key.
+3. How many of its own it has given up. A challenge does not count.
+4. `worn-out` if a limit of section 1.7 is reached, `half-worn` if half of one is, and otherwise `fresh`.
+5. `asking` if a request of its own is open, or `promised` if that was acknowledged and only the answer is missing. `open` if anything else is under way, such as a request without an answer or a message without its acknowledgement. Otherwise `quiet`.
+6. The address where the last accepted message came from, or `none`.
+7. The other address that the node has learned (section 2.2), or `none`.
 
 `poll` gives one thing at a time, and is asked again until it gives `wait` or `idle`. The first one in this order that applies comes out:
 
@@ -117,15 +138,77 @@ If an answer or a notification is given up, nothing comes out for that, and the 
 
 A message that is repeated comes out once for each address. First comes the one to which a new message of its kind would go (section 2.2), then that of the last accepted message, the one that the node was given, and the last other one.
 
+In `02-edhoc.txt` a node is one end of a handshake, with the messages of EDHOC and nothing around them. After `wants` comes the ID that the other node wants to have. NAME and KEY are those of a shared key, and the two credentials are that of the node which began and that of the other one, in this order.
+
+| Line | What the node does | What comes out |
+|---|---|---|
+| `begin NODE ID RANDOM` | It begins and wants to have this ID. RANDOM makes its key pair | Message 1 |
+| `message-1 NODE BYTES` | It receives message 1 | `wants ID` |
+| `answer-1 NODE ID RANDOM` | It wants to have this ID, and answers | Message 2 |
+| `message-2 NODE BYTES` | It receives message 2 | `wants ID` |
+| `answer-2 NODE NAME KEY CREDENTIAL CREDENTIAL` | It answers with this shared key | Message 3 |
+| `message-3 NODE BYTES` | It receives message 3 | `names NAME`, the name of the shared key |
+| `accept-3 NODE NAME KEY CREDENTIAL CREDENTIAL` | It tries this key | `ok` |
+| `answer-3 NODE` | It answers | Message 4 |
+| `message-4 NODE BYTES` | It receives message 4 | `ok` |
+| `export NODE LABEL CONTEXT SIZE` | It derives something from the handshake that is over | The bytes |
+
+In `02-handshake.txt` there are two kinds of names. NODE begins handshakes, and HEAD answers them. NUMBER stands for one of the nodes that a Head knows. TICKET counts from 1 what a Head wants to have stored. TIME is in milliseconds. SESSION is what `health` gives for the present session, the seven words from above. At a node it can be `none`, and what it says at the first look is only the beginning: a node that starts with `0b 7 0` has not accepted anything new.
+
+Three refusals have to do with the caller and not with a message. `failed`: the random bytes are no private key, or a Head has no place or no free ID. `busy`: a handshake is under way. `bad-parameter`: a key, a name, an ID or a credential cannot be used, or the node knows no address, or the Head has a node with this number already. Whether an ID is free is up to the caller of `node-begin`, and nobody checks it.
+
+| Line | What happens at a node | What comes out |
+|---|---|---|
+| `node NODE GIVEN SEEN OTHER CREDENTIAL CREDENTIAL LONGEST_SESSION LONGEST_SILENCE` | It starts. GIVEN is the address of the Head that somebody has stated, SEEN the one from which its last message came, and OTHER the other one that the node has learned (section 2.2). Each can be `none`. The credentials are its own and that of the Head. After the first of the two times a session gets another key, and after the second one without a word from the Head it asks something. 0 stands for never | `ok` |
+| `node-poll NODE TIME RANDOM SESSION` | It is asked what has to be done now | See below |
+| `node-begin NODE NAME KEY ID RANDOM` | It begins a handshake with the shared key from its storage, and wants to have this ID. RANDOM has 44 bytes: 32 for the key pair, two tokens of 4, and two message IDs of 2 | `ok` |
+| `node-receive NODE TIME ADDRESS BYTES` | A datagram arrives from this address that belongs to no session: an answer to its handshake, a call, or a protected request | `nothing`, or `finished NAME KEY SECRET SALT SENDER_ID RECIPIENT_ID ADDRESS`: the next shared key, and what `context` takes for the session |
+| `node-stored NODE TIME yes` | It has stored both. With `no` the storage has failed, and it has to try the same once more when `node-poll` says `store` | `ok` |
+| `node-asked NODE` | The Head has asked for a handshake under the session | `ok` |
+| `node-address NODE ADDRESS` | It is given another address of the Head, or `none` | `ok` |
+| `node-may-ask NODE` | It is asked whether it may send a new request under the session | `yes` or `no` |
+
+| Line | What happens at a Head | What comes out |
+|---|---|---|
+| `head HEAD PLACES` | It starts, with so many places for handshakes, two at least | `ok` |
+| `head-add HEAD NUMBER GIVEN SEEN OTHER CREDENTIAL CREDENTIAL NAME KEY` | It learns of a node with this shared key. If there are two, the older one comes first. The addresses are those of the node, as for `node` | `ok` |
+| `head-address HEAD NUMBER ADDRESS` | It is given another address of this node, or `none` | `ok` |
+| `head-remove HEAD NUMBER` | It forgets this node | `ok` |
+| `head-health HEAD TIME NUMBER SESSION` | It hears how the session with this node goes | `ok` |
+| `head-receive HEAD TIME ADDRESS BYTES RANDOM` | A datagram arrives from this address that belongs to no session. RANDOM has 40 bytes: 32 for the key pair, and four IDs of 2. It takes the first of them that is free | `nothing`, or `store NUMBER TICKET NAME KEY NAME KEY`: the node has proved who it is, and these two shared keys have to be stored, the older one first |
+| `head-stored HEAD TIME NUMBER TICKET yes` | They are stored. With `no` the storage has failed | `session SECRET SALT SENDER_ID RECIPIENT_ID ADDRESS`, or `nothing` |
+| `head-poll HEAD TIME` | It is asked what has to be done now | See below |
+
+`node-poll` and `head-poll` give one thing at a time, and are asked again until they give `wait TIME` or `idle`. The first one in this order that applies comes out.
+
+At a node:
+
+1. `send ADDRESS BYTES`: an empty acknowledgement for the last datagram.
+2. `send ADDRESS BYTES`: the request of the handshake that is under way.
+3. `store`: it has to try once more to store what the handshake has brought. This comes once, and `node-stored` follows.
+4. `begin`: it is time for a handshake. This comes once, and `node-begin` follows. If it does not, `begin` comes again after the shortest wait.
+5. `ask`: it has to ask the Head something under the session. This comes again after a while, until it has accepted something or the session is lost.
+
+At a Head:
+
+1. `send ADDRESS BYTES`: the answer to the last datagram, or a call because of it, or message 4 after `head-stored`.
+2. `store NUMBER TICKET NAME KEY`: the older key of this node has to go, and only this one stays.
+3. `send ADDRESS BYTES`: a call to a node that it knows, and of several that are due to the one that has waited longest. The same bytes come out once for each address of this node: the one of its last message, the other one that the Head has learned, and the one that it was given.
+4. `renew NUMBER`: it has to ask this node for a handshake under the session.
+
+At a node the first wait for an answer has 2,000 + RANDOM mod 1,001 milliseconds. RANDOM decides about the pace as well. The shortest wait from one beginning to the next one is 60,000 + RANDOM mod 30,001 milliseconds, with the RANDOM of the `node-poll` that gives `begin`. After a handshake that has failed the first number is twice what it was before, up to 3,840,000, and up to half of it comes on top in the same way, with the RANDOM of the `node-poll` that finds this out. While the addresses have their turns and the reason is urgent, it is the shortest wait.
+
+A message that is repeated comes out once for each address: first the one to which it went at first, then that of the last accepted message, the other one that the node has learned, the one that it was given, and, if the reason for the handshake is urgent, those of calls.
+
 ## Where the expected results come from
 
-From the published documents where they state them. The rest were computed from the chapter's text by separate programs that share no code with either implementation. In the files for chapter 2, every refusal and every accepted content was also stated by hand, and the program had to agree. In those for its section 2, that goes for everything but the protected bytes: every time, address, message ID and token. Then the files were read by hand.
+From the published documents where they state them. The rest were computed from the chapter's text by separate programs that share no code with either implementation. In the files for chapter 2, every refusal and every accepted content was also stated by hand, and the program had to agree. In those for its sections 2 and 3, that goes for everything but the protected bytes: every time, address, message ID and token. Then the files were read by hand.
 
 There is one exception. The protected bytes in the stories about the transport, and in two later ones about OSCORE, come from the C side, which had passed all the others before. The Rust side has to arrive at the same bytes by itself.
 
 ## For the chapters to come
 
-- Plain text where one line per case is enough. The C tests read it without a parser that the firmware does not need. Cases with many named fields, such as a handshake, get their form when the first one is written.
+- Plain text where one line per case is enough. The C tests read it without a parser that the firmware does not need. Cases with many named fields get their form when the first one is written.
 - Negative cases sit beside positive ones: a truncated credential, a replayed message, a rule table with an older version. Each names the refusal.
-- Borrowed standards bring their own vectors, and those come first, as in the files for chapter 2. Next are those of the pre-shared-key handshake. An implementation reproduces them before it runs any Nona vector.
+- Borrowed standards bring their own vectors, and those come first, as in the files for chapter 2. An implementation reproduces them before it runs any Nona vector.
 - Test keys are published here on purpose and must never be used on a real node.

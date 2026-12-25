@@ -65,6 +65,32 @@ fn a_small_item_does_not_slip_in_after_one_that_did_not_fit() {
 }
 
 #[test]
+fn an_item_can_go_into_another_message_as_it_is() {
+    // {1: [2, h'07']}, and behind it an integer.
+    let message = b"\xa1\x01\x82\x02\x41\x07\x18\x2a";
+    let mut items = Items::read(message).unwrap();
+    assert_eq!(items.encoded(), message);
+    let map = items.next().unwrap();
+    assert_eq!(items.encoded(), b"\x18\x2a");
+
+    let mut buffer = [0; 9];
+    let mut writer = Writer::new(&mut buffer);
+    writer.array(2).item(&map).null();
+    assert_eq!(
+        writer.finish().unwrap().encoded(),
+        b"\x82\xa1\x01\x82\x02\x41\x07\xf6"
+    );
+    let mut writer = Writer::new(&mut buffer[..7]);
+    writer.array(2).item(&map).null();
+    assert_eq!(
+        writer.finish().unwrap_err(),
+        WriteError::NoSpace { needed: 8 }
+    );
+    items.next();
+    assert_eq!(items.encoded(), b"");
+}
+
+#[test]
 fn a_writer_refuses_what_a_reader_would() {
     let build = |steps: fn(&mut Writer<'_>)| {
         let mut buffer = [0; 64];

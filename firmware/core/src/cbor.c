@@ -479,6 +479,11 @@ void nona_cbor_put_null(nona_cbor_writer *writer)
     put(writer, &byte, 1);
 }
 
+void nona_cbor_put_item(nona_cbor_writer *writer, nona_cbor_item item)
+{
+    put(writer, item.data, item.size);
+}
+
 nona_cbor_status nona_cbor_finish(const nona_cbor_writer *writer, nona_cbor_item *item)
 {
     if (writer->size > writer->capacity) {

@@ -147,6 +147,8 @@ pub mod option {
     pub const OSCORE: u16 = 9;
     /// One segment of the path of a resource.
     pub const URI_PATH: u16 = 11;
+    /// What the payload is, as a number from a registry.
+    pub const CONTENT_FORMAT: u16 = 12;
     /// For how many seconds an answer holds.
     pub const MAX_AGE: u16 = 14;
     /// The part of an answer that a message has or asks for (RFC 7959).
