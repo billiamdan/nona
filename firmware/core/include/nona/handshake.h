@@ -137,7 +137,7 @@ bool nona_handshake_is_wish(nona_coap_message request);
 
 /* What the owner can choose for a node. 0 stands for never. */
 typedef struct {
-    uint64_t longest_session; /* after this time it gets another key */
+    uint64_t longest_session; /* then it gets another key; every start begins to count anew */
     uint64_t longest_silence; /* after this time without a word the node asks something */
 } nona_node_handshake_settings;
 
@@ -172,6 +172,9 @@ typedef struct {
 /*
  * What a node does to have a session with one Head. One that has several Heads needs one of
  * these for each. The fields are not for the caller.
+ *
+ * As long as a handshake is under way, its secrets are in the library of the cryptography. So this
+ * must not outlive that, not even in memory that survives a deep sleep: see nona_crypto_start.
  */
 #define NONA_NODE_HANDSHAKE_RANDOM_SIZE 44
 #define NONA_NODE_HANDSHAKE_MAX_REQUEST_SIZE 88
@@ -245,7 +248,8 @@ typedef struct {
 
 /*
  * Begins with nothing under way. If *handshake is in use already, it has to be stopped before, or
- * the library of the cryptography keeps a key for good. *credentials says who the node (the
+ * the library of the cryptography keeps a key for good. Only if that library was started again
+ * since, it must not be stopped: see nona_crypto_start. *credentials says who the node (the
  * initiator) and the Head (the responder) are, and what it points to has to last. settings is NULL
  * for what the specification recommends: a day, and ten minutes. Returns false if the credentials
  * cannot be used.
@@ -255,6 +259,19 @@ typedef struct {
  * comes from a cache can be gone after the next loss of power. Then the Head does not have the key
  * any more that comes back (section 3.6). If this write fails, the caller tries again after 1, 2, 4
  * and up to 64 minutes, and uses neither of them until it has worked.
+ *
+ * A start forgets whatever does not come from the storage: whether the node doubted its session and
+ * how much time its Head needs, whose turn it is, which addresses have led nowhere and from where
+ * calls came, when the last handshake began and how long the node wanted to wait after that, and
+ * since when it has its session. That matters if a node is started at every wake-up:
+ *
+ * - It may never notice that its Head has lost the session. For that it has to be awake for 15
+ *   seconds after a call, and for nearly two minutes if it hears nothing at all.
+ * - It may never get to its Head if another one has the last address, because every start begins
+ *   with that address again.
+ * - If it does not reach any Head, it begins a handshake every time and not less and less often
+ *   (section 3.9).
+ * - Its session never gets old, so longest_session has no effect.
  *
  * known says where the Head may be. If it is NULL, or if there is no address in it, the node waits
  * for a call.
@@ -268,8 +285,8 @@ bool nona_node_handshake_start(nona_node_handshake *handshake,
 void nona_node_handshake_stop(nona_node_handshake *handshake);
 
 /*
- * The caller knows another address of the Head, or, with NULL, none any more. Then the node looks
- * for its Head from the beginning, if it needs it: soon, and at all addresses.
+ * The caller knows another address of the Head, or, with NULL, none any more. With another one the
+ * node looks for its Head from the beginning, if it needs it: soon, and at all addresses.
  */
 void nona_node_handshake_set_address(nona_node_handshake *handshake, const nona_address *given);
 
@@ -326,7 +343,9 @@ typedef enum {
     /*
      * Nothing before the time until, unless something else happens. As long as a handshake is under
      * way (nona_node_handshake_may_ask says no), a node must not sleep beyond that time. Otherwise
-     * the handshake may come to nothing every time (section 3.7).
+     * the handshake may come to nothing every time (section 3.7). Nor must it sleep so deeply that
+     * the library of the cryptography loses its memory, because the secrets of the handshake are
+     * there.
      */
     NONA_NODE_HANDSHAKE_WAIT,
     NONA_NODE_HANDSHAKE_SEND, /* send the datagram to the address */
@@ -443,7 +462,7 @@ typedef struct {
  *
  * The library of the cryptography holds two keys for each session, one for each handshake that
  * waits for message 3, and two or three more for a moment. If it has no place for another one, a
- * node gets no answer.
+ * node gets no answer. None of this must outlive that library: see nona_crypto_start.
  */
 #define NONA_HEAD_HANDSHAKES_RANDOM_SIZE 40
 typedef struct {
@@ -469,7 +488,8 @@ typedef struct {
 
 /*
  * Begins without nodes. If *head is in use already, it has to be stopped before, or the library
- * of the cryptography keeps keys for good. The memory belongs to the caller and has to last. There
+ * of the cryptography keeps keys for good. Only if that library was started again since, it must
+ * not be stopped: see nona_crypto_start. The memory belongs to the caller and has to last. There
  * should be twice as many places for handshakes as there are nodes, so that all can come back at
  * the same time, although a node of another Head may try this one by mistake. Returns false if
  * there are fewer than two: then a single address could take them all.

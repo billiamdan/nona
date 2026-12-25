@@ -127,7 +127,20 @@ typedef enum {
     NONA_OPEN_FAILED /* the library could not do its work */
 } nona_open_result;
 
-/* Has to succeed once before anything else here is used. */
+/*
+ * Has to succeed once before anything else here is used.
+ *
+ * The library holds the keys, the secrets and the private keys. Everybody else has only numbers
+ * that stand for them. If the library loses its memory and is started again, as after a deep sleep,
+ * it soon gives the same numbers to others. From then on nothing from before may be used any more,
+ * and not even stopped, also if its own memory has survived. Otherwise a key of another session is
+ * destroyed, or a message goes out under it, and there is no error.
+ *
+ * This goes for whatever has such numbers in it: nona_oscore_context, nona_peer, nona_edhoc,
+ * nona_node_handshake, and nona_head_handshakes with its places. There are two right ways. Stop all
+ * of them before the library goes. Or start each of them again in the same place after that,
+ * without stopping it, and before anything else is done with any of them.
+ */
 bool nona_crypto_start(void);
 
 /*

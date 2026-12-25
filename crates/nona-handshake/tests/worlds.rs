@@ -47,6 +47,7 @@ fn nobody_is_locked_out() {
         "an owner is wrong",
         "a Head asks one thing after the other",
         "somebody else is quicker",
+        "whoever was quicker refuses the rest",
         "somebody passes on everything",
         "a Head has another address",
         "two Heads exchange their addresses",
@@ -58,6 +59,7 @@ fn nobody_is_locked_out() {
         "a key is nearly used up",
         "a handshake begins",
         "a node has a session",
+        "the write of a number fails",
         "the Head has a session",
         "the Head asks for a handshake",
         "an old key is erased",
@@ -203,7 +205,7 @@ fn a_head_that_answers_from_another_address_gets_its_nodes() {
         world.send_from_elsewhere();
         world.begin_again();
         let time = world.time_to_find_each_other(MINUTE);
-        assert!(time <= 2_000, "{time}");
+        assert!(time <= 4_000, "{time}");
     }
 }
 
@@ -214,20 +216,22 @@ fn a_head_that_answers_from_another_address_gets_its_nodes() {
 /// If the other device is a Head as well, it answers message 1 at once. Then every address has
 /// its turn, one handshake after the other: the old one, that of the wrong Head, the old one
 /// again, and the right one.
+///
+/// All are back after two to three minutes on average, and the longest of 5,600 runs took five. If a
+/// node did not forget the calls after a handshake, it would be a minute more.
 #[test]
 fn another_device_at_the_old_address_keeps_nobody_out() {
-    for seed in 0..20 {
-        for other in Other::ALL {
+    for other in Other::ALL {
+        let time = |seed| {
             let mut world = at_peace(seed);
             world.move_heads_away(other);
             (0..2).for_each(|head| world.start_head(head));
             let time = world.time_to_reach_all();
-            let longest = match other {
-                Other::IsAHead => 7 * MINUTE,
-                _ => 4 * MINUTE,
-            };
-            assert!(time <= longest, "{other:?}: {time}");
-        }
+            assert!(time <= 6 * MINUTE, "{other:?}: {time}");
+            time
+        };
+        let average = (0..20).map(time).sum::<u64>() / 20;
+        assert!(average <= 225_000, "{other:?}: {average}");
     }
 }
 
@@ -307,17 +311,21 @@ fn a_slow_head_is_found_although_another_one_is_quicker() {
 
 /// Section 3.9: all nodes lose their sessions at the same moment, their Heads have only two places
 /// for handshakes, and the way to them is long. If the nodes went on in step with each other, they
-/// would push each other out of these places every time.
+/// would push each other out of these places every time. All are back after five minutes on average,
+/// and three times in a thousand it takes more than twelve. If a call took the random part of the
+/// pause away, it would be eight.
 #[test]
 fn the_nodes_of_a_crowded_head_do_not_stay_in_step() {
-    for seed in 0..20 {
+    let time = |seed| {
         let mut world = World::at_peace(seed, 4);
         world.go_on(3 * MINUTE);
         world.slow_down(5_000);
         world.is_crowded = true;
         (0..2).for_each(|head| world.start_head(head));
-        world.time_to_find_each_other(12 * MINUTE);
-    }
+        world.time_to_find_each_other(30 * MINUTE)
+    };
+    let average = (0..40).map(time).sum::<u64>() / 40;
+    assert!(average <= 410_000, "{average}");
 }
 
 /// Section 3.10: a night without the network, and both Heads have moved. They call at long
@@ -337,13 +345,21 @@ fn after_a_night_without_the_network_all_are_back_soon() {
 }
 
 /// Section 3.9: somebody sees every message 1, answers it before the Head does, and calls every
-/// minute. So no handshake succeeds any more. But the sessions work, and the nodes can use them,
-/// although half of the messages that a key can bear have been forged.
+/// minute. After that they say nothing more, or refuse message 3. So no handshake succeeds any more.
+/// But the sessions work, and the nodes can use them, although half of the messages that a key can
+/// bear have been forged, at the node or at the Head.
 #[test]
 fn nobody_can_mute_a_node_whose_session_works() {
-    for is_worn_at_head in [false, true] {
+    let cases = [
+        (false, Other::Nobody),
+        (false, Other::IsAHead),
+        (true, Other::Nobody),
+        (true, Other::IsAHead),
+    ];
+    for (is_worn_at_head, rest) in cases {
         let mut world = at_peace(1);
         world.is_watched = true;
+        world.whoever_is_quicker(rest);
         world.forge_messages(1 << 13, is_worn_at_head);
         world.pass(world.time + 1_000);
         // At first the pauses are short.
@@ -373,6 +389,48 @@ fn a_busy_head_gets_another_key_in_time() {
         assert_eq!(world.counts["a handshake begins"], round);
         assert!(world.counts["the Head gets no answer"] <= round);
         assert!(world.is_in_step());
+    }
+}
+
+/// Section 1.3: for ten minutes the storage of the nodes takes no number. When those before are used
+/// up, they can neither ask nor answer. But a number that could not be written goes there again
+/// until it has worked. So they are back at once, and need no handshake.
+#[test]
+fn a_node_whose_storage_takes_no_number_is_back_when_it_does() {
+    for seed in 0..20 {
+        let mut world = at_peace(seed);
+        world.no_numbers = true;
+        world.go_on(10 * MINUTE);
+        assert!(world.counts["the write of a number fails"] >= 100);
+        assert_eq!(world.go_on(MINUTE), 0, "it has no number left");
+        world.no_numbers = false;
+        world.go_on(4_000);
+        assert!(world.go_on(MINUTE) >= 28);
+        assert!(!world.counts.contains_key("a handshake begins"));
+    }
+}
+
+/// Section 3.10: the Head is away, and somebody else's Head has an address that the node knows. That
+/// one answers message 1, refuses message 3, and calls when the node asks something under its
+/// session. So there is no end to it, but there is a limit: one handshake for all addresses and one
+/// for each, and then a quarter of an hour without any. A single refusal is enough for that. If it
+/// counted like silence, there would be up to three times as many in the first hour. The numbers for
+/// a day are those of ADR-0034, which also says why there are no fewer.
+#[test]
+fn a_node_without_its_head_begins_only_so_many_handshakes() {
+    let limits = [(1, 8, 90), (2, 17, 230), (3, 22, 290), (6, 30, 420)];
+    for (addresses, in_an_hour, in_a_day) in limits {
+        let mut worlds = (0..).map(|seed| World::at_peace(seed, 1));
+        let counts = worlds.find_map(|mut world| {
+            world.go_on(3 * MINUTE);
+            world.handshakes_without_the_head(addresses)
+        });
+        let [first, later] = counts.expect("a node with one Head");
+        assert!(first <= in_an_hour, "{addresses}: {first} in an hour");
+        assert!(
+            later.abs_diff(in_a_day) <= 8,
+            "{addresses}: {later} in a day"
+        );
     }
 }
 

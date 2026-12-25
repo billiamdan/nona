@@ -42,6 +42,14 @@ static struct {
     bool is_authentic; /* the last message that was opened */
     unsigned digests; /* that were made */
     nona_bytes digested; /* the last part of the last one */
+    /* What stands behind a tag: a key comes out of a secret, and that one out of the shared key. */
+    nona_bytes shared;      /* the last shared key from which a secret was made, ... */
+    uint32_t with_shared;   /* ... and that secret */
+    uint32_t key, key_from; /* the last key, and the secret from which it was made */
+    uint32_t opened_from;   /* the same for the key that has opened the last message */
+    uint32_t heir;          /* the last secret that was made from that of the handshake */
+    uint32_t bytes_from;    /* the secret from which the last bytes were made, ... */
+    nona_buffer bytes;      /* ... and where they are */
 } seen;
 
 /* What is true at any time */
@@ -123,6 +131,13 @@ static void end(nona_edhoc_status status, uint8_t from, uint8_t to)
     }
     CLAIM(status != NONA_EDHOC_NOT_AUTHENTIC || edhoc.failures == before.failures + 1,
           "every one of these is counted");
+}
+
+/* The caller's shared key is in this secret, so nobody else can make a key from it. */
+static bool has_shared_key(uint32_t secret, const nona_edhoc_key *key)
+{
+    return secret != 0 && secret == seen.with_shared && seen.shared.data == key->secret.data &&
+           seen.shared.size == key->secret.size;
 }
 
 /* Whatever a caller can hand in */
@@ -227,6 +242,8 @@ void step_answer_2(void)
     CLAIM(key.name.size > 8 || message.size <= 19, "with a name of eight bytes it has 19");
     check_message(status, out, message);
     CLAIM(status != NONA_EDHOC_OK || key.secret.size >= 16, "the shared key is long enough");
+    CLAIM(status != NONA_EDHOC_OK || has_shared_key(edhoc.secret, &key),
+          "and from now on it is in the secret of the handshake");
     end(status, GOT_2, SENT_3);
 }
 
@@ -264,6 +281,8 @@ void step_accept_3(void)
         CLAIM(before.step == SENT_2 && accepted.step == GOT_3, "only the next step can be made");
         CLAIM(seen.is_authentic && before.failures < FAILURE_LIMIT, "it was authentic");
         CLAIM(key.secret.size >= 16, "the shared key is long enough");
+        CLAIM(has_shared_key(seen.opened_from, &key), "whoever has made the tag has it, too");
+        CLAIM(accepted.secret == seen.opened_from, "and the handshake goes on with that secret");
         CLAIM(accepted.failures == 0 && accepted.own_id.size == before.own_id.size &&
                   accepted.other_id.size == before.other_id.size,
               "it is the same handshake");
@@ -284,6 +303,8 @@ void step_answer_3(void)
     const nona_edhoc_status status = nona_edhoc_answer_3(&edhoc, out, &message);
     CLAIM(message.size <= 9, "it has nine");
     check_message(status, out, message);
+    CLAIM(status != NONA_EDHOC_OK || edhoc.secret == seen.heir,
+          "the last secret is made from the one with the shared key");
     end(status, GOT_3, FINISHED);
 }
 
@@ -295,6 +316,9 @@ void step_receive_4(void)
     if (status == NONA_EDHOC_OK) {
         CLAIM(received.size <= MOST, "it was not too long");
         CLAIM(seen.is_authentic && before.failures < FAILURE_LIMIT, "it was authentic");
+        CLAIM(seen.opened_from == before.secret,
+              "under the secret that has the shared key in it since message 3");
+        CLAIM(edhoc.secret == seen.heir, "and the last secret is made from that one");
     }
     if (status == NONA_EDHOC_WORN_OUT) {
         REACHED("too many were not authentic");
@@ -306,11 +330,15 @@ void step_receive_4(void)
 void step_export(void)
 {
     begin();
+    const nona_buffer output = any_buffer();
     const nona_edhoc_status status =
-        nona_edhoc_export(&edhoc, nondet_uint16(), any_bytes(), any_buffer());
+        nona_edhoc_export(&edhoc, nondet_uint16(), any_bytes(), output);
     if (status == NONA_EDHOC_OK) {
         REACHED("some secret bytes");
         CLAIM(edhoc.step == FINISHED, "nothing comes out before the end");
+        CLAIM(seen.bytes_from == before.secret && seen.bytes.data == output.data &&
+                  seen.bytes.size == output.size,
+              "and all of it is made from the last secret");
     }
     CLAIM(is_same_but_for_failures() && seen.alive == count_of(&edhoc), "nothing has changed");
 }
@@ -401,7 +429,9 @@ bool model_read_suites(nona_cbor_item item, nona_edhoc_suite wanted, bool *is_ch
 bool model_apply_keystream(const struct tools *tools, nona_secret secret, uint16_t label,
                            const uint8_t *transcript, nona_buffer text)
 {
-    (void)label;
+    const bool is_message_2 = before.step == SENT_1 || before.step == GOT_1;
+    CLAIM(label == (is_message_2 ? LABEL_KEYSTREAM_2 : LABEL_KEYSTREAM_3),
+          "each of the two messages has a label of its own");
     CLAIM(tools->digest_size == DIGEST_SIZE && __CPROVER_r_ok(transcript, DIGEST_SIZE) &&
               text.size <= MOST_BESIDES_KEY,
           "this is what it can be used for");
@@ -617,7 +647,10 @@ bool nona_crypto_extract_bytes(nona_hash hash, nona_bytes salt, nona_bytes share
     check_input(salt);
     check_input(shared);
     CLAIM(shared.size >= 16, "the shared key is long enough");
-    return make(secret);
+    const bool is_made = make(secret);
+    seen.shared = shared;
+    seen.with_shared = *secret;
+    return is_made;
 }
 
 bool nona_crypto_expand(nona_hash hash, nona_secret secret, nona_bytes info, nona_secret *next)
@@ -625,7 +658,10 @@ bool nona_crypto_expand(nona_hash hash, nona_secret secret, nona_bytes info, non
     (void)hash;
     check_input(info);
     check_use(secret);
-    return make(next);
+    const bool is_heir = secret == before.secret || secret == seen.heir;
+    const bool is_made = make(next);
+    seen.heir = is_heir ? *next : 0;
+    return is_made;
 }
 
 bool nona_crypto_expand_key(nona_hash hash, nona_secret secret, nona_bytes info, nona_aead aead,
@@ -636,7 +672,10 @@ bool nona_crypto_expand_key(nona_hash hash, nona_secret secret, nona_bytes info,
     (void)use;
     check_input(info);
     check_use(secret);
-    return make(key);
+    const bool is_made = make(key);
+    seen.key = *key;
+    seen.key_from = secret;
+    return is_made;
 }
 
 bool nona_crypto_expand_bytes(nona_hash hash, nona_secret secret, nona_bytes info,
@@ -645,6 +684,8 @@ bool nona_crypto_expand_bytes(nona_hash hash, nona_secret secret, nona_bytes inf
     (void)hash;
     check_input(info);
     check_use(secret);
+    seen.bytes_from = secret;
+    seen.bytes = output;
     fill(output);
     return nondet_bool();
 }
@@ -714,6 +755,7 @@ nona_open_result nona_crypto_open(nona_aead aead, nona_key key, nona_bytes nonce
     check_input(sealed);
     check_use(key);
     seen.opens += key == seen.one;
+    seen.opened_from = key == seen.key ? seen.key_from : 0;
     fill(plaintext);
     seen.is_authentic = sealed.size >= TAG_SIZE && nondet_bool();
     return seen.is_authentic ? NONA_OPENED : nondet_bool() ? NONA_NOT_AUTHENTIC : NONA_OPEN_FAILED;

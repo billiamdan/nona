@@ -113,6 +113,11 @@ typedef struct {
  * which breaks the protection. For the same reason two calls with one context
  * must never overlap in time, be it from two tasks or from an interrupt. The
  * fields are not for the caller.
+ *
+ * It must not outlive the library of the cryptography, which holds its keys: see
+ * nona_crypto_start. After a deep sleep, for example, it has to be started again
+ * with the secret and the number from the storage, also if its memory has
+ * survived.
  */
 typedef struct {
     nona_aead aead; /* 0 unless the context has been started */
@@ -155,8 +160,9 @@ typedef struct {
  * backup or a snapshot, the context must not be used again. Starting with 0 or
  * any lower number would use numbers twice, which breaks the protection.
  *
- * *context may hold anything before, but not a context that is running. If the
- * result is not NONA_OSCORE_OK, there is nothing to stop.
+ * *context may hold anything before, but not a context that is running, unless
+ * the library of the cryptography was started again since. If the result is not
+ * NONA_OSCORE_OK, there is nothing to stop.
  *
  * With a new key, the caller must also forget every origin and every exchange
  * from under the old one. Under another key the same number stands for another

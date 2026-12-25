@@ -37,9 +37,9 @@ node-may-ask node = no
 node-poll node 50 0 none = idle
 node-stored node 60 yes = ok
 node-may-ask node = yes
-node-poll node 60 0 05df 0 0 fresh quiet 0a none = ask
-node-poll node 60 0 05df 0 0 fresh asking 0a none = idle
-node-poll node 80 0 05df 1 0 fresh quiet 0a none = idle
+node-poll node 60 0 0b 0 0 fresh quiet 0a none = ask
+node-poll node 60 0 0b 0 0 fresh asking 0a none = idle
+node-poll node 80 0 0b 1 0 fresh quiet 0a none = idle
 # Until then copies of message 3 get the same answer. That began with message 4.
 head-health head 70 1 05df 0 0 fresh quiet 0b none = ok
 head-poll head 70 = wait 60040
@@ -1357,12 +1357,12 @@ head-stored head 20040 1 1 yes = session 6ea7db537e75f42b929d5eb214d5e0b5 f9aac8
 head-poll head 20040 = send 0b 644469cdee4e3b9fc140ff4837c7cd1752824510
 node-receive node 20050 0d 644469cdee4e3b9fc140ff4837c7cd1752824510 = finished e8f9 dba3cdfa7bea43fc9a8b2a4e63db9440dcbbf95c37747f4f1ec4586d3f59b7e1 6ea7db537e75f42b929d5eb214d5e0b5 f9aac82991e4561b 3b4f 0c 0d
 node-stored node 20060 yes = ok
-node-poll node 20060 0 0b 0 0 fresh quiet 0d none = ask
+node-poll node 20060 0 0c 0 0 fresh quiet 0d none = ask
 node-asked node = ok
 # The next one goes there at once.
-node-poll node 76000 0 0b 1 0 fresh quiet none none = begin
-node-begin node e8f9 dba3cdfa7bea43fc9a8b2a4e63db9440dcbbf95c37747f4f1ec4586d3f59b7e1 0c fe3e8d519bb473dc85e4276678c51b6ffe4426aa8ef93d2362153a248e8dfe8686e1d4a146abf189e00e1b19 = ok
-node-poll node 76000 0 0b 1 0 fresh quiet none none = send 0d 4402e00e86e1d4a1bb2e77656c6c2d6b6e6f776e056564686f631141fff50402582064441b3faa20d0d9ad70db55ea2da6b0569ebbfa781e94a03eebf4a9f12559fc0c
+node-poll node 76000 0 0c 1 0 fresh quiet none none = begin
+node-begin node e8f9 dba3cdfa7bea43fc9a8b2a4e63db9440dcbbf95c37747f4f1ec4586d3f59b7e1 0b fe3e8d519bb473dc85e4276678c51b6ffe4426aa8ef93d2362153a248e8dfe8686e1d4a146abf189e00e1b19 = ok
+node-poll node 76000 0 0c 1 0 fresh quiet none none = send 0d 4402e00e86e1d4a1bb2e77656c6c2d6b6e6f776e056564686f631141fff50402582064441b3faa20d0d9ad70db55ea2da6b0569ebbfa781e94a03eebf4a9f12559fc0b
 
 story Another Head has the address that the node was given
 node node 0a none none a2026673656e736f7208a101a2010402420731 a202646865616408a101a2010402420731 0 0 = ok
@@ -4097,10 +4097,42 @@ head-stored head 13040 1 1 yes = session e053f42c5ba8f6b6eced5888a78c97f3 05bedf
 head-poll head 13040 = send 0b 644469237bb14a12c140ff483e0b1c8d779f2e6d
 node-receive node 13050 0a 644469237bb14a12c140ff483e0b1c8d779f2e6d = finished f2ac 337f3681c11d5938c1a36dccd1e991fad96855780b6b6c7fc1d178283c0d2634 e053f42c5ba8f6b6eced5888a78c97f3 05bedff30a3dae3d a416 0c 0a
 node-stored node 13050 yes = ok
-node-poll node 13060 0 0b 0 0 fresh quiet 0a none = ask
-node-poll node 13100 0 0b 1 0 fresh quiet 0a none = idle
-node-poll node 20000 0 0b 1 1 fresh quiet 0a none = ask
-node-poll node 20000 0 0b 1 1 fresh asking 0a none = wait 44000
+node-poll node 13060 0 0c 0 0 fresh quiet 0a none = ask
+node-poll node 13100 0 0c 1 0 fresh quiet 0a none = idle
+node-poll node 20000 0 0c 1 1 fresh quiet 0a none = ask
+node-poll node 20000 0 0c 1 1 fresh asking 0a none = wait 44000
+
+story A handshake ends the doubt, and what comes after it does not count for how long the Head has
+node node 0a none none a2026673656e736f7208a101a2010402420731 a202646865616408a101a2010402420731 0 0 = ok
+head head 2 = ok
+head-add head 1 none none none a2026673656e736f7208a101a2010402420731 a202646865616408a101a2010402420731 0731 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f = ok
+node-poll node 0 0 0b 3 0 fresh quiet 0a none = ask
+node-poll node 10 0 0b 4 0 fresh quiet 0a none = idle
+# The Head was started again, and calls.
+node-receive node 100000 0a 50020000bb2e77656c6c2d6b6e6f776e056564686f63 = nothing
+node-poll node 100000 0 0b 4 0 fresh quiet 0a none = ask
+node-poll node 100000 0 0b 4 0 fresh asking 0a none = wait 115000
+node-poll node 115000 0 0b 4 0 fresh asking 0a none = begin
+node-begin node 0731 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f 0c b315d1dec108c377327b8452d5440d93963efca2252b0de4fbd25c661633d83b403755bc67994ec19dab08bf = ok
+node-poll node 115000 0 0b 4 0 fresh asking 0a none = send 0a 44029dab403755bcbb2e77656c6c2d6b6e6f776e056564686f631141fff50402582011fe151db12f1ba6f07a2e1cda0d9509bdad0a490ad93297289fadadf475ecd30c
+head-receive head 115010 0b 44029dab403755bcbb2e77656c6c2d6b6e6f776e056564686f631141fff50402582011fe151db12f1ba6f07a2e1cda0d9509bdad0a490ad93297289fadadf475ecd30c 92bb21dfd22a56ff86c48bf60fa20912cd09feee962f6daa0e8522a78e3e86285c35654077749da6 = nothing
+head-poll head 115010 = send 0b 64449dab403755bcc140ff582383da2dd441f389c5ac276af93e094b9bb8315c3c274d31ec3e11ac857f09ef37f96bf3
+node-receive node 115020 0a 64449dab403755bcc140ff582383da2dd441f389c5ac276af93e094b9bb8315c3c274d31ec3e11ac857f09ef37f96bf3 = nothing
+node-poll node 115020 0 0b 4 0 fresh asking 0a none = send 0a 440208bf67994ec1bb2e77656c6c2d6b6e6f776e056564686f631141ff425c354ccfd74656319a339af9002955
+head-receive head 115030 0b 440208bf67994ec1bb2e77656c6c2d6b6e6f776e056564686f631141ff425c354ccfd74656319a339af9002955 abe7728a9a9f716766ca138a7c206b249a819a026c903100530458c395f36f5c145ea6788532e763 = store 1 1 0731 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f 20cf 5dc7fce304f00f849b3fd20a89b3c7ddebe49be3da9bd68f32675daf1f4b8176
+head-stored head 115040 1 1 yes = session b423a1eae98fd4b094b980a960d12373 68f8401e4bc21d7f 0c 5c35 0b
+head-poll head 115040 = send 0b 644408bf67994ec1c140ff48b812f34323b1e1b3
+node-receive node 115050 0a 644408bf67994ec1c140ff48b812f34323b1e1b3 = finished 20cf 5dc7fce304f00f849b3fd20a89b3c7ddebe49be3da9bd68f32675daf1f4b8176 b423a1eae98fd4b094b980a960d12373 68f8401e4bc21d7f 5c35 0c 0a
+node-stored node 115050 yes = ok
+node-poll node 115060 0 0c 0 0 fresh quiet 0a none = ask
+# The node accepts something for the first time since the doubt began, 15 seconds ago. But the handshake has ended that one.
+node-poll node 115070 0 0c 1 0 fresh quiet 0a none = idle
+# The Head is started once more. It has 15 seconds again, and not 30.
+node-receive node 200000 0a 50020000bb2e77656c6c2d6b6e6f776e056564686f63 = nothing
+node-poll node 200000 0 0c 1 0 fresh quiet 0a none = ask
+node-poll node 200000 0 0c 1 0 fresh asking 0a none = wait 215000
+node-poll node 215000 0 0c 1 0 fresh asking 0a none = begin
+node-begin node 20cf 5dc7fce304f00f849b3fd20a89b3c7ddebe49be3da9bd68f32675daf1f4b8176 0b 3a79e7b3356902d9ccb50b94f6bc6f2e98c2d0c5a03999d7d81c9f13a1a1ab1864e87a67c7a6fb7db7e0ff02 = ok
 
 story The quiet minute after a doubt goes on after a handshake
 node node 0a none none a2026673656e736f7208a101a2010402420731 a202646865616408a101a2010402420731 0 0 = ok
@@ -4124,11 +4156,11 @@ head-stored head 1050 1 1 yes = session fd03a68ca370ef4a83da0d403bf59416 138a50a
 head-poll head 1050 = send 0b 6444a8c58f546d33c140ff48f88f7acf2f927e0c
 node-receive node 1060 0a 6444a8c58f546d33c140ff48f88f7acf2f927e0c = finished d1d6 ac7e339d80b844807576275f30118641477f231a417c83611b2b7f70b2e4fe50 fd03a68ca370ef4a83da0d403bf59416 138a50a740a2d273 8d93 0c 0a
 node-stored node 1060 yes = ok
-node-poll node 1070 0 0b 0 0 fresh quiet 0a none = ask
-node-poll node 1100 0 0b 1 0 fresh quiet 0a none = idle
+node-poll node 1070 0 0c 0 0 fresh quiet 0a none = ask
+node-poll node 1100 0 0c 1 0 fresh quiet 0a none = idle
 node-receive node 2000 0a 50020000bb2e77656c6c2d6b6e6f776e056564686f63 = nothing
-node-poll node 2000 0 0b 1 0 fresh quiet 0a none = wait 61010
-node-poll node 61010 0 0b 1 0 fresh quiet 0a none = ask
+node-poll node 2000 0 0c 1 0 fresh quiet 0a none = wait 61010
+node-poll node 61010 0 0c 1 0 fresh quiet 0a none = ask
 
 story The other address of the Head is still known after a handshake
 node node 0a none none a2026673656e736f7208a101a2010402420731 a202646865616408a101a2010402420731 0 0 = ok
@@ -4148,13 +4180,13 @@ head-stored head 50 1 1 yes = session e58e052be67212e63b77935ee1323ebb f75d9eef2
 head-poll head 50 = send 0b 644439a49fc818ffc140ff480c67409e510eff52
 node-receive node 60 0a 644439a49fc818ffc140ff480c67409e510eff52 = finished c510 93cdd1dafd696a4b5636cdb719abfaddcd218eb8d2aca179201f4cf417ed4be8 e58e052be67212e63b77935ee1323ebb f75d9eef23137daa b4fc 0c 0a
 node-stored node 60 yes = ok
-node-poll node 70 0 0b 0 0 fresh quiet 0a none = ask
+node-poll node 70 0 0c 0 0 fresh quiet 0a none = ask
 node-asked node = ok
-node-poll node 60010 0 0b 1 0 fresh quiet 0a none = begin
-node-begin node c510 93cdd1dafd696a4b5636cdb719abfaddcd218eb8d2aca179201f4cf417ed4be8 0c fc44746186cb54851884048ce0aa4152c9edd42940e99c7b0ca691166c86617e8681731b9d7012e202d01393 = ok
-node-poll node 60010 0 0b 1 0 fresh quiet 0a none = send 0a 440202d08681731bbb2e77656c6c2d6b6e6f776e056564686f631141fff504025820963c939fd637cec9b31f945eab4be2cdbdb695d029afb966a8612fbde684551d0c
-node-poll node 62010 0 0b 1 0 fresh quiet 0a none = send 0a 440202d08681731bbb2e77656c6c2d6b6e6f776e056564686f631141fff504025820963c939fd637cec9b31f945eab4be2cdbdb695d029afb966a8612fbde684551d0c
-node-poll node 62010 0 0b 1 0 fresh quiet 0a none = send 0d 440202d08681731bbb2e77656c6c2d6b6e6f776e056564686f631141fff504025820963c939fd637cec9b31f945eab4be2cdbdb695d029afb966a8612fbde684551d0c
+node-poll node 60010 0 0c 1 0 fresh quiet 0a none = begin
+node-begin node c510 93cdd1dafd696a4b5636cdb719abfaddcd218eb8d2aca179201f4cf417ed4be8 0b fc44746186cb54851884048ce0aa4152c9edd42940e99c7b0ca691166c86617e8681731b9d7012e202d01393 = ok
+node-poll node 60010 0 0c 1 0 fresh quiet 0a none = send 0a 440202d08681731bbb2e77656c6c2d6b6e6f776e056564686f631141fff504025820963c939fd637cec9b31f945eab4be2cdbdb695d029afb966a8612fbde684551d0b
+node-poll node 62010 0 0c 1 0 fresh quiet 0a none = send 0a 440202d08681731bbb2e77656c6c2d6b6e6f776e056564686f631141fff504025820963c939fd637cec9b31f945eab4be2cdbdb695d029afb966a8612fbde684551d0b
+node-poll node 62010 0 0c 1 0 fresh quiet 0a none = send 0d 440202d08681731bbb2e77656c6c2d6b6e6f776e056564686f631141fff504025820963c939fd637cec9b31f945eab4be2cdbdb695d029afb966a8612fbde684551d0b
 
 story Somebody answers from an address that the node does not know: the turns begin behind the first one
 node node 0a 0b none a2026673656e736f7208a101a2010402420731 a202646865616408a101a2010402420731 0 0 = ok
@@ -4687,6 +4719,27 @@ node-receive node 48000 0a 50020000bb2e77656c6c2d6b6e6f776e056564686f63 = nothin
 node-poll node 48000 0 0b 5 0 worn-out quiet 0a none = wait 61010
 node-poll node 61010 0 0b 5 0 worn-out quiet 0a none = wait 62000
 
+story A call that has to wait is not forgotten when a handshake begins
+node node 0a none none a2026673656e736f7208a101a2010402420731 a202646865616408a101a2010402420731 0 0 = ok
+node-poll node 0 0 0b 3 0 fresh quiet 0a none = ask
+node-poll node 10 0 0b 4 0 fresh quiet 0a none = idle
+node-receive node 1000 0a 50020000bb2e77656c6c2d6b6e6f776e056564686f63 = nothing
+node-poll node 1000 0 0b 4 0 fresh quiet 0a none = ask
+# The doubt was wrong. The next call comes in the quiet minute after it.
+node-poll node 1010 0 0b 5 0 fresh quiet 0a none = idle
+node-receive node 1500 0a 50020000bb2e77656c6c2d6b6e6f776e056564686f63 = nothing
+node-poll node 1500 0 0b 5 0 fresh quiet 0a none = wait 61010
+# The key is used up, so a handshake begins all the same. Nobody answers.
+node-poll node 2000 0 0b 5 0 worn-out quiet 0a none = begin
+node-begin node 0731 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f 0c 13c39bbfcc8565090e27d840d8be235fd8c309b1858ce647bced18317ab1b41888c2fac6b868bc618c7a24b1 = ok
+node-poll node 2000 0 0b 5 0 worn-out quiet 0a none = send 0a 44028c7a88c2fac6bb2e77656c6c2d6b6e6f776e056564686f631141fff504025820ac1a8be49e06aacc0633c4b9fa57fbb074ed09817fd29332435d98c45d6c35bf0c
+node-poll node 4000 0 0b 5 0 worn-out quiet 0a none = send 0a 44028c7a88c2fac6bb2e77656c6c2d6b6e6f776e056564686f631141fff504025820ac1a8be49e06aacc0633c4b9fa57fbb074ed09817fd29332435d98c45d6c35bf0c
+# Without the call the next one would begin at 122000.
+node-poll node 47001 0 0b 5 0 worn-out quiet 0a none = wait 61010
+node-poll node 61010 0 0b 5 0 worn-out quiet 0a none = wait 62000
+node-poll node 62000 0 0b 5 0 worn-out quiet 0a none = begin
+node-begin node 0731 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f 0c 0edd91d409bd01849fac6ff337903bdde1863bd4b415994f32a6cb4daad614511c8ff69db09db7f5fd0483c9 = ok
+
 story A second begins with a call, so nineteen can go out one after the other
 head head 2 = ok
 head-receive head 0 0c 400200019309050bff112233445566778899aabb 7e29e195d6d3e5022f0af94d08cf704bba97e4abcb3d7fbb84909ed36f503ffa76f9f87ab6853607 = refused unexpected
@@ -4906,4 +4959,4 @@ node-poll node 45021 0 none = wait 120000
 node-receive node 46000 0a 50020000bb2e77656c6c2d6b6e6f776e056564686f63 = nothing
 node-poll node 46000 0 none = wait 60000
 
-cases 4365
+cases 4408

@@ -3886,6 +3886,16 @@ poll node 2020 0 = wait 6020
 # With the key alone, nobody has said that the other node is somewhere else.
 rekey node 606162636465666768696a6b6c6d6e6f - none 01 02 0 = ok
 health node = 02 0 0 fresh quiet 0d 0a
+# The same with the first session. The address that the node was given is another one.
+peer node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 0a 2000 4 known = ok
+came-from node 0d = ok
+health node = 02 0 0 fresh quiet 0d none
+poll node 0 0 = store 100 1
+stored node 100 1 = ok
+ask node 01b474656d70 = ok
+poll node 0 0 = send 0d 42022000020093090001fff69e588ee114eeaff4bab88b8079
+poll node 2000 0 = send 0d 42022000020093090001fff69e588ee114eeaff4bab88b8079
+poll node 2000 0 = send 0a 42022000020093090001fff69e588ee114eeaff4bab88b8079
 
 story Numbers are stored ahead
 peer node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 0a 2000 4 known = ok
@@ -3926,16 +3936,20 @@ poll node 0 0 = idle
 stored node 180 1 = ok
 poll node 0 0 = idle
 
-# The same with the first session. The address that the node was given is another one.
+story The write of a number fails, and the caller has to try again
 peer node 404142434445464748494a4b4c4d4e4f 5051525354555657 none 01 02 0 0a 2000 4 known = ok
-came-from node 0d = ok
-health node = 02 0 0 fresh quiet 0d none
 poll node 0 0 = store 100 1
+# This comes once for each number. Until it is stored, the node can neither send nor accept anything, however long that takes.
+poll node 1000 0 = idle
+ask node 01b474656d70 = refused store-first
+receive node 2000 0 0a 42021000010093090002ff4bbe5e37f9b25494f1c965cd023b = refused store-first
+poll node 604800000 0 = idle
+ask node 01b474656d70 = refused store-first
+# After a week the same number has been written once more, and that has worked.
 stored node 100 1 = ok
+poll node 604800000 0 = idle
 ask node 01b474656d70 = ok
-poll node 0 0 = send 0d 42022000020093090001fff69e588ee114eeaff4bab88b8079
-poll node 2000 0 = send 0d 42022000020093090001fff69e588ee114eeaff4bab88b8079
-poll node 2000 0 = send 0a 42022000020093090001fff69e588ee114eeaff4bab88b8079
+poll node 604800000 0 = send 0a 42022000020093090001fff69e588ee114eeaff4bab88b8079
 
 story Half of a key is used up
 peer head 404142434445464748494a4b4c4d4e4f 5051525354555657 none 02 01 524287 0b 1000 4 known = ok
@@ -4157,4 +4171,4 @@ poll node 210 0 = send 0a 624400000102920102ff08b7e90bc627f479d0a3081e
 receive head 220 0 0b 624400000102920102ff08b7e90bc627f479d0a3081e = answer 45ff18d7
 
 # The number of cases above.
-cases 3730
+cases 3741

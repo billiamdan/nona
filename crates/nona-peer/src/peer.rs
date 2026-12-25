@@ -285,6 +285,12 @@ pub enum Due<'p, A> {
     /// Take the place of the session itself, or a number that is stored together with it and goes
     /// up with each one.
     ///
+    /// This comes once for each number. If the write fails, try the same number again soon, in the
+    /// same place, until it has worked or the key has been replaced. Without it the node can
+    /// neither ask nor answer anything as soon as the numbers before are used up, and that can
+    /// last for an hour. But once the key has been replaced, that write must not happen any more:
+    /// it could take the place of a higher number, which belongs to the next key.
+    ///
     /// A Head keeps its sessions in memory only (section 1.3). So it writes nothing here, and calls
     /// [`Peer::stored`] at once.
     Store(Key, u64),

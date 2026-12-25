@@ -4,14 +4,15 @@
 //! their handshakes. Some nodes belong to one of the Heads and some to both. Around them there are
 //! a network that loses, repeats and delays, needs seconds for every message to some addresses, and
 //! is down for hours now and then; an attacker in it, who can answer the first message of every
-//! handshake before the Head does, or pass on everything between two of them for a while; power
-//! that fails, sometimes everywhere at once; nodes and Heads that sleep, hear nothing meanwhile,
-//! and learn late that something is stored; nodes that do their work late, so that several
-//! datagrams wait for them; addresses that change, and that another device gets, which answers in
-//! its own way; Heads that answer from another address than the one at which they were asked, and
-//! Heads that ask one thing after the other without a pause; keys that are nearly used up; storages
-//! that take their time or fail, with the old content or the new one in them afterwards; and an
-//! owner who changes what is known of a node, and who can be wrong.
+//! handshake before the Head does, and may refuse what comes after that, or who passes on everything
+//! between two of them for a while; power that fails, sometimes everywhere at once; nodes and Heads
+//! that sleep, hear nothing meanwhile, and learn late that something is stored; nodes that do their
+//! work late, so that several datagrams wait for them; addresses that change, and that another
+//! device gets, which answers in its own way; Heads that answer from another address than the one at
+//! which they were asked, and Heads that ask one thing after the other without a pause; keys that
+//! are nearly used up; storages that take their time or fail, for a key as for a number, with the
+//! old content or the new one in them afterwards; and an owner who changes what is known of a node,
+//! and who can be wrong.
 //!
 //! What happens next is drawn at random. All the time no key may protect two different messages
 //! under the same number, and no request may be accepted twice. In the end everything comes to
@@ -152,22 +153,31 @@ struct Link {
     /// The last write has only reached a cache. After a loss of power this is there again.
     before: Option<Before>,
     /// What has come out of a handshake, on its way into the storage until this time. Or it has
-    /// failed there, and waits for another try. And a number for the present session.
+    /// failed there, and waits for another try.
     writing: Option<(u64, Stored, Session<u8>)>,
     unwritten: Option<(Stored, Session<u8>)>,
+    /// A number for the present session, on its way until this time. If it fails, the same one goes
+    /// there again until it has worked, or until there is another session.
     number: Option<(u64, peer::Key, u64)>,
-    /// When it has begun its last handshake since it started, and with which ID.
+    /// When it has begun its last handshake since it started, and with which ID, and how many
+    /// there have been.
     began_at: Option<u64>,
     own_id: Option<[u8; 1]>,
+    begun: u32,
     /// How many of its questions have been answered.
     answers: u32,
 }
 
 impl Link {
-    /// This number is in the storage now. It belongs to the session in memory, and says nothing
-    /// about another one.
-    fn keep(&mut self, number: u64) {
-        let before = self.before.as_mut().and_then(|before| before.1.as_mut());
+    /// This number is in the storage now, or only in a cache. It belongs to the session in memory,
+    /// and says nothing about another one.
+    fn keep(&mut self, number: u64, is_cached: bool) {
+        if is_cached {
+            let before = (self.key.clone(), self.session.clone(), self.known);
+            self.before.get_or_insert(before);
+        }
+        let before = self.before.as_mut().filter(|_| !is_cached);
+        let before = before.and_then(|before| before.1.as_mut());
         for (session, stored) in self.session.iter_mut().chain(before) {
             if Some(&*session) == self.present.as_ref() {
                 *stored = number;
@@ -317,6 +327,8 @@ pub struct World {
     pub passed_on: Option<(usize, usize)>,
     /// A Head that starts has two places for handshakes, however many nodes it has.
     pub is_crowded: bool,
+    /// The nodes cannot store any number.
+    pub no_numbers: bool,
     /// Who has an address if none of the Heads and nodes does.
     others: BTreeMap<u8, Other>,
     /// Those of them that are Heads.
@@ -412,6 +424,7 @@ impl World {
                     number: None,
                     began_at: None,
                     own_id: None,
+                    begun: 0,
                     answers: 0,
                 })
             });
@@ -423,7 +436,7 @@ impl World {
                 links: links.collect(),
             });
         }
-        let others = FOR_HEADS.into_iter().chain(FOR_NODES);
+        let others = FOR_HEADS.into_iter().chain(FOR_NODES).chain([STRANGER]);
         let others = others.map(|address| (address, *random.choose(&Other::ALL)));
         let mut world = World {
             others: others.collect(),
@@ -442,6 +455,7 @@ impl World {
             is_watched: false,
             passed_on: None,
             is_crowded: false,
+            no_numbers: false,
             counts: BTreeMap::new(),
         };
         (0..HEADS).for_each(|head| world.start_head(head));
@@ -455,6 +469,7 @@ impl World {
             longest_silence: None,
         });
         world.is_peaceful = true;
+        world.others.insert(STRANGER, Other::Nobody);
         (0..HEADS).for_each(|head| world.start_head(head));
         world
     }
@@ -546,7 +561,7 @@ impl World {
             if let Some((_, _, number)) = link.number.take()
                 && self.random.one_in(2)
             {
-                link.keep(number);
+                link.keep(number, false);
             }
             if let Some(before) = link.before.take()
                 && is_after_loss
@@ -705,6 +720,7 @@ impl World {
                     let mut random = core::array::from_fn(|_| self.random.number() as u8);
                     let link = self.link(head, node);
                     link.own_id = Some(id);
+                    link.begun += 1;
                     let begun = link.handshake.begin(loaded(&link.key), &id, &mut random);
                     assert_eq!(begun, Ok(()));
                     assert_eq!(random, [0; node::RANDOM_SIZE], "a private key stays");
@@ -743,20 +759,37 @@ impl World {
         }
     }
 
+    /// The number that was on its way into the storage of the node is there now, or not.
+    fn number_is_stored(&mut self, head: usize, node: usize) {
+        let now = self.time;
+        let is_over = |(at, ..): &mut (u64, peer::Key, u64)| *at <= now;
+        let Some((_, key, number)) = self.link(head, node).number.take_if(is_over) else {
+            return;
+        };
+        let outcome = match self.no_numbers {
+            true => Outcome::Fails,
+            false => outcome(&mut self.random, self.is_peaceful),
+        };
+        let again_at = self.written_at() + 1_000;
+        let link = self.link(head, node);
+        if outcome != Outcome::Fails {
+            link.keep(number, outcome == Outcome::FailsButIsRead);
+        }
+        if outcome != Outcome::Works {
+            // The conversation names each number only once.
+            link.number = Some((again_at, key, number));
+            self.count("the write of a number fails");
+        } else if let Some(peer) = &mut link.peer {
+            peer.stored(key, number);
+        }
+    }
+
     /// What was on its way into the storage of the node is there now, or not.
     fn node_has_stored(&mut self, head: usize, node: usize) {
+        self.number_is_stored(head, node);
         let now = self.time;
         let outcome = outcome(&mut self.random, self.is_peaceful);
         let link = self.link(head, node);
-        if let Some((at, key, number)) = link.number
-            && at <= now
-        {
-            link.number = None;
-            link.keep(number);
-            if let Some(peer) = &mut link.peer {
-                peer.stored(key, number);
-            }
-        }
         let is_over = |(at, ..): &mut (u64, Stored, Session<u8>)| *at <= now;
         let Some((_, key, session)) = link.writing.take_if(is_over) else {
             return;
@@ -902,12 +935,20 @@ impl World {
         }
     }
 
-    fn poll_head(&mut self, at: usize) -> Option<u64> {
-        self.head_has_stored(at);
-        let own = match self.heads[at].is_elsewhere {
+    /// The address from which a Head sends now.
+    fn address_of_head(&self, at: usize) -> u8 {
+        match self.heads[at].is_elsewhere {
             true => self.heads[at].second_address(),
             false => self.heads[at].address,
-        };
+        }
+    }
+
+    fn poll_head(&mut self, at: usize) -> Option<u64> {
+        // The answer to what has just arrived goes out first. If a write were reported before that,
+        // it would be lost.
+        while self.poll_handshakes(at) == Some(self.time) {}
+        self.head_has_stored(at);
+        let own = self.address_of_head(at);
         let mut until = self.heads[at].writes.iter().map(|write| write.at).min();
         for number in 0..self.nodes.len() as u32 {
             self.head_wishes(at, number);
@@ -936,6 +977,12 @@ impl World {
             }
             self.head_looks_at(at, number);
         }
+        earlier(until, self.poll_handshakes(at))
+    }
+
+    /// Does what is due at a Head for its handshakes, and returns when there is more.
+    fn poll_handshakes(&mut self, at: usize) -> Option<u64> {
+        let own = self.address_of_head(at);
         loop {
             match self.heads[at].handshakes.poll(self.time) {
                 head::Due::Send(to, datagram) => {
@@ -953,8 +1000,8 @@ impl World {
                     self.heads[at].wishes.insert(number);
                     return Some(self.time);
                 }
-                head::Due::Wait(time) => return earlier(until, Some(time)),
-                head::Due::Idle => return until,
+                head::Due::Wait(time) => return Some(time),
+                head::Due::Idle => return None,
             }
         }
     }
@@ -982,10 +1029,15 @@ impl World {
             let mut random = core::array::from_fn(|_| self.random.number() as u8);
             let head = self.foreign_heads.entry(to);
             let head = head.or_insert_with(|| Head::new(2));
-            let _ = head.receive(self.time, from, datagram, &mut random);
+            let is_refused = head
+                .receive(self.time, from, datagram, &mut random)
+                .is_err_and(|refusal| refusal.name() == "unknown-key");
             if let head::Due::Send(back, answer) = head.poll(self.time) {
                 let answer = answer.to_vec();
                 self.count("another Head answers");
+                if is_refused && to == STRANGER {
+                    self.count("whoever was quicker refuses the rest");
+                }
                 self.send(to, back, answer);
             }
         }
@@ -1217,6 +1269,45 @@ impl World {
             let before = std::mem::replace(&mut head.address, address);
             self.others.insert(before, other);
         }
+    }
+
+    /// Whoever answers message 1 before the Heads do this with the rest.
+    pub fn whoever_is_quicker(&mut self, other: Other) {
+        self.others.insert(STRANGER, other);
+    }
+
+    /// The first Head is away, and its first node starts again. It knows so many addresses, up to
+    /// six: the stated one, the last two, and three from which calls have come once. At one of them
+    /// there is the Head of somebody else, and at the others nobody answers. Returns how many
+    /// handshakes the node begins in the first hour, and in a day when its pauses have grown. Or
+    /// nothing, if it has another Head as well.
+    pub fn handshakes_without_the_head(&mut self, addresses: usize) -> Option<[u32; 2]> {
+        if self.nodes[0].links[1].is_some() {
+            return None;
+        }
+        self.heads[0].address = 0x0d;
+        self.heads[0].sleeps_until = u64::MAX;
+        let known: Vec<u8> = (0x1a..0x20).take(addresses).collect();
+        self.others.insert(known[0], Other::IsAHead);
+        let to = self.nodes[0].address;
+        let link = self.link(0, 0);
+        link.known = Addresses {
+            given: known.get(1).or(known.first()).copied(),
+            seen: known.first().copied(),
+            other: known.get(2).copied(),
+        };
+        link.before = None;
+        self.start_node(0);
+        for &from in known.iter().skip(3) {
+            self.carry(from, to, CALL.to_vec());
+        }
+        let mut begun = |hours: u64| {
+            let before = self.link(0, 0).begun;
+            self.pass(self.time + hours * 60 * MINUTE);
+            self.link(0, 0).begun - before
+        };
+        let (first, _, later) = (begun(1), begun(1), begun(24));
+        Some([first, later])
     }
 
     /// Every message between a Head and its nodes takes so much longer.
@@ -1469,21 +1560,23 @@ impl World {
     }
 
     /// For so long the nodes ask something every two seconds if they may, and somebody calls them
-    /// once a minute. Returns in how many of a hundred cases a node may ask.
+    /// once a minute. Returns in how many of a hundred cases a node may ask one of its Heads, and
+    /// takes the pair for which that is least often so.
     pub fn share_of_time_to_ask(&mut self, time: u64) -> usize {
-        let (end, mut may, mut all) = (self.time + time, 0, 0);
+        let (end, pairs, mut all) = (self.time + time, self.pairs(), 0);
+        let mut may = vec![0; pairs.len()];
         while self.time < end {
             if (end - self.time) % MINUTE < 2_000 {
                 self.forge_calls();
             }
-            for (head, node) in self.pairs() {
+            for (&(head, node), may) in pairs.iter().zip(&mut may) {
                 self.node_asks(head, node);
-                may += usize::from(self.link(head, node).handshake.may_ask());
-                all += 1;
+                *may += usize::from(self.link(head, node).handshake.may_ask());
             }
+            all += 1;
             self.pass(self.time + 2_000);
         }
-        may * 100 / all
+        may.iter().min().expect("a node") * 100 / all
     }
 
     /// Somebody sends the first node many messages that look as if they came from the first
@@ -1618,6 +1711,7 @@ impl World {
         self.is_peaceful = true;
         self.is_watched = false;
         self.passed_on = None;
+        self.no_numbers = false;
         self.network.clear();
         for node in &mut self.nodes {
             (node.sleeps_until, node.works_at) = (0, 0);

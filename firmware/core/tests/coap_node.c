@@ -1070,6 +1070,8 @@ static bool begin_with_handshake(void)
 
 int main(int argc, char **argv)
 {
+    /* Whoever reads the output waits for every line. This has to come before the first one. */
+    setvbuf(stdout, NULL, _IOLBF, 0);
     role = argc < 2                         ? BY_HAND
            : strcmp(argv[1], "node") == 0 ? IS_NODE
            : strcmp(argv[1], "head") == 0 ? IS_HEAD
@@ -1092,7 +1094,6 @@ int main(int argc, char **argv)
     }
     nona_body_begin(&offers.body, sizeof offers.incoming);
     offers.temperature = 2100;
-    setvbuf(stdout, NULL, _IOLBF, 0);
     printf("ready %u\n", port);
 
     static char line[MAX_LINE];

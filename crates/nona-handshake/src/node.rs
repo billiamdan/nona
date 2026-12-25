@@ -54,7 +54,7 @@ type Places<A> = [Option<A>; PLACES];
 /// never, as does 0. The default is what the specification recommends: a day, and ten minutes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Settings {
-    /// After this time a session gets another key.
+    /// After this time a session gets another key. Every start of the node begins to count anew.
     pub longest_session: Option<u64>,
     /// If nothing has come from the Head for so long, the node asks it something.
     pub longest_silence: Option<u64>,
@@ -440,6 +440,20 @@ impl<A: Copy + PartialEq> Node<A> {
     /// Begins with nothing under way.
     ///
     /// `known` says where the Head may be. If no address is known, the node waits for a call.
+    ///
+    /// Whatever a node before this one knew is forgotten, unless it comes from the storage: whether
+    /// it doubted its session and how much time its Head needs, whose turn it is, which addresses
+    /// have led nowhere and from where calls came, when the last handshake began and how long the
+    /// node wanted to wait after that, and since when it has its session. That matters if a node is
+    /// started at every wake-up:
+    ///
+    /// - It may never notice that its Head has lost the session. For that it has to be awake for 15
+    ///   seconds after a call, and for nearly two minutes if it hears nothing at all.
+    /// - It may never get to its Head if another one has the last address, because every start
+    ///   begins with that address again.
+    /// - If it does not reach any Head, it begins a handshake every time and not less and less
+    ///   often (section 3.9).
+    /// - Its session never gets old, so [`Settings::longest_session`] has no effect.
     pub fn new(pair: Pair, known: Addresses<A>, settings: Settings) -> Self {
         let some_time = |time: Option<u64>| time.filter(|&time| time > 0);
         Node {
@@ -473,8 +487,8 @@ impl<A: Copy + PartialEq> Node<A> {
         }
     }
 
-    /// Learns another address of the Head, or that the caller knows none any more. Then the node
-    /// looks for its Head from the beginning, if it needs it: soon, and at all addresses.
+    /// Learns another address of the Head, or that the caller knows none any more. With another one
+    /// the node looks for its Head from the beginning, if it needs it: soon, and at all addresses.
     pub fn set_address(&mut self, given: Option<A>) {
         if given.is_some() && given != self.given {
             self.was_urgent = false;

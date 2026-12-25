@@ -6,7 +6,8 @@
 //!
 //! Those about the pace work by induction. [`holds`] says what is true of a [`Pace`] at any time.
 //! Each proof starts from anything for which it is true, lets one thing happen, and shows that it
-//! still is. [`Node::poll`] lets a handshake begin only at `next_at` or later.
+//! still is. That [`Node::poll`] lets a handshake begin only at `next_at` or later is not proved
+//! here. For the C side it is, and the tests compare the two sides.
 
 use super::*;
 

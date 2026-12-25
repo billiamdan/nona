@@ -17,8 +17,11 @@
  *         switch (due.kind) {
  *         case NONA_PEER_SEND: send(due.address, due.datagram); break;
  *         case NONA_PEER_STORE:
- *             store(place_of_this_session, due.number);
- *             nona_peer_stored(&peer, due.key, due.number);
+ *             if (store(place_of_this_session, due.number)) {
+ *                 nona_peer_stored(&peer, due.key, due.number);
+ *             } else {
+ *                 try_again_soon(due.key, due.number);
+ *             }
  *             break;
  *         ...
  *         }
@@ -161,6 +164,9 @@ typedef struct {
  * What a node keeps about one other node. The fields are not for the caller. If all of them are
  * zero, it is a conversation without a key: nothing belongs to it, nothing is due in it, and
  * whatever is asked of it is refused. Before the first handshake it has to be like that.
+ *
+ * There is a security context in it. So it must not outlive the library of the cryptography, not
+ * even in memory that survives a deep sleep: see nona_crypto_start.
  */
 typedef struct {
     nona_oscore_context context;
@@ -234,7 +240,8 @@ typedef struct {
  * stated, and NULL if nobody has. first_id is the first message ID and should be random.
  *
  * Whatever *peer holds before is lost. If it is in use already, it has to be stopped first, or
- * the library of the cryptography keeps its keys for good. After a handshake that is not
+ * the library of the cryptography keeps its keys for good. Only if that library was started again
+ * since, it must not be stopped: see nona_crypto_start. After a handshake neither of the two is
  * necessary: nona_peer_replace_key goes on with the same conversation.
  *
  * After that it has to learn the addresses that the storage holds: see nona_peer_came_from.
@@ -424,6 +431,12 @@ typedef enum {
      * The field key is no name for it: the keys of a conversation are counted from 1, and that
      * begins again with every start. Take the place of the session itself, or a number that is
      * stored together with it and goes up with each one.
+     *
+     * This comes once for each number. If the write fails, try the same number again soon, in the
+     * same place, until it has worked or the key has been replaced. Without it the node can neither
+     * ask nor answer anything as soon as the numbers before are used up, and that can last for an
+     * hour. But once the key has been replaced, that write must not happen any more: it could take
+     * the place of a higher number, which belongs to the next key.
      *
      * A Head keeps its sessions in memory only (section 1.3). So it writes nothing here, and calls
      * nona_peer_stored at once.

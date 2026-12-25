@@ -121,6 +121,9 @@ bool nona_edhoc_are_credentials(const nona_edhoc_credentials *credentials);
 /*
  * One side of one handshake. The fields are not for the caller, except the two IDs, which are
  * there as soon as they are known.
+ *
+ * Its private key and its secret are in the library of the cryptography. So it must not outlive
+ * that: see nona_crypto_start.
  */
 typedef struct {
     uint8_t step; /* the values are in edhoc.c; 0 before the beginning */
@@ -140,8 +143,9 @@ typedef struct {
  */
 
 /*
- * Begins a handshake. *edhoc may hold anything before, but not a handshake that is under way.
- * If the result is not NONA_EDHOC_OK, there is nothing to stop.
+ * Begins a handshake. *edhoc may hold anything before, but not a handshake that is under way,
+ * unless the library of the cryptography was started again since. If the result is not
+ * NONA_EDHOC_OK, there is nothing to stop.
  *
  * random has the size that the key exchange of the suite asks for. The bytes have to come from
  * a cryptographic random number generator, and nobody may use them again. They are the private key
@@ -226,7 +230,10 @@ nona_edhoc_status nona_edhoc_answer_3(nona_edhoc *accepted, nona_buffer out, non
 nona_edhoc_status nona_edhoc_export(const nona_edhoc *edhoc, uint16_t label, nona_bytes context,
                                     nona_buffer output);
 
-/* Wipes everything. This has to be the last call for a handshake, however far it has got. */
+/*
+ * Wipes everything. This has to be the last call for a handshake, however far it has got. Only if
+ * the library of the cryptography was started again since, there must be no more call at all.
+ */
 void nona_edhoc_stop(nona_edhoc *edhoc);
 
 #ifdef __cplusplus

@@ -422,7 +422,10 @@ PROOFS = (
         name="purposes",
         sources=("src/cbor.c",),
         turns=10,
-        steps=(Step("write_info", models=("nona_cbor_finish_sequence",)),),
+        steps=(
+            Step("labels"),
+            Step("write_info", models=("nona_cbor_finish_sequence",)),
+        ),
     ),
     Proof(
         name="peer",

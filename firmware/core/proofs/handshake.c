@@ -59,6 +59,8 @@ static struct {
     uint8_t code;     /* of the last one */
     uint32_t pause;   /* the last one that got its random part ... */
     uint32_t drawn;   /* ... and how long it is with that */
+    unsigned draws;   /* how often that was, and the same for the first time */
+    uint32_t first_pause, first_drawn;
 } seen;
 
 /* What is true at any time */
@@ -526,7 +528,8 @@ static void check_in_vain(uint8_t more)
 /* When the next handshake may begin, if it waits no longer than the shortest wait and this. */
 static uint64_t shortened(uint64_t next_at, uint32_t more)
 {
-    return next_at < later(node.soonest, more) ? next_at : later(node.soonest, more);
+    const uint64_t latest = later(node_before.soonest, more);
+    return next_at < latest ? next_at : latest;
 }
 
 void step_node_set_address(void)
@@ -609,8 +612,32 @@ void step_node_begin(void)
         CLAIM(is_busy ? status == NONA_HANDSHAKE_BUSY : status > NONA_HANDSHAKE_EDHOC,
               "there is a handshake already, or something cannot be used");
     }
-    CLAIM(node.next_at == node_before.next_at && node.pause == node_before.pause,
+    CLAIM(node.next_at == node_before.next_at && node.soonest == node_before.soonest &&
+              node.began_at == node_before.began_at && node.pause == node_before.pause,
           "the pace is a matter of nona_node_handshake_poll");
+    /* What belongs to a handshake is new if one has begun. */
+    if (status == NONA_HANDSHAKE_OK) {
+        node.stage = node_before.stage;
+        node.is_answered = node_before.is_answered;
+        node.key = node_before.key;
+        memcpy(node.names, node_before.names, sizeof node.names);
+        node.first = node_before.first;
+        node.only = node_before.only;
+        node.asked = node_before.asked;
+        node.sending = node_before.sending;
+        node.is_heard = node_before.is_heard;
+        memcpy(node.request, node_before.request, sizeof node.request);
+        node.request_start = node_before.request_start;
+        node.request_size = node_before.request_size;
+    }
+    if (node_before.stage == IDLE) {
+        node.edhoc = node_before.edhoc;
+        node.turn = node_before.turn; /* its address can be gone */
+        node.last_turn = node_before.last_turn;
+    }
+    CLAIM(same_bytes(&node, &node_before, sizeof node),
+          "everything else stays: a handshake that is under way, the session and its doubt, the "
+          "addresses, and a call that has to wait");
 }
 
 /* A call, or a request under a session that is not there, which is as good. */
@@ -700,11 +727,14 @@ void step_node_receive_request(void)
     nona_handshake_status status;
     const nona_handshake_result *result = receive_at_node(&status);
     check_whether_called(status);
-    CLAIM(result == NULL && node.stage == node_before.stage &&
-              node.has_empty == node_before.has_empty && node.is_heard == node_before.is_heard &&
-              same_bytes(&node.sending, &node_before.sending, sizeof node.sending) &&
-              seen.written == 0 && seen.running == 0,
-          "it has no effect on a handshake, and gets no answer");
+    node.noted = node_before.noted;
+    node.owed = node_before.owed;
+    node.asked = node_before.asked;
+    memcpy(node.callers, node_before.callers, sizeof node.callers);
+    memcpy(node.in_vain, node_before.in_vain, sizeof node.in_vain);
+    CLAIM(result == NULL && same_bytes(&node, &node_before, sizeof node) && seen.written == 0 &&
+              seen.running == 0,
+          "it has no other effect, and gets no answer");
 }
 
 void step_node_receive_answer(void)
@@ -714,6 +744,8 @@ void step_node_receive_answer(void)
     const nona_handshake_result *result = receive_at_node(&status);
     CLAIM((result != NULL) == (node.stage == STORING && node_before.stage != STORING),
           "the caller hears of the end");
+    CLAIM(node_before.stage != STORING || same_bytes(&node, &node_before, sizeof node),
+          "until the result is stored nothing that arrives changes it");
     CLAIM(node.noted == node_before.noted && node.owed == node_before.owed &&
               node.asked == node_before.asked &&
               same_bytes(node.callers, node_before.callers, sizeof node.callers),
@@ -839,9 +871,10 @@ void step_node_stored(void)
         CLAIM(node.store_gap == (node_before.store_gap < 64 * A_MINUTE ? 2 * node_before.store_gap
                                                                        : 64 * A_MINUTE),
               "which is twice as long the next time");
-        CLAIM(node.pause == node_before.pause && node.turn == node_before.turn &&
-                  node.noted == node_before.noted && node.owed == node_before.owed,
-              "everything else waits until then");
+        node.has_to_store = node_before.has_to_store;
+        node.store_at = node_before.store_at;
+        node.store_gap = node_before.store_gap;
+        CLAIM(same_bytes(&node, &node_before, sizeof node), "everything else waits until then");
     }
 }
 
@@ -1037,36 +1070,45 @@ static void check_pace(bool is_urgent)
             CLAIM(node.pause == doubled, "it is twice as long, also if the session still works");
         }
     }
+    /* When the next one may begin, after everything that this call has found out. */
+    uint64_t next_at = node_before.next_at;
+    if (is_new_search) {
+        next_at = node_before.soonest; /* it begins as soon as the shortest wait is over */
+    } else if (events.has_failed && (node.turn == 0 || !is_urgent)) {
+        CLAIM(seen.first_pause == doubled, "the longer pause gets its random part");
+        next_at = later(node_before.began_at, seen.first_drawn);
+    }
+    /* It has to wait in a quiet minute, and if the node doubts its session for another reason. */
+    const nona_node_session *then = &node_before.session;
+    const uint8_t noted = events.is_accepted ? NO_CALL : node_before.noted;
+    const bool goes_on =
+        then->is_there && then->is_in_doubt && !events.is_accepted && !events.is_over;
+    const bool is_in_doubt = is_urgent ? node.session.is_in_doubt
+                                       : goes_on || events.is_given_up ||
+                                             (events.has_failed && stage == SECOND);
+    const bool is_taken_up = is_free && noted != NO_CALL && !is_in_doubt &&
+                             moment.now >= node.quiet_until;
+    if (is_taken_up && is_urgent) {
+        REACHED("a call can bring the next one forward");
+        next_at = shortened(next_at, noted == CALL ? 0 : 15 * A_MINUTE);
+    }
+    CLAIM(node.noted == (is_taken_up && !(is_urgent && node.turn > 0) ? NO_CALL : noted),
+          "it is taken up once, as soon as it can be and after all addresses had their turns, and "
+          "until then it is not forgotten");
+    CLAIM(!is_taken_up || is_urgent || node.session.is_in_doubt,
+          "if the session works, it is a reason to doubt that");
     if (node_due.kind == NONA_NODE_HANDSHAKE_BEGIN) {
+        if (node.noted != NO_CALL) {
+            REACHED("a call that has to wait until after this handshake");
+        }
+        CLAIM(moment.now >= node_before.soonest,
+              "the shortest wait is over, and with it what was drawn on top");
+        CLAIM(moment.now >= next_at, "and so is the pause, as long as nothing has shortened it");
         return;
     }
     CLAIM(node.began_at == node_before.began_at && node.soonest == node_before.soonest,
           "the shortest wait is drawn once");
-    const uint8_t noted = events.is_accepted ? NO_CALL : node_before.noted;
-    const bool is_called = is_free && is_urgent && noted != NO_CALL &&
-                           !node.session.is_in_doubt && moment.now >= node.quiet_until;
-    const uint32_t more = noted == CALL ? 0 : 15 * A_MINUTE;
-    if (is_new_search) {
-        CLAIM(node.next_at == node.soonest, "and as soon as the shortest wait is over");
-    } else if (events.has_failed && (node.turn == 0 || !is_urgent)) {
-        const uint64_t next_at = later(node.began_at, seen.drawn);
-        CLAIM(seen.pause == doubled, "the next pause gets its random part");
-        CLAIM(node.next_at == (is_called ? shortened(next_at, more) : next_at),
-              "and the next one has to wait for all of that, or less after a call");
-    } else {
-        CLAIM(node.next_at ==
-                  (is_called ? shortened(node_before.next_at, more) : node_before.next_at),
-              "only a call brings the next one forward");
-    }
-    CLAIM(node.noted == noted || (is_free && node.noted == NO_CALL), "a call is taken up once");
-    CLAIM(!is_free || !is_urgent || node.turn == 0 || node.noted == noted,
-          "but not before all addresses had their turns");
-    CLAIM(!is_free || node.noted == NO_CALL || node.session.is_in_doubt ||
-              moment.now < node.quiet_until || (is_urgent && node.turn > 0),
-          "and as soon as it can be, but it counts until all addresses had their turns");
-    CLAIM(!is_free || is_urgent || noted == NO_CALL || node.noted != NO_CALL ||
-              node.session.is_in_doubt,
-          "if the session works, it is a reason to doubt that");
+    CLAIM(node.next_at == next_at, "nothing else changes when the next one may begin");
 }
 
 void step_node_poll(void)
@@ -1086,6 +1128,15 @@ void step_node_poll(void)
         node.has_empty = true;
         CLAIM(same_bytes(&node, &node_before, sizeof node), "and nothing else happens");
         return;
+    }
+    if (node_before.stage == STORING) {
+        REACHED("the result is not stored yet");
+        CLAIM(node.stage == STORING &&
+                  same_bytes(&node.result, &node_before.result, sizeof node.result) &&
+                  node.has_to_store == (node_before.has_to_store &&
+                                        node_due.kind != NONA_NODE_HANDSHAKE_STORE) &&
+                  node.store_at == node_before.store_at && node.store_gap == node_before.store_gap,
+              "the node keeps it until that has worked");
     }
     const nona_node_session *now = &node.session;
     const bool is_urgent = health == NULL || now->is_lost || health->is_worn_out;
@@ -2257,6 +2308,11 @@ uint32_t model_spread(uint32_t pause, uint32_t random)
     ASSUME(result >= pause && result <= pause + pause / 2);
     seen.pause = pause;
     seen.drawn = result;
+    /* If a handshake has failed and the next one begins at once, there are two in one call. */
+    if (seen.draws++ == 0) {
+        seen.first_pause = pause;
+        seen.first_drawn = result;
+    }
     return result;
 }
 

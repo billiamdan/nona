@@ -2,8 +2,10 @@
 
 /*
  * The proof that no two secrets of a handshake are made from the same thing, unless they are
- * meant for the same purpose: from what a secret is derived from (kdf-info in
- * spec/02-session.cddl) its label, its context and its size can all be read.
+ * meant for the same purpose. Each of the nine purposes in the key schedule has a label that none
+ * of the others has. And from what a secret is derived from (kdf-info in spec/02-session.cddl) its
+ * label, its context and its size can all be read. That each place in the code uses the label for
+ * its own purpose is up to the test vectors.
  *
  * What is proved is write_info in src/edhoc.c, together with the writer in src/cbor.c. Only the
  * last check of the writer is a model here. cbor.c in this folder is about that one.
@@ -17,6 +19,23 @@ static uint32_t integer_at(const uint8_t *data, size_t *size)
 {
     *size = data[0] < 24 ? 1 : data[0] == 0x18 ? 2 : 3;
     return *size == 1 ? data[0] : *size == 2 ? data[1] : (uint32_t)(data[1] << 8 | data[2]);
+}
+
+/*
+ * Those of the key schedule: RFC 9528, figure 6, and that of the draft at the end. What is exported
+ * has labels of its own, but it comes out of a secret that serves nothing else.
+ */
+static const uint16_t labels[] = {
+    LABEL_KEYSTREAM_2, LABEL_KEY_3,   LABEL_NONCE_3,  LABEL_SALT_4,      LABEL_OUT,
+    LABEL_KEY_4,       LABEL_NONCE_4, LABEL_EXPORTER, LABEL_KEYSTREAM_3,
+};
+
+void step_labels(void)
+{
+    const size_t one = nondet_size(), other = nondet_size();
+    ASSUME(one < sizeof labels / sizeof labels[0] && other < one);
+    REACHED("two purposes");
+    CLAIM(labels[one] != labels[other], "they have different labels");
 }
 
 void step_write_info(void)

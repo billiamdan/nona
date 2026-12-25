@@ -126,7 +126,7 @@ When a datagram arrives, the application gets one of these:
 `poll` gives one thing at a time, and is asked again until it gives `wait` or `idle`. The first one in this order that applies comes out:
 
 1. `send ADDRESS BYTES`: an empty acknowledgement or a reset for the last datagram.
-2. `store NUMBER KEY`: fewer than 20 numbers are left, and no other one is on its way to the storage. The number is the one for 100 more messages.
+2. `store NUMBER KEY`: fewer than 20 numbers are left, and no other one is on its way to the storage. The number is the one for 100 more messages. This comes once for each number, also if the write fails.
 3. `send ADDRESS BYTES`: what the request of the other node needs. First comes an answer or a challenge that goes in an acknowledgement, or once because the request was not confirmable. Then comes the same message for the last copy of the request that has asked for it. Then comes an empty acknowledgement after one second, or an answer that goes by itself.
 4. `send ADDRESS BYTES`: the node's own request. Or `no-answer`: it is given up.
 5. `send ADDRESS BYTES`: a notification.
@@ -153,7 +153,7 @@ In `02-edhoc.txt` a node is one end of a handshake, with the messages of EDHOC a
 | `message-4 NODE BYTES` | It receives message 4 | `ok` |
 | `export NODE LABEL CONTEXT SIZE` | It derives something from the handshake that is over | The bytes |
 
-In `02-handshake.txt` there are two kinds of names. NODE begins handshakes, and HEAD answers them. NUMBER stands for one of the nodes that a Head knows. TICKET counts from 1 what a Head wants to have stored. TIME is in milliseconds. SESSION is what `health` gives for the present session, the seven words from above. At a node it can be `none`, and what it says at the first look is only the beginning: a node that starts with `0b 7 0` has not accepted anything new.
+In `02-handshake.txt` there are two kinds of names. NODE begins handshakes, and HEAD answers them. NUMBER stands for one of the nodes that a Head knows. TICKET counts from 1 what a Head wants to have stored. TIME is in milliseconds. SESSION is what `health` gives for the present session, the seven words from above. At a node it can be `none`, and what it says at the first look is only the beginning: a node that starts with `0b 7 0` has not accepted anything new. The first word of SESSION is the ID that this side gave itself in the handshake, so at a Head it is that of the Head. At a node nothing depends on that word, but at a Head a SESSION with another ID says nothing about the present one.
 
 Three refusals have to do with the caller and not with a message. `failed`: the random bytes are no private key, or a Head has no place or no free ID. `busy`: a handshake is under way. `bad-parameter`: a key, a name, an ID or a credential cannot be used, or the node knows no address, or the Head has a node with this number already. Whether an ID is free is up to the caller of `node-begin`, and nobody checks it.
 
