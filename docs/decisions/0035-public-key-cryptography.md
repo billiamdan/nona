@@ -2,6 +2,8 @@
 
 **Status:** Accepted (the library on the Head), Proposed (the interface) · **Date:** 2026-12-24 · **Decided by:** the owner, on a proposal by the assistant
 
+> **Note, 26 December 2026.** The same package signs on the Head now. [ADR-0038](0038-signatures-on-the-head.md) has looked at it again for that, as this record asks.
+
 This fills in the next row of [ADR-0026](0026-own-protocol-libraries.md) after [ADR-0030](0030-symmetric-cryptography.md). The library for ML-KEM and that for signatures are still to be chosen.
 
 ## Context

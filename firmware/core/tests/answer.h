@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: MIT OR Apache-2.0 */
 
 /*
- * Runs the notation of spec/vectors/README.md for chapter 2 of the
- * specification: the borrowed cryptography, CoAP messages and datagrams, large
- * bodies, and the stories about OSCORE, about the transport and about the
- * handshake.
+ * Runs the notation of spec/vectors/README.md for chapters 1 and 2 of the
+ * specification: the borrowed cryptography, credentials, CoAP messages and
+ * datagrams, large bodies, and the stories about OSCORE, about the transport and
+ * about the handshake.
  */
 
 #ifndef NONA_TESTS_ANSWER_H
@@ -35,6 +35,9 @@ void forget_nodes(void);
  */
 bool answer_edhoc(struct line *line, struct text *answer);
 void forget_edhoc(void);
+
+/* The same for the lines about signatures and credentials. Nothing is left behind by these. */
+bool answer_credential(struct line *line, struct text *answer);
 
 /* The same for the lines about a handshake and what is around it. */
 bool answer_handshake(struct line *line, struct text *answer);

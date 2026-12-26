@@ -61,6 +61,10 @@ Live audio and video, voice, cameras, programs that run on nodes, bridges to Mat
 
 The owner said that implementation time is not a limit and only the quality of the solution counts, that Nona may create its own libraries and framework where the existing ones are too young, and that post-quantum protection is a big plus because it will probably be required later. On 23 December the owner accepted the plan that answers this: [ADR-0026](decisions/0026-own-protocol-libraries.md), [ADR-0027](decisions/0027-post-quantum-sessions.md) and [ADR-0028](decisions/0028-two-signatures-on-long-lived-records.md).
 
+## Added on 26 December 2026
+
+Before the chapter on credentials was written, the owner was asked two things. Nine terms that the assistant had proposed stay as they are: realm, site, Client, credential, epoch, tag, grant, carrier and gate ([ADR-0003](decisions/0003-node-roles-and-vocabulary.md)). And the Head signs with the package of the RustCrypto project ([ADR-0038](decisions/0038-signatures-on-the-head.md)). When the chapter was written, a third question followed: how a node gets to a second Head later on. The owner chose the full handshake with credentials as the only way, and no introduction by the home Head ([ADR-0037](decisions/0037-how-nona-uses-credentials.md)).
+
 ## The first milestone
 
 One simulated Extension node and one Head on a development machine. The command-line tool creates a household's root key, admits the node, reads one property and invokes one action through the policy gate, over an authenticated and encrypted session. The Rust and C sides pass the same test vectors. Details: Phase 0 of the [roadmap](roadmap.md).

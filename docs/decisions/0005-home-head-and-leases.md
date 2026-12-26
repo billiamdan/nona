@@ -2,6 +2,8 @@
 
 **Status:** Accepted (one home Head per node) · Proposed (the lease) · **Date:** 2026-12-12 · **Decided by:** the owner, in the design questions; mechanics proposed by the assistant
 
+> **Note, 26 December 2026.** A node whose home Head is withdrawn must not wait for the end of the lease ([chapter 1](../../spec/01-credentials.md), section 7). How a credential with a new epoch ends it is [open question 54](../open-questions.md#to-find-out).
+
 ## Context
 
 A household has a few Heads. The owner was asked how they share the Extensions and chose one home Head per node, with the ability to hand a node over and to take it over when its Head fails.

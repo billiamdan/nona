@@ -4,6 +4,7 @@
 //! `src/vectors.rs`.
 
 use nona_crypto::{Aead, Derivation, Hash, Kem, KeyError, OpenError, WrongSize};
+use nona_crypto::{NotAuthentic, SignError, Signature, SigningKey, VerifyingKey};
 use nona_crypto::{PrivateKey, PublicKey, wipe};
 
 const AEAD: Aead = Aead::AesCcm16_64_128;
@@ -110,6 +111,102 @@ fn a_key_exchange_says_what_was_wrong() {
     }
 }
 
+fn signing_key() -> (SigningKey, [u8; 65]) {
+    let mut public = [0; 65];
+    let key = SigningKey::from_random(Signature::Esp256, &[1; 32], &mut public).unwrap();
+    (key, public)
+}
+
+#[test]
+fn a_signature_belongs_to_one_key_and_one_message() {
+    let (key, public) = signing_key();
+    let mut signature = [0; 64];
+    key.sign(&[b"some", b"thing"], &[9; 32], &mut signature)
+        .unwrap();
+    let verifying = VerifyingKey::check(Signature::Esp256, &public).unwrap();
+    // How the message is cut into parts makes no difference.
+    for parts in [&[&b"something"[..]][..], &[b"", b"somethin", b"g", b""]] {
+        assert_eq!(verifying.verify(parts, &signature), Ok(()));
+    }
+    assert_eq!(verifying.verify(&[], &signature), Err(NotAuthentic));
+    assert_eq!(
+        verifying.verify(&[b"something else"], &signature),
+        Err(NotAuthentic)
+    );
+    let mut public = [0; 65];
+    SigningKey::from_random(Signature::Esp256, &[2; 32], &mut public).unwrap();
+    let other = VerifyingKey::check(Signature::Esp256, &public).unwrap();
+    assert_eq!(other.verify(&[b"something"], &signature), Err(NotAuthentic));
+}
+
+#[test]
+fn the_numbers_of_the_algorithm_are_those_of_the_registry() {
+    let algorithm = Signature::Esp256;
+    assert_eq!(algorithm.cose_number(), -9);
+    assert_eq!((algorithm.public_size(), algorithm.size()), (65, 64));
+    assert_eq!(algorithm.pair_random_size(), 32);
+    assert_eq!(algorithm.random_size(), 32);
+}
+
+#[test]
+fn the_random_bytes_change_a_signature_and_so_does_the_message() {
+    let (key, _) = signing_key();
+    let sign = |message: &[u8], random: [u8; 32]| {
+        let mut signature = [0; 64];
+        key.sign(&[message], &random, &mut signature).unwrap();
+        signature
+    };
+    assert_eq!(sign(b"a", [1; 32]), sign(b"a", [1; 32]));
+    // The first half comes from the number that nobody may guess, and never the same one twice.
+    assert_ne!(sign(b"a", [1; 32])[..32], sign(b"a", [2; 32])[..32]);
+    assert_ne!(sign(b"a", [0; 32])[..32], sign(b"b", [0; 32])[..32]);
+}
+
+#[test]
+fn a_private_key_knows_its_public_key() {
+    let (key, public) = signing_key();
+    let mut again = [0; 65];
+    assert_eq!(key.write_public(&mut again), Ok(()));
+    assert_eq!(again, public);
+    for size in [0, 64, 66] {
+        let refusal = key.write_public(&mut vec![0; size]);
+        assert_eq!(refusal, Err(KeyError::WrongSize), "{size}");
+    }
+}
+
+#[test]
+fn signing_says_what_was_wrong() {
+    let (key, public) = signing_key();
+    for size in [0, 31, 33, 64] {
+        assert_eq!(
+            key.sign(&[b"x"], &vec![1; size], &mut [0; 64]),
+            Err(SignError::WrongSize)
+        );
+        let refusal = SigningKey::from_random(Signature::Esp256, &vec![1; size], &mut [0; 65]);
+        assert_eq!(refusal.err(), Some(KeyError::NotAKey));
+    }
+    for size in [0, 63, 65] {
+        let mut signature = vec![7; size];
+        assert_eq!(
+            key.sign(&[b"x"], &[1; 32], &mut signature),
+            Err(SignError::WrongSize)
+        );
+        assert_eq!(signature, vec![7; size], "nothing is given out");
+    }
+    for size in [0, 64, 66] {
+        let refusal = SigningKey::from_random(Signature::Esp256, &[1; 32], &mut vec![0; size]);
+        assert_eq!(refusal.err(), Some(KeyError::WrongSize));
+    }
+    for encoded in [&public[..64], &public[1..], &[0; 65], &[4; 65], &[]] {
+        let refusal = VerifyingKey::check(Signature::Esp256, encoded).err();
+        assert_eq!(refusal, Some(KeyError::NotAKey), "{encoded:?}");
+    }
+    // The short form of the same point is no key here.
+    let mut short = public[..33].to_vec();
+    short[0] = 2 + (public[64] & 1);
+    assert!(VerifyingKey::check(Signature::Esp256, &short).is_err());
+}
+
 #[test]
 fn wiping_leaves_zeros_and_goes_no_further() {
     for size in [0, 1, 15, 16, 17, 32, 44, 1000] {
@@ -138,5 +235,11 @@ fn nothing_secret_is_printed() {
     assert_eq!(
         format!("{private:?} {public:?} {shared:?}"),
         "PrivateKey(P256) PublicKey(P256) SharedSecret(P256)"
+    );
+    let (signing, public) = signing_key();
+    let verifying = VerifyingKey::check(Signature::Esp256, &public).unwrap();
+    assert_eq!(
+        format!("{signing:?} {verifying:?}"),
+        "SigningKey(Esp256) VerifyingKey(Esp256)"
     );
 }

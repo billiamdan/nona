@@ -3,6 +3,8 @@
 **Status:** Proposed · **Date:** 2026-12-12 · **Decided by:** proposed by the assistant from the research; awaits the owner's review
 
 > **Note, 23 December 2026.** [ADR-0028](0028-two-signatures-on-long-lived-records.md) amends the signature format of this record.
+>
+> **Note, 26 December 2026.** [ADR-0037](0037-how-nona-uses-credentials.md) says how this is done, and changes three things. Only the credential of a Head has an epoch. The subject has no claim, because the name of a node follows from its key. And ES256 has the newer number −9 (ESP256), which stands for the same computation. It also corrects one sentence below: a node that hears only from a withdrawn Head is not saved by the end of its lease, because that Head can go on renewing it.
 
 ## Context
 

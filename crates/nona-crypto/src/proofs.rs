@@ -4,7 +4,8 @@
 //! around it is right. They hold for inputs of up to [`LONGEST`] bytes.
 //!
 //! The cryptography itself is taken for granted, also in the proofs of those who
-//! use this crate. [`AnyCipher`], [`AnyHash`], [`AnyHkdf`] and [`curve`] stand in for it.
+//! use this crate. [`AnyCipher`], [`AnyHash`], [`AnyHkdf`], [`curve`] and [`signer`] stand in for
+//! it.
 
 use ccm::KeySizeUser;
 use ccm::aead::{Error, Key, KeyInit, Nonce, Result as AeadResult, Tag, TagPosition};
@@ -129,6 +130,48 @@ pub(crate) mod curve {
 
     pub(crate) fn bytes_of(shared: &Shared) -> &[u8] {
         &shared.0
+    }
+}
+
+/// Signatures of which nobody knows whether they are right. The sizes are those of ECDSA on P-256.
+pub(crate) mod signer {
+    use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+
+    const PUBLIC_SIZE: usize = 65;
+    const SIZE: usize = 64;
+
+    /// What the last answer was, and how many there have been.
+    pub(crate) static IS_SIGNED: AtomicBool = AtomicBool::new(false);
+    pub(crate) static ANSWERS: AtomicU32 = AtomicU32::new(0);
+
+    pub(crate) struct Secret;
+    pub(crate) struct Point;
+
+    pub(crate) fn secret(bytes: &[u8]) -> Option<Secret> {
+        (bytes.len() == 32 && kani::any()).then_some(Secret)
+    }
+
+    pub(crate) fn point_of(_: &Secret) -> Point {
+        Point
+    }
+
+    pub(crate) fn public_of(_: &Secret) -> [u8; PUBLIC_SIZE] {
+        kani::any()
+    }
+
+    pub(crate) fn point(encoded: &[u8]) -> Option<Point> {
+        (encoded.len() == PUBLIC_SIZE && kani::any()).then_some(Point)
+    }
+
+    pub(crate) fn sign(_: &Secret, _: &[u8], _: &[u8]) -> [u8; SIZE] {
+        kani::any()
+    }
+
+    pub(crate) fn is_signed(_: &Point, _: &[u8], signature: &[u8]) -> bool {
+        let is_signed = signature.len() == SIZE && kani::any();
+        IS_SIGNED.store(is_signed, Ordering::Relaxed);
+        _ = ANSWERS.fetch_add(1, Ordering::Relaxed);
+        is_signed
     }
 }
 

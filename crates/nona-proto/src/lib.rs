@@ -29,9 +29,39 @@ pub enum Role {
     Client,
 }
 
+impl Role {
+    /// The number that stands for it in a credential (`spec/01-credentials.md`, section 3.1).
+    pub const fn number(self) -> i64 {
+        match self {
+            Role::Head => 1,
+            Role::Extension => 2,
+            Role::Client => 3,
+        }
+    }
+
+    /// The role with this number, if there is one.
+    pub const fn from_number(number: i64) -> Option<Self> {
+        match number {
+            1 => Some(Role::Head),
+            2 => Some(Role::Extension),
+            3 => Some(Role::Client),
+            _ => None,
+        }
+    }
+
+    /// Its name in the test vectors and in logs.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Role::Head => "head",
+            Role::Extension => "extension",
+            Role::Client => "client",
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::PROTOCOL_VERSION;
+    use super::{PROTOCOL_VERSION, Role};
 
     /// The C header is the firmware's copy of the protocol version.
     const FIRMWARE_HEADER: &str = include_str!("../../../firmware/core/include/nona/nona.h");
@@ -46,5 +76,13 @@ mod tests {
             .parse::<u8>()
             .expect("NONA_PROTOCOL_VERSION is a small integer");
         assert_eq!(declared, PROTOCOL_VERSION);
+    }
+    #[test]
+    fn every_role_has_a_number_of_its_own() {
+        for number in -300..300 {
+            let role = Role::from_number(number);
+            assert_eq!(role.is_some(), (1..=3).contains(&number));
+            assert!(role.is_none_or(|role| role.number() == number));
+        }
     }
 }

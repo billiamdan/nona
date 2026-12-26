@@ -385,6 +385,101 @@ nona_key_verdict nona_crypto_decapsulate(nona_kem kem, nona_private_key private_
     return agree(&other, private_key, shared) ? NONA_KEY_GOOD : NONA_KEY_UNKNOWN;
 }
 
+/* Signatures */
+
+enum { DIGEST_SIZE = 32, UNCOMPRESSED = 4 };
+
+static psa_key_attributes_t attributes_for_signatures(psa_key_type_t type, psa_key_usage_t use)
+{
+    psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
+    psa_set_key_type(&attributes, type);
+    psa_set_key_bits(&attributes, 8 * X_SIZE);
+    psa_set_key_algorithm(&attributes, PSA_ALG_ECDSA(PSA_ALG_SHA_256));
+    psa_set_key_usage_flags(&attributes, use);
+    return attributes;
+}
+
+/* The library checks a key when it takes it in. */
+static nona_key_verdict verdict_of(psa_status_t import)
+{
+    switch (import) {
+    case PSA_SUCCESS: return NONA_KEY_GOOD;
+    case PSA_ERROR_INVALID_ARGUMENT: return NONA_KEY_BAD;
+    default: return NONA_KEY_UNKNOWN;
+    }
+}
+
+nona_key_verdict nona_crypto_public_key_of(nona_signature algorithm, nona_bytes random,
+                                           nona_buffer public_key)
+{
+    if (algorithm != NONA_SIGNATURE_ESP256 || random.size != X_SIZE ||
+        public_key.size != POINT_SIZE) {
+        return NONA_KEY_UNKNOWN;
+    }
+    /* Nothing is ever signed with it here, so there is nothing that it may do. */
+    const psa_key_attributes_t attributes =
+        attributes_for_signatures(PSA_KEY_TYPE_ECC_KEY_PAIR(PSA_ECC_FAMILY_SECP_R1), 0);
+    psa_key_id_t key = PSA_KEY_ID_NULL;
+    size_t size = 0;
+    nona_key_verdict verdict =
+        verdict_of(psa_import_key(&attributes, random.data, random.size, &key));
+    if (verdict == NONA_KEY_GOOD &&
+        (psa_export_public_key(key, public_key.data, public_key.size, &size) != PSA_SUCCESS ||
+         size != POINT_SIZE)) {
+        verdict = NONA_KEY_UNKNOWN;
+    }
+    psa_destroy_key(key);
+    return verdict;
+}
+
+/*
+ * *key is none unless it is good. The size and the first byte are looked at here, because not every
+ * library behind this interface does that.
+ */
+static nona_key_verdict import_verifying_key(nona_signature algorithm, nona_bytes public_key,
+                                             psa_key_id_t *key)
+{
+    *key = PSA_KEY_ID_NULL;
+    if (algorithm != NONA_SIGNATURE_ESP256) {
+        return NONA_KEY_UNKNOWN;
+    }
+    if (public_key.size != POINT_SIZE || public_key.data[0] != UNCOMPRESSED) {
+        return NONA_KEY_BAD;
+    }
+    const psa_key_attributes_t attributes = attributes_for_signatures(
+        PSA_KEY_TYPE_ECC_PUBLIC_KEY(PSA_ECC_FAMILY_SECP_R1), PSA_KEY_USAGE_VERIFY_HASH);
+    return verdict_of(psa_import_key(&attributes, public_key.data, public_key.size, key));
+}
+
+nona_key_verdict nona_crypto_check_verifying_key(nona_signature algorithm, nona_bytes public_key)
+{
+    psa_key_id_t key;
+    const nona_key_verdict verdict = import_verifying_key(algorithm, public_key, &key);
+    psa_destroy_key(key);
+    return verdict;
+}
+
+nona_verify_result nona_crypto_verify(nona_signature algorithm, nona_bytes public_key,
+                                      const nona_bytes *parts, size_t count, nona_bytes signature)
+{
+    psa_key_id_t key;
+    const nona_key_verdict verdict = import_verifying_key(algorithm, public_key, &key);
+    uint8_t digest[DIGEST_SIZE];
+    nona_verify_result result = verdict == NONA_KEY_BAD ? NONA_NOT_VERIFIED : NONA_VERIFY_FAILED;
+    if (verdict == NONA_KEY_GOOD &&
+        nona_crypto_digest(NONA_HASH_SHA_256, parts, count,
+                           (nona_buffer){digest, sizeof digest})) {
+        switch (psa_verify_hash(key, PSA_ALG_ECDSA(PSA_ALG_SHA_256), digest, sizeof digest,
+                                signature.data, signature.size)) {
+        case PSA_SUCCESS: result = NONA_VERIFIED; break;
+        case PSA_ERROR_INVALID_SIGNATURE: result = NONA_NOT_VERIFIED; break;
+        default: break;
+        }
+    }
+    psa_destroy_key(key);
+    return result;
+}
+
 void nona_crypto_destroy(uint32_t key)
 {
     psa_destroy_key(key);

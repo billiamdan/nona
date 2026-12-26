@@ -8,6 +8,9 @@ Without a name it proves every step. A name is one such as cbor or cbor:put. Eac
 step runs three times: for computers with 64-bit and with 32-bit addresses, and once
 more to show that the places marked with REACHED can be reached.
 
+Six steps run at the same time, because some of them need many gigabytes of memory.
+With --jobs it can be another number.
+
 Exits with 0 only if every claim holds and every such place is reached, so that no
 claim is true only because nothing happens.
 """
@@ -134,6 +137,12 @@ def about_places(name: str, more_turns: str) -> Step:
         ",pass_turn.0:7,begin_turns.0:7,first_place.0:7," + more_turns,
     )
 
+
+# What takes an item apart in src/record.c. Each of these is proved by itself.
+PARTS_OF_A_RECORD = ("next_bytes", "next_is_empty_map", "read_header")
+
+# The loops that go through the 32 bytes of an ID.
+OF_AN_ID = "memcmp.0:33,check_accepted.0:33"
 
 PROOFS = (
     Proof(
@@ -288,6 +297,117 @@ PROOFS = (
             Step("whole_body"),
             Step("answer"),
         ),
+    ),
+    Proof(
+        name="record",
+        turns=4,
+        steps=(
+            Step("next_entry_is"),
+            Step("next_coordinate"),
+            Step("next_bytes"),
+            Step("next_is_empty_map"),
+            Step("read_header"),
+            Step("cose_key_read", models=("next_entry_is", "next_coordinate")),
+            Step("cose_key_check"),
+            Step("cose_key_write"),
+            Step("is_among", models=("memcmp",), loops=True),
+            Step("cose_keys_are", models=("is_among", "nona_cose_key_read"), loops=True),
+            Step(
+                "cose_keys_check",
+                models=("nona_cose_key_read", "nona_cose_key_check"),
+                loops=True,
+            ),
+            Step("next_signature", models=PARTS_OF_A_RECORD),
+            Step("read_parts", models=PARTS_OF_A_RECORD),
+            Step(
+                "record_read",
+                models=("next_signature", "read_parts"),
+                loops=True,
+                other_turns="strlen.0:30,memcmp.0:30",
+            ),
+            Step("next_pair", models=("next_signature", "nona_cose_key_read")),
+            Step(
+                "record_verify",
+                models=("next_pair", "verify_one"),
+                other_turns="nona_record_verify.0:14,nona_record_verify.1:3",
+            ),
+            Step("verify_one"),
+        ),
+        loops={
+            "is_among.0": Loop(
+                always=(*is_the_end_of("items"), "!is_one_bad"),
+                changes="items, other, is_one_bad, items_left",
+                shrinks="items.size",
+                names={"items": "items", "other": "1::other"},
+            ),
+            "nona_cose_keys_are.0": Loop(
+                always=(*is_the_end_of("keys"), "!is_one_bad", "looked_until == keys.data"),
+                changes="keys, item, key, is_one_bad, items_left, looked_until",
+                shrinks="keys.size",
+                names={"keys": "keys", "item": "1::item", "key": "1::key"},
+            ),
+            "nona_cose_keys_check.0": Loop(
+                always=(
+                    *is_the_end_of("keys"),
+                    "(status != 0 || (!is_one_bad && checked_until == keys.data))",
+                    "looked_until == keys.data",
+                ),
+                changes="keys, item, key, status, is_one_bad, items_left, looked_until, checked_until",
+                shrinks="keys.size",
+                names={
+                    "keys": "keys",
+                    "status": "1::status",
+                    "item": "1::item",
+                    "key": "1::key",
+                },
+            ),
+            "nona_record_read.0": Loop(
+                always=is_the_end_of("signatures"),
+                changes="signatures, signature, items_left",
+                shrinks="signatures.size",
+                names={"signatures": "1::signatures", "signature": "1::signature"},
+            ),
+        },
+    ),
+    Proof(
+        name="credential",
+        turns=4,
+        steps=(
+            Step("next_entry"),
+            Step("next_number", models=("next_entry",)),
+            Step("next_id", models=("next_entry",)),
+            Step("next_map", models=("next_entry",)),
+            Step("is_tag", other_turns="is_tag.0:33"),
+            Step("next_tag"),
+            Step(
+                "are_tags",
+                models=("nona_credential_next_tag", "is_tag"),
+                other_turns="are_tags.0:10",
+            ),
+            Step("are_other_keys", models=("memcmp",), loops=True),
+            Step("read_head", models=("next_number", "next_entry", "are_other_keys")),
+            Step(
+                "read_claims",
+                models=(
+                    *("next_entry", "next_number", "next_id", "next_map"),
+                    *("are_tags", "read_head"),
+                ),
+            ),
+            Step("check_head", models=("read_claims",), other_turns=OF_AN_ID),
+            Step("check_admitted", models=("read_claims",), other_turns=OF_AN_ID),
+            Step("both", models=("check",)),
+            Step("id_of_key", other_turns=OF_AN_ID),
+            Step("root_read", other_turns=OF_AN_ID),
+            Step("session_credential", other_turns="nona_session_credential.0:33"),
+        ),
+        loops={
+            "are_other_keys.0": Loop(
+                always=(*is_the_end_of("keys"), "!is_one_the_same"),
+                changes="keys, item, is_one_the_same, items_left",
+                shrinks="keys.size",
+                names={"keys": "keys", "item": "1::item"},
+            ),
+        },
     ),
     Proof(
         name="replay",
@@ -587,7 +707,7 @@ def main() -> int:
     )
     parser.add_argument("steps", nargs="*", metavar="STEP")
     parser.add_argument(
-        "--jobs", type=int, default=os.cpu_count(), help="how many at the same time"
+        "--jobs", type=int, default=min(6, os.cpu_count() or 1), help="how many at the same time"
     )
     wanted = parser.parse_args()
 

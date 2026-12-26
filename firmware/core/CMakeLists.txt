@@ -15,10 +15,11 @@ set(CMAKE_C_EXTENSIONS OFF)
 option(NONA_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" ON)
 option(NONA_FUZZ "Let a fuzzer see which parts of the core it reaches (fuzz/run.py)" OFF)
 
-# src/oscore.c and src/edhoc.c need the functions that nona/crypto.h asks a port for.
+# src/credential.c, src/edhoc.c, src/oscore.c and src/record.c need the functions that
+# nona/crypto.h asks a port for.
 add_library(nona_core STATIC
-  src/block.c src/cbor.c src/coap.c src/crypto.c src/edhoc.c src/handshake.c src/nona.c
-  src/oscore.c src/peer.c)
+  src/block.c src/cbor.c src/coap.c src/credential.c src/crypto.c src/edhoc.c src/handshake.c
+  src/nona.c src/oscore.c src/peer.c src/record.c)
 target_include_directories(nona_core PUBLIC include)
 target_compile_options(nona_core PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wimplicit-fallthrough -Werror)
 
@@ -84,7 +85,8 @@ if(BUILD_TESTING)
   add_library(nona_port_psa_behind OBJECT ../ports/psa/crypto.c)
   target_link_libraries(nona_port_psa_behind PRIVATE nona_core tfpsacrypto)
   foreach(name derive_key derive_bytes seal open destroy digest extract extract_bytes expand
-      expand_key expand_bytes make_key_pair check_public_key encapsulate decapsulate)
+      expand_key expand_bytes make_key_pair check_public_key encapsulate decapsulate
+      public_key_of check_verifying_key verify)
     target_compile_definitions(nona_port_psa_behind PRIVATE nona_crypto_${name}=real_${name})
   endforeach()
   set(behind $<TARGET_OBJECTS:nona_port_psa_behind>)
@@ -92,15 +94,34 @@ if(BUILD_TESTING)
   nona_test_program(test_edhoc_failures tests/test_edhoc_failures.c tests/failing.c ${behind})
   nona_test_program(test_handshake_failures
     tests/test_handshake_failures.c tests/failing.c ${behind})
+  nona_test_program(test_credential
+    tests/test_credential.c tests/failing.c tests/line.c tests/support.c ${behind})
   foreach(name oscore_failures edhoc_failures handshake_failures)
     target_link_libraries(test_${name} PRIVATE tfpsacrypto)
     add_test(NAME ${name} COMMAND test_${name})
   endforeach()
+  target_link_libraries(test_credential PRIVATE tfpsacrypto)
+  add_test(NAME credential COMMAND test_credential ${vectors}/01-credentials.txt)
 
-  set(answer tests/answer.c tests/answer_edhoc.c tests/answer_handshake.c tests/line.c
-    tests/support.c ../ports/psa/test_import_key.c)
+  # And once more, over functions in the place of the library's own, which can fail.
+  add_library(nona_port_psa_above OBJECT ../ports/psa/crypto.c)
+  target_link_libraries(nona_port_psa_above PRIVATE nona_core tfpsacrypto)
+  foreach(name import_key export_public_key destroy_key hash_setup hash_update hash_finish
+      verify_hash)
+    target_compile_definitions(nona_port_psa_above PRIVATE psa_${name}=planted_${name})
+  endforeach()
+  nona_test_program(test_port_failures ../ports/psa/test_failures.c
+    $<TARGET_OBJECTS:nona_port_psa_above>)
+  target_link_libraries(test_port_failures PRIVATE tfpsacrypto)
+  add_test(NAME port_failures COMMAND test_port_failures)
+
+  set(answer tests/answer.c tests/answer_credential.c tests/answer_edhoc.c
+    tests/answer_handshake.c tests/line.c tests/support.c ../ports/psa/test_import_key.c)
   nona_session_test_program(test_session_vectors tests/test_session_vectors.c ${answer})
   target_include_directories(test_session_vectors PRIVATE tests)
+  foreach(name signatures credentials)
+    add_test(NAME ${name}_vectors COMMAND test_session_vectors ${vectors}/01-${name}.txt)
+  endforeach()
   foreach(name cryptography coap oscore datagrams blocks transport edhoc handshake)
     add_test(NAME ${name}_vectors COMMAND test_session_vectors ${vectors}/02-${name}.txt)
   endforeach()

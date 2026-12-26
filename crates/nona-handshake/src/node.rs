@@ -454,6 +454,11 @@ impl<A: Copy + PartialEq> Node<A> {
     /// - If it does not reach any Head, it begins a handshake every time and not less and less
     ///   often (section 3.9).
     /// - Its session never gets old, so [`Settings::longest_session`] has no effect.
+    ///
+    /// All of this is only for a Head whose credential the node accepts. If it does not any more,
+    /// the caller drops this and ends the conversation. The shared key stays in the storage. When
+    /// the node has the new credential of the Head, the caller begins again
+    /// (`spec/01-credentials.md`, section 6).
     pub fn new(pair: Pair, known: Addresses<A>, settings: Settings) -> Self {
         let some_time = |time: Option<u64>| time.filter(|&time| time > 0);
         Node {

@@ -1,6 +1,6 @@
 # 0. Conventions
 
-**Status (23 December 2026):** draft, protocol version 0. Section 1, the encoding, is written, and both implementations follow it. Identifiers, versioning and error reporting are not written yet. The reasons behind this chapter are in [ADR-0029](../docs/decisions/0029-one-strict-encoding.md).
+**Status (26 December 2026):** draft, protocol version 0. Section 1, the encoding, is written, and both implementations follow it. Versioning and error reporting are not written yet. The names of realms and nodes are in [chapter 1](01-credentials.md). The reasons behind this chapter are in [ADR-0029](../docs/decisions/0029-one-strict-encoding.md).
 
 The words must, must not, should and may carry the meanings of RFC 2119 and RFC 8174. Bytes are written in hexadecimal. Values are written in the diagnostic notation of CBOR (RFC 8949, section 8).
 

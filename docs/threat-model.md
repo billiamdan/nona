@@ -1,6 +1,6 @@
 # Threat model
 
-**Status (25 December 2026):** a first model, written before any code. The owner put four attackers in scope ([ADR-0008](decisions/0008-threats-in-scope.md)). The controls below are the design's answers; most are *proposed*, and only the strict encoding, the protection of messages, their transport and the handshake with a shared key are built and tested so far. Terms are defined in the [architecture](architecture.md#2-vocabulary).
+**Status (26 December 2026):** a first model, written before any code. The owner put four attackers in scope ([ADR-0008](decisions/0008-threats-in-scope.md)). The controls below are the design's answers; most are *proposed*, and only the strict encoding, the protection of messages, their transport, the handshake with a shared key and the check of credentials are built and tested so far. Terms are defined in the [architecture](architecture.md#2-vocabulary).
 
 ## What is protected
 
@@ -35,6 +35,7 @@ A compromised phone, television or guest laptop on the same network. It can list
 | Make a node believe that its message has arrived, or that nobody wants it | An acknowledgement or a reset is not protected and proves nothing. A forged one costs a wait or a follow, which the other node notices by the silence ([ADR-0033](decisions/0033-how-nona-uses-coap.md), *proposed*) |
 | Draw the connection to its own address by passing on messages | What is repeated goes to every address that a node knows of the other one: where the last messages came from, and the one that it was given. So the connection comes back by itself. An attacker with two addresses who does that to both nodes parts them, unless one of the two was given an address that is right |
 | Pose as a Head to a node, or as a node to a Head | Mutual authentication in every handshake (EDHOC) with a key that only the two share, or with credentials signed inside the realm. There is no shared network key to steal |
+| Show a credential that nobody has signed, that was changed, or that belongs to somebody else | A node accepts only what goes back to the root that it has stored. Every key of the signer has to have signed, and the reader knows how many there are. A credential proves nothing about whoever shows it: the session does ([ADR-0037](decisions/0037-how-nona-uses-credentials.md), *proposed*) |
 | Lock a node out by holding back a message of the handshake, or by cutting the power at the right moment | The Head keeps the old shared key until the node has shown that it has the new one. It refuses a handshake that is older than the last one that it has accepted ([ADR-0034](decisions/0034-how-nona-uses-edhoc.md), *proposed*) |
 | Spoil a handshake with a message of its own | Both go on waiting for the right one. An error or an acknowledgement does not keep the first message from the other addresses that the node knows |
 | Make a node give up a session that works, by posing as a Head that has lost it, or with old requests | A call is not protected and proves nothing. The node asks the Head something under the session, once a minute at most, and begins a handshake only if no answer comes. What it cannot get through to somebody who has sent an old request does not count |
@@ -88,14 +89,20 @@ Someone takes an Extension, reads its flash, clones it or reflashes it.
 |---|---|
 | The node's key and credential | They carry that node's rights only. A node accepts commands from its home Head alone, so its key commands nothing else and cannot pose as a Head to anybody but that node |
 | Posing as that node with a copy of its shared key, unnoticed | The first handshake replaces the key. After that the real node cannot connect any more, and that shows |
-| Continued access as that node | The owner withdraws the credential at one Head; the withdrawal replicates and cannot be undone by a stale Head |
+| Continued access as that node | The owner withdraws the node at one Head; the withdrawal replicates and cannot be undone by a Head that was cut off. What is withdrawn is the key itself, so it does not come back under another name |
 | The Wi-Fi password stored on the node | Nodes on other links never receive it. A separate network for nodes is recommended, and the password is changed after a theft |
 | A place for malicious firmware | It gains nothing beyond the stolen key. With the hardened profile, secure boot refuses it |
 | The key itself, by reading flash | The default profile does not resist this. The hardened profile encrypts flash and seals the key, where the chip can ([ADR-0022](decisions/0022-node-key-protection.md)) |
 
 **What remains:** everything that node knew and could sense, and false readings from a clone until the credential is withdrawn. Nodes in exposed places should use the hardened profile.
 
-**A stolen Head is worse.** It holds a Head's keys, a shared key for each of its nodes, the registry, the policy and the secrets for outside services. Disk encryption on Heads and a root key kept elsewhere limit the damage; recovery means raising the realm's epoch and re-issuing Head credentials. The procedure is not designed yet.
+**A stolen Client,** such as a phone, can do what its person may do. The owner withdraws it at one Head, like an Extension. A Head that has not heard of that yet accepts it until its credential ends. How long that is, is [open](open-questions.md) (item 56).
+
+**A stolen Head is worse.** It holds a Head's keys, a shared key for each of its nodes, the registry, the policy and the secrets for outside services. Disk encryption on Heads and a root key kept elsewhere limit the damage; recovery means raising the realm's epoch and re-issuing Head credentials ([chapter 1](../spec/01-credentials.md), section 5.2). Then every Extension that hears of the new epoch refuses the stolen Head, and every credential that it has signed is void. It does not know the keys that others share, so it cannot sit between them. That is why a home Head does not introduce its node to another Head by making their first key ([ADR-0037](decisions/0037-how-nona-uses-credentials.md)). What remains:
+
+- **An Extension that hears from nobody but the stolen Head never learns of the new epoch.** It goes on with that Head for as long as that one renews its lease, or until another Head reaches it and shows its new credential.
+- **Until it is withdrawn, a stolen Head can admit anybody,** with any tags, and withdraw every Extension and every Client. What is withdrawn has to be reset and admitted again. The same goes for a node that it has admitted and given another root, because that one never hears of the withdrawal. The stolen Head can also change names, tags and the ends of Clients in the registry. And if it admits a Client, good Heads do what that one asks for. So the owner has to look at everything that it has written, and at what others have written at its request or that of its Clients ([chapter 1](../spec/01-credentials.md), section 5.2). It cannot withdraw another Head. The names by which the owner picks the Heads that stay do not come from the registry, or it could make the owner withdraw the wrong one.
+- **It takes the root key.** If that is far away or lost, nothing shuts the stolen Head out ([open questions](open-questions.md), items 1 and 53).
 
 ### 4. A manipulated AI
 
@@ -124,13 +131,14 @@ A model that follows instructions hidden in what it reads: a web page, a message
 | The supply chain | A compromised dependency, toolchain or build machine. Versions are pinned; that is mitigation, not a solution |
 | The security of bought devices behind a bridge | They live in the trust zone of the Head that owns the radio |
 | Privacy between members of one household | Roles for people arrive in Phase 4 |
-| An attacker who records traffic now and breaks it with a quantum computer later | Answered in part ([ADR-0027](decisions/0027-post-quantum-sessions.md)). Sessions rest on a shared key that such a computer does not break. What remains with the small profile: someone who also steals the current shared key can read the newest sessions |
+| An attacker who records traffic now and breaks it with a quantum computer later | Answered in part ([ADR-0027](decisions/0027-post-quantum-sessions.md)). Sessions rest on a shared key that such a computer does not break. What remains with the small profile: someone who also steals the current shared key can read the newest sessions. Such a computer could also forge the signatures of a realm with one root key. The second key comes before a realm that is to last ([ADR-0028](decisions/0028-two-signatures-on-long-lived-records.md)) |
 
 ## Open items
 
 - Where the root key lives and how it is recovered ([open questions](open-questions.md)).
-- The recovery procedure after a Head is compromised or stolen.
+- The program that carries out the recovery after a Head is compromised or stolen. The rules for it exist.
 - A proof of the sender's address before a Head does any work for a handshake.
 - What brings nodes back to a Head that was restored from a backup ([open question 40](open-questions.md#for-the-owner-to-decide)).
+- How two Heads get their first key without anybody else knowing it ([open question 58](open-questions.md#to-find-out)).
 - How a node recognises a command that comes too late, or one that it has carried out before a loss of power.
 - Whether nodes should hold a Wi-Fi password at all where another link is available.

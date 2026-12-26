@@ -14,7 +14,7 @@ Numbering restarted at 0001 on 12 December 2026. The records 0000 to 0023 of the
 |---|---|---|
 | [0001](0001-record-decisions.md) | Record every decision as a short Markdown record | Accepted |
 | [0002](0002-restart-as-a-perimeter-project.md) | Restart as a perimeter project; what was kept and what was removed | Accepted |
-| [0003](0003-node-roles-and-vocabulary.md) | Node roles and vocabulary: Head, Extension, Client, realm, site, perimeter | Accepted (the owner's three terms), Proposed (the rest) |
+| [0003](0003-node-roles-and-vocabulary.md) | Node roles and vocabulary: Head, Extension, Client, realm, site, perimeter | Accepted (the owner's three terms and nine more), Proposed (the other nine) |
 | [0004](0004-realms-and-grants.md) | Each household is a realm with its own root key; realms join by grants | Accepted (the model), Proposed (the mechanics) |
 | [0005](0005-home-head-and-leases.md) | Each Extension has one home Head, held by a lease the node enforces | Accepted (one home Head), Proposed (the lease) |
 | [0006](0006-extension-autonomy.md) | Extensions run a signed rule table; programs come later | Accepted (rules first), Proposed (the format) |
@@ -30,12 +30,14 @@ Numbering restarted at 0001 on 12 December 2026. The records 0000 to 0023 of the
 | [0020](0020-inter-site-connectivity.md) | Only Heads join sites, over three carriers the owner controls | Accepted (the carriers), Proposed (the mechanics) |
 | [0024](0024-human-interfaces.md) | A command-line tool first, then a web app served by a Head | Accepted (the order), Proposed (the mechanics) |
 | [0026](0026-own-protocol-libraries.md) | Nona writes its own protocol libraries and borrows every cryptographic primitive. Amends 0014 | Accepted |
-| [0027](0027-post-quantum-sessions.md) | Sessions start from a pre-shared key, and a hybrid post-quantum exchange joins in the same method. Replaces the profile in 0014 | Accepted |
+| [0027](0027-post-quantum-sessions.md) | Sessions start from a pre-shared key, and a hybrid post-quantum exchange joins in the same method. Replaces the profile in 0014 | Accepted. Its introduction by the home Head is superseded by 0037 |
 | [0028](0028-two-signatures-on-long-lived-records.md) | Records that outlive a session can carry two signatures. Amends 0017 and 0023 | Accepted |
 | [0030](0030-symmetric-cryptography.md) | RustCrypto on the Head and Mbed TLS on the node supply the symmetric cryptography | Accepted (the libraries), Proposed (the interface and the upkeep) |
 | [0032](0032-proofs-of-the-protocol-code.md) | CBMC and Kani prove the code that runs, and the replay rules hold for every number | Accepted (the tools), Proposed (the method) |
 | [0035](0035-public-key-cryptography.md) | RustCrypto on the Head and Mbed TLS on the node supply P-256 | Accepted (the library on the Head), Proposed (the interface) |
 | [0036](0036-a-fuzzer-for-both-sides.md) | libFuzzer looks for inputs on which one side fails or the two differ | Accepted (the tool), Proposed (the method) |
+| [0037](0037-how-nona-uses-credentials.md) | A node is named by its key, the reader decides which keys have to sign, and only the root states an epoch. Amends 0017 and 0027 | Accepted (a node gets to a second Head only by the full handshake), Proposed (the rest) |
+| [0038](0038-signatures-on-the-head.md) | RustCrypto signs on the Head, with extra random bytes and a check of its own work | Accepted (the library), Proposed (the interface) |
 | [0039](0039-the-programs-behind-the-test-vectors.md) | The programs behind the test vectors are in the repository, as a third version of the rules. Narrows 0026 for them | Accepted (their own ciphers and P-256), Proposed (the rest) |
 
 ## Proposed architecture

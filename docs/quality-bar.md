@@ -1,21 +1,21 @@
 # The quality bar, and where the code stands
 
-**Status:** 26 December 2026. The encoding, OSCORE, CoAP and the handshake have passed every row but two: sizes checked in CI, and the review from outside.
+**Status:** 26 December 2026. The encoding, OSCORE, CoAP, the handshake and the credentials have passed every row but two: sizes checked in CI, and the review from outside.
 
 [ADR-0026](decisions/0026-own-protocol-libraries.md) decided that Nona writes its own protocol libraries, and it set the checks they have to pass. Every row but the last has to pass before the first real node relies on the code, which is in Phase 1. The last one has to pass before Phase 7.
 
 This page is the record of that. A row counts as **passed** only if CI repeats it, or a script named on this page does. Everything else is **partly** or **open**, however good it looks.
 
-| Check | Encoding | OSCORE | CoAP | Handshake |
-|---|---|---|---|---|
-| Published vectors | Passed | Passed | Passed | Passed |
-| Implementations by other people | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand |
-| Model tests of all state | It has no state | Passed | Passed | Passed |
-| Hostile vectors | Passed | Passed | Passed | Passed |
-| Fuzzing, both sides compared | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand |
-| Bounded proofs | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand |
-| Code size, stack and "no allocation" in CI | Partly: measured by hand | Partly: measured by hand | Partly: measured by hand | Partly: measured by hand |
-| Review by an outside specialist | Open | Open | Open | Open |
+| Check | Encoding | OSCORE | CoAP | Handshake | Credentials |
+|---|---|---|---|---|---|
+| Published vectors | Passed | Passed | Passed | Passed | Passed |
+| Implementations by other people | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand |
+| Model tests of all state | It has no state | Passed | Passed | Passed | Passed, for the rules of its callers |
+| Hostile vectors | Passed | Passed | Passed | Passed | Passed |
+| Fuzzing, both sides compared | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand |
+| Bounded proofs | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand |
+| Code size, stack and "no allocation" in CI | Partly: measured by hand | Partly: measured by hand | Partly: measured by hand | Partly: measured by hand | Partly: measured by hand |
+| Review by an outside specialist | Open | Open | Open | Open | Open |
 
 ## The encoding
 
@@ -274,6 +274,59 @@ Three more readers then went over the corrections and tried to refute them. What
 
 What cannot be closed, such as a stranger who answers message 1 faster than the Head, stands in the [threat model](threat-model.md). As above, this is not the outside review of the last row.
 
+## Credentials
+
+[Chapter 1](../spec/01-credentials.md): signed records in general, the names of nodes and realms, what a credential says, and what a reader checks ([ADR-0037](decisions/0037-how-nona-uses-credentials.md), [ADR-0038](decisions/0038-signatures-on-the-head.md)). In Rust this is [crates/nona-credential](../crates/nona-credential/src/lib.rs), in C [nona/record.h](../firmware/core/include/nona/record.h) and [nona/credential.h](../firmware/core/include/nona/credential.h). Both sides check. Only the Rust side signs.
+
+**Published vectors.** Both sides have to give the stated result for each line of the first two files in CI, and the Rust side also for the third:
+
+| File | Cases | Refused | From publications |
+|---|---|---|---|
+| [01-signatures.txt](../spec/vectors/01-signatures.txt) | 332 | 129 | All 262 cases of Wycheproof for this algorithm, RFC 6979, the signed token of RFC 8392, and eleven examples of the COSE working group |
+| [01-credentials.txt](../spec/vectors/01-credentials.txt) | 588 | 507 | None. There are no published ones |
+| [01-making.txt](../spec/vectors/01-making.txt) | 52 | 22 | The two signatures of RFC 6979 |
+
+**Implementations by other people.** Two scripts, both by hand, because none of this is a dependency of Nona:
+
+- [credential_outside.py](../firmware/core/tests/credential_outside.py) lets both sides meet **python-cwt 4.0.0** and **pycose 1.1.0**. Each round has a new realm with one or two root keys, a Head with one or two keys for records, and a node. Both libraries found every signature right that Nona had made, and read the same claims. Both sides of Nona accepted what the libraries had made. Then one bit was changed, and nobody accepted that. On 26 December 2026 these were 600 rounds, and 1,020 more before the rules changed for the last time.
+- [check_cddl.py](../spec/vectors/programs/credentials/check_cddl.py) asks the CDDL tool of the author of CDDL about all 443 roots, keys and credentials in the vectors that are in the strict form. The file with the structures allows exactly the 151 of them that have the right form. The first run found a mistake there: one rule had a name that every CDDL file already contains.
+
+**Model tests of all state.** The library keeps nothing between two calls. But whoever uses it has to store the right things at the right time and hand them on. [epochs.rs](../crates/nona-credential/tests/epochs.rs) tries every order of events in two small worlds. In the first one a reader among strangers never takes a withdrawn Head again after it has once relied on the new epoch, wherever the power fails and however often it is started again. In the second one there are two good Heads, of which one can break down, the withdrawn one, a node, and a stranger who shows everybody whatever there is. The node or the Heads may also not find the other side any more. In the end the node always refuses the withdrawn Head. It is back at its home Head, if that is a good one and works, and otherwise it gets to another good one. That takes a key with each of them that nobody else knows. Only a node of the withdrawn Head that no good one can reach never hears of all this. Five of the rules behind that can be left out there, and each of them turns out to be needed. 66 faults were planted into the rules. The tests notice 56 of them. With the other ten no node is lost or cut off either. A larger model, which is not in the repository, has three good Heads, restarts, and handovers or a second raise of the epoch. No node is lost there either, in up to 22.9 million situations. The program of the owner is in none of these. The models of three readers have it. Two of them let every Head answer with the last epoch, and nothing went wrong. The third did not, and showed that the program could use an epoch twice after it had come back from a backup. With the rule of today that cannot happen in any order of its events, as long as the clock of its computer is right.
+
+**Hostile vectors.** 636 of the 920 cases in the first two files must be refused, and each names the reason. Most of these credentials were changed first and signed after that, by somebody who has all the keys. Otherwise a wrong signature would hide everything else. Among them are a signature that is missing, one too many, or in the wrong place; a right signature over something else; numbers that are the same in their last 32 bits only; and names that differ in a single bit. For each check there is a credential that fails it together with the next one, so that the order counts, too.
+
+**Fuzzing.** [both_sides.rs](../crates/nona-credential/tests/both_sides.rs) asks both sides 2,000 random questions in CI. About 1,600 of them are about credentials, and about half of these were changed before they were signed. By hand these were 36,500 more, and 18,000 before the rules changed for the last time. The program that computed the vectors is a third version of the same rules. Three of the readers below wrote one more each from the text of the chapter, and asked more than 300,000 questions without finding a difference. [The fuzzer](#the-fuzzer) looks for more.
+
+**Bounded proofs.** For the C side, whatever arrives and however long it is: if a credential is accepted, then
+
+- the whole message was checked before anything was taken out of it;
+- all keys of its signer have signed it, one signature for each key and no more. For a Head these are the root keys that the reader has stored, and for every other node those of a Head whose own credential was accepted just before;
+- it belongs to the realm of the reader, has the expected role and exactly the claims of that role, and names this Head;
+- every public key in it can be used, none stands there twice, and the name of the node is the digest of its key;
+- the epoch of the Head behind it is not below that of the reader, and it is given out, so that the reader can store it;
+- an Extension or a Client is not withdrawn, and the time of a Client is not over.
+
+What is refused is not given out. Whatever is refused because of its epoch, a withdrawal or its time had right signatures. If the Head behind a node is refused, that is the credential of the Head, and nobody has checked that of the node. For the Rust side the checks and their order are proved in the same way, that every key has signed, what a tag is, and that a fresh signature is checked before it is given out. As elsewhere, nothing leaves its memory, overflows, runs forever or panics. [The proofs](#the-proofs) has the limits.
+
+**Size and stack.** Measured by hand on 26 December 2026, as for the encoding: 4,725 bytes of code and constants, and no static memory. What a reader knows takes 64 bytes, and what a credential says 80. At most 1,360 bytes of stack, to which the borrowed cryptography adds its own. The C code calls nothing outside the core but the interface to the cryptography and `memcmp`, `memcpy`, `memset` and `strlen`, so it cannot allocate. The whole core has 45,087 bytes now. The compiled Rust library contains no call to a panic.
+
+**When the borrowed library fails.** [test_credential.c](../firmware/core/tests/test_credential.c) lets it fail at every single call, for credentials of every kind from the vectors, good ones and others. Then nothing is given out, nobody is blamed for it, and the next try gives the right result. [test_failures.c](../firmware/ports/psa/test_failures.c) does the same one layer below, between the port and the library, with every error that the library knows. A reader also let 3,200 of the 94,000 places fail at which the library asks for memory, with the same result.
+
+**Do the tests notice a fault?** The program that made the faults for the conversation did it here, too: 711 in C, the new part of the port included, and 340 in Rust, of which 15 and 42 do not compile. The tests noticed 683 of the other 696 in C and 276 of the other 298 in Rust. The rest were looked at one by one, and they change nothing that can be observed: a first value that is overwritten, a check that another one repeats, a remainder that is too small to be anything. One of them, in Rust, leaves out the check of a fresh signature. Only the proof can notice that, because the library does not compute wrongly in a test.
+
+Two readers planted 239 more in C by hand and found much that the tests had let through, see below. Now they notice all of these that can be observed.
+
+**Readers with fresh eyes.** On 26 December 2026 five other instances of the assistant, which had not written any of this, tried to break it. In more than 300,000 questions of their own they found no difference between the two sides, no credential that was accepted and must not be, and none that was refused under a wrong name. What they did find:
+
+- **The first version of the rules parted good Heads.** The first reader played the withdrawal of a Head through in every order. Each Head got only its own new credential, and that could travel only under a session. So as soon as the epoch rose, two good Heads refused each other and had no session left to change that. Now every Head gets all of them, and the credential of a Head needs no session.
+- **A Head that had turned could shut out all others for good,** by entering them into the set of withdrawn nodes, which only grows. Now that set says nothing about Heads.
+- **The second reader wrote a reader and a maker from the text alone.** All vectors for reading came out right at the first run. But some sentences were missing, for example in which two steps the random bytes go into a signature, and what a signer has to check. A maker also did not notice keys that do not belong to the realm. Now it does.
+- **The third and the fourth took the C code apart** and found nothing wrong in it, but much that no test would have noticed: names that differ in their last bytes only, numbers that are the same in their last 32 bits, right values under wrong labels, the third of three signatures, more than 64 withdrawn nodes, a message that is taken apart without having been checked as a whole. There are 147 more vectors now. And 22 faults that were planted against the claims of the proofs went unnoticed, because a stand-in allowed less than the real function can do, or because a claim said less than its words. All 22 are noticed now. One result of the interface was a trap: a node could not tell bytes that make no key from a library that is busy, and might have made itself a new name.
+- **The fifth wrote down from the corrected text what the three programs have to store and send,** and tried every order again, with the power failing at the owner's program, too. A withdrawn Head came back if it was added again with its old keys, or if the owner's program came from a backup. A Head that hears of a new epoch before it gets its own new credential was not allowed to sign anything, so its whole site would have stood still. And the authors' own model showed less than it said. All of this is corrected, and what cannot be prevented stands in section 7 of the chapter.
+- **Other readers took the corrected state apart, and after that every correction.** Again nobody found a credential that was accepted and must not be. But rules for the withdrawal of a Head were missing or wrong. The owner chose the Heads that stay by names that the Head which had turned could exchange. A node that heard of the new epoch from a stranger first stayed cut off from its home Head. A new sentence kept the nodes of the withdrawn Head in the dark, and the program could use an epoch twice. All of that is corrected. Most of the rest came from keys that one Head makes for two others, because it knows them. Rules that were to make up for that had another gap in each round. So there are no such keys any more, and with them most of these rules are gone. The last round found a gap in what was left: a node that refused its home Head could only wait until that one found it. Now it asks.
+
+As above, this is not the outside review of the last row.
+
 ## The fuzzer
 
 A random message is seldom interesting. A fuzzer keeps an input that has reached something new in the code, changes it, and so gets further and further in. [fuzz/run.py](../fuzz/run.py) runs one by hand, with both sides in the same process ([ADR-0036](decisions/0036-a-fuzzer-for-both-sides.md)). It stops at a panic in Rust, at anything that a sanitizer reports in C, at every difference between the two, and at an input that takes more than 20 seconds or 4 GB of memory. The targets:
@@ -281,13 +334,16 @@ A random message is seldom interesting. A fuzzer keeps an input that has reached
 | Target | What the fuzzer decides |
 |---|---|
 | `messages` | The bytes that arrive: CBOR, messages and datagrams of CoAP, blocks, and each message of a handshake |
+| `credentials` | The bytes of roots, keys and credentials, as they may arrive. Or the choices in the random questions of the tests, where a credential is changed first and signed after that |
 | `edhoc`, `handshake`, `oscore`, `transport` | What happens in the random stories of the tests: who sends what, what is changed on the way, when the power fails, how long somebody waits |
 
-On 25 December 2026 each of them ran for ten minutes on three processor cores. These were 4 million inputs, and nothing was found. The stories of handshakes were the fewest, 28,000, because each of them takes several multiplications on the curve.
+On 25 December 2026 each of them but `credentials` ran for ten minutes on three processor cores. These were 4 million inputs, and nothing was found. The stories of handshakes were the fewest, 28,000, because each of them takes several multiplications on the curve.
 
 It has to notice something, too. Six faults were planted, three on each side, such as a byte read behind the end of a message, an ID that is one byte too long, or a place that is never freed. It found each of them within a minute, without having learned anything before.
 
 But the script around it could miss a find. When libFuzzer starts several processes, it first tries whatever it has already, and says nothing about an input that fails there. It also goes on after one that takes too long. So for a fault that one of the seeds reaches, the script said that nothing was found. Now the files decide that libFuzzer writes for each find. Five more faults show that this works: for a seed a difference between the two sides, an endless loop, a read behind the end of an array and 5 GB of memory, and a crash for an input that an earlier run had learned. Every run also begins with the files that earlier ones have left. So a find is not lost if a run is interrupted or killed, and it counts until the fault is gone. The ten minutes above had left no file. With the new script each target ran once more, for five minutes, and nothing was found in 1.4 million inputs.
+
+On 26 December 2026 `credentials` ran for ten minutes on three cores as well. These were 127,082 inputs, and nothing was found.
 
 ## The proofs
 
@@ -296,19 +352,20 @@ A test tries a case. A proof covers all of them, within limits that have to be s
 | | C, with CBMC 6.11.0 | Rust, with Kani 0.69.0 |
 |---|---|---|
 | Script | [firmware/core/proofs/prove.py](../firmware/core/proofs/prove.py) | [crates/prove.py](../crates/prove.py) |
-| Proofs | 123, each for 64-bit and for 32-bit addresses | 94 |
+| Proofs | 156, each for 64-bit and for 32-bit addresses | 102 |
 | Messages, values and buffers of the encoding and of CoAP | Any size | Up to 16 bytes |
 | Messages of a handshake | Any size | Up to 8 bytes, or 12 with what stands in front of them |
-| Time on 18 processor cores | 12 minutes | 3 minutes |
+| Credentials | Any size | What a record, a key and the claims are is up to the tests. The checks are proved for anything that these can be |
+| Time on the development machine | 19 minutes, six at a time | 9 minutes, four at a time |
 
-On 25 December 2026 every claim held, and everything that has to be able to happen could happen.
+On 26 December 2026 every claim held, and everything that has to be able to happen could happen.
 
 ### What the proofs assume
 
 - **The cryptography is perfect.** A message opens only if the other node has protected it, and only as what it was.
 - **The other node is honest** and keeps the same rules. If both nodes are Nona's, that is what the proof shows for each of them. The proof of a conversation in C does not need this: there, anything can arrive.
 - **The caller does what the library asks for.** It reports a number as stored only when it is, and never writes a lower one over a higher one. It makes one context from a key and no second one, and starts it with the stored number. It drops open requests together with the key. And it reports a shared key as stored only when it is.
-- **Some things are smaller than they could be.** For OSCORE, a message has at most three options in C wherever the code goes through all of them, and two in Rust, where IDs have up to two bytes as well. In C nothing is larger than 2^48 bytes, or 64 KiB with 32-bit addresses. A conversation has room for two follows in each direction in C, one that something happens to and one to which nothing may happen, and for one or none in Rust. In the same way a Head has two nodes there and two places for handshakes, but four where it chooses the one that has to go.
+- **Some things are smaller than they could be.** For OSCORE, a message has at most three options in C wherever the code goes through all of them, and two in Rust, where IDs have up to two bytes as well. In C nothing is larger than 2^48 bytes, or 64 KiB with 32-bit addresses. A conversation has room for two follows in each direction in C, one that something happens to and one to which nothing may happen, and for one or none in Rust. In the same way a Head has two nodes there and two places for handshakes, but four where it chooses the one that has to go. Where the signatures of a record are compared with the keys of its signer, there are up to 13 of each in C, and more keys do not fit into a root. In Rust there are up to three. A reader knows up to three withdrawn nodes in C and two in Rust.
 - **The check of UTF-8 in Rust's standard library** is taken for granted. The one in C is Nona's own and is proved.
 - **The compilers are right.** The proofs read the source, not the machine code.
 
@@ -328,12 +385,12 @@ No fault that anyone could use. Some improvements came out of the work all the s
 
 They got the same planted faults as the tests, one at a time. This is what they noticed:
 
-| | Encoding | CoAP messages | OSCORE and the interface to the cryptography | Datagrams and blocks | The conversation | EDHOC | What is around the handshake |
-|---|---|---|---|---|---|---|---|
-| C | 52 of 103 | 14 of 16 | 56 of 118 | 223 of 234 | 115 of 120 | 48 of 120 | 101 of 120 |
-| Rust | 27 of 60 | 8 of 11 | 55 of 106 | Not tried | Not tried | Not tried | Not tried |
+| | Encoding | CoAP messages | OSCORE and the interface to the cryptography | Datagrams and blocks | The conversation | EDHOC | What is around the handshake | Credentials |
+|---|---|---|---|---|---|---|---|---|
+| C | 52 of 103 | 14 of 16 | 56 of 118 | 223 of 234 | 115 of 120 | 48 of 120 | 101 of 120 | 470 of 578 |
+| Rust | 27 of 60 | 8 of 11 | 55 of 106 | Not tried | Not tried | Not tried | Not tried | Not tried |
 
-The first three columns are from 23 December 2026 and the faults that were chosen by hand. The others are from the day after, with those that a program made. The last three are samples, because some of the proofs take minutes. In that for the conversation one fault ended without a result, because the proof ran out of memory.
+The first three columns are from 23 December 2026 and the faults that were chosen by hand. The next four are from the day after, with those that a program made. The last three of these are samples, because some of the proofs take minutes. In that for the conversation one fault ended without a result, because the proof ran out of memory. The column for credentials is from 26 December and has all of them but 62. Those change the numbers at the top of the two files, such as the labels of the claims. No proof says what these numbers have to be, and the vectors notice every one.
 
 In the exchange around the handshake a reader planted 316 more by hand on 25 December. The proofs in C noticed 272 of them, and 311 since the claims are stronger. Two of the other five change nothing at all, and the stories notice the other three.
 
@@ -343,9 +400,10 @@ The others change something about which the proofs claim nothing: which messages
 
 [ADR-0030](decisions/0030-symmetric-cryptography.md) names the libraries. The bar is not made for them, but Nona relies on them, and one of the Rust packages, `ccm`, has never been audited.
 
-- **In CI,** both libraries have to give the results of RFC 5869, RFC 3610, RFC 8613 and NIST that fit Nona's algorithms ([02-cryptography.txt](../spec/vectors/02-cryptography.txt)), and the same bytes for 30,000 random questions. For P-256 these are the keys of the draft, random ones that are none in half of all cases, and the 317 cases of Wycheproof that can be told by the x-coordinate alone. The interface to the cryptography gives nothing out when an algorithm is unknown, a size is wrong or the library has no place for another key ([test_crypto.c](../firmware/core/tests/test_crypto.c)).
+- **In CI,** both libraries have to give the results of RFC 5869, RFC 3610, RFC 8613 and NIST that fit Nona's algorithms ([02-cryptography.txt](../spec/vectors/02-cryptography.txt)), and the same bytes for 30,000 random questions. For P-256 these are the keys of the draft, random ones that are none in half of all cases, and the 317 cases of Wycheproof that can be told by the x-coordinate alone. For signatures they are those of [01-signatures.txt](../spec/vectors/01-signatures.txt) and about 1,000 random ones, half of which were changed, and 500 random key pairs. The interface to the cryptography gives nothing out when an algorithm is unknown, a size is wrong or the library has no place for another key ([test_crypto.c](../firmware/core/tests/test_crypto.c)).
 - **By hand,** on 23 December 2026, both gave the stated result for all 1,122 cases that NIST and Wycheproof have for AES-CCM with keys of 128 bits, whatever the size of nonce and tag, and for the 83 cases of Wycheproof for HKDF with SHA-256 that Nona's interface can express.
-- **The Rust packages contain calls to a panic,** which Nona's own code does not: for a message of 64 GB or more, for more key material than HKDF can give, and for a state of the wrong size inside the cipher. Reading the code showed that none of them can be reached from outside.
+- **The Rust packages contain calls to a panic,** which Nona's own code does not: for a message of 64 GB or more, for more key material than HKDF can give, and for a state of the wrong size inside the cipher. Reading the code showed that none of them can be reached from outside. The packages for signatures contain some, too. What they get from outside is a key of 65 bytes, a signature and a digest, and for each of them they give an error back if it is wrong. They were not read line by line. No vector, no random question and no input of the fuzzer has reached one.
+- **A signing key is wiped when it is dropped, but copies of it stay behind on the stack** ([ADR-0038](decisions/0038-signatures-on-the-head.md)). So the program with the root key should end as soon as it has signed.
 
 ## The programs behind the vectors
 
@@ -400,6 +458,6 @@ In (b) and (d) the model follows the chapter now, and in the others it does what
 
 - **Both sides were written by the same hands,** with the same assistant, and read by another instance of it. So was the model behind the vectors. The comparison between them finds slips, not shared misreadings. The published vectors and the libraries by other people are the evidence against those.
 - **Nothing has run on a microcontroller.** The C code was compiled for the ESP32-S3 without a warning, and tested on the development machine only. On the chip the cryptography comes from another build of Mbed TLS, with the chip's hardware behind it.
-- **Nothing was measured about time.** Whether a borrowed cipher takes the same time for every key is a claim of its authors that was not checked.
+- **It says nothing about time.** That a borrowed cipher takes the same time for every key is a claim of its authors. On newer ARM processors that also needs a switch ([open question 51](open-questions.md#to-find-out)).
 - **Some of it others cannot repeat yet.** The programs that planted the faults are not in the repository, and neither are those that compared the model behind the vectors with the C side.
 - **Tests show faults, not their absence, and a proof ends where its claims end.** Nothing proves that the readers accept the right messages. The vectors and the libraries by other people speak for that.

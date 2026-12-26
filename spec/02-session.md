@@ -1,6 +1,6 @@
 # 2. Session
 
-**Status (25 December 2026):** draft, protocol version 0. Three sections are written: the protection of messages, their transport in datagrams, and the handshake in which two nodes agree on a key. The post-quantum profile `nona-1` and the handshake with credentials are not written yet. The reasons behind section 1 are in [ADR-0031](../docs/decisions/0031-how-nona-uses-oscore.md), those behind section 2 in [ADR-0033](../docs/decisions/0033-how-nona-uses-coap.md), and those behind section 3 in [ADR-0034](../docs/decisions/0034-how-nona-uses-edhoc.md).
+**Status (26 December 2026):** draft, protocol version 0. Three sections are written: the protection of messages, their transport in datagrams, and the handshake in which two nodes agree on a key. The post-quantum profile `nona-1` and the handshake with credentials are not written yet. The reasons behind section 1 are in [ADR-0031](../docs/decisions/0031-how-nona-uses-oscore.md), those behind section 2 in [ADR-0033](../docs/decisions/0033-how-nona-uses-coap.md), and those behind section 3 in [ADR-0034](../docs/decisions/0034-how-nona-uses-edhoc.md).
 
 The words must, must not, should and may carry the meanings of RFC 2119 and RFC 8174. Bytes are written in hexadecimal.
 
@@ -521,7 +521,7 @@ In the words of RFC 9528, section 3.9, this is an application profile. That is w
 
 **Two nodes share it and nobody else.** It serves this handshake and nothing else. The first one comes from the onboarding ceremony (chapter 5). With another implementation the first key and its name may have other sizes: 16 to 64 bytes for the key, and at most 8 for the name.
 
-**A credential** is a small set of claims, `credential` in [02-session.cddl](02-session.cddl): the name of the node, and the name of the first shared key of the two. It is never sent. Both sides put both into the derivation, so a handshake succeeds only if they agree on who they are. The two must be different. Otherwise somebody could send a node its own messages back, and it would take them for those of the other one. They stay the same as long as every shared key comes from the one before. What a node is allowed to do can change in the meantime, so it does not stand here but in the realm credential (chapter 1).
+**A credential** is a small set of claims, `credential` in [02-session.cddl](02-session.cddl): the name of the node, which is its ID as text ([chapter 1](01-credentials.md), sections 2 and 6), and the name of the first shared key of the two. It is never sent. Both sides put both into the derivation, so a handshake succeeds only if they agree on who they are. The two must be different. Otherwise somebody could send a node its own messages back, and it would take them for those of the other one. They stay the same as long as every shared key comes from the one before. What a node is allowed to do can change in the meantime, so it does not stand here but in its credential of [chapter 1](01-credentials.md).
 
 **The name says which key is meant and nothing more.** A Head may have several keys with the same name. It tries each of them.
 
@@ -602,7 +602,7 @@ In every row the Head has the key that the node has. For that four rules are nee
 
 A write may be reported as failed only when nothing of it can reach the storage any more. Otherwise it could take the place of something newer.
 
-**What a node reads can be gone after the next loss of power,** if it comes from a cache. Only a write that has worked settles that, and after a start a node cannot know whether its last write had worked. So after every start it writes once more what it has read, and uses the session and the key only when this has worked. If it fails, the node tries again as in step 2. Without this rule the Head would erase the old key, and that could be the one that the node finds after the next loss of power. A Head need not do this. What it has read it uses only to accept handshakes, and it stores both keys anew with each of them.
+**What a node reads can be gone after the next loss of power,** if it comes from a cache. Only a write that has worked settles that, and after a start a node cannot know whether its last write had worked. So after every start it writes once more what it has read, and uses the session and the key only when this has worked. If it fails, the node tries again as in step 2. Without this rule the Head would erase the old key, and that could be the one that the node finds after the next loss of power. A Head need not do this with the shared keys. What it has read it uses only to accept handshakes, and it stores both keys anew with each of them.
 
 **A handshake has succeeded for a node when its result is stored,** not before. What this chapter says about a handshake that succeeds counts from then on.
 
@@ -658,7 +658,7 @@ Anybody can send message 1. It costs a Head a place in memory and two multiplica
 
 ### 3.9 When a node begins one
 
-**A session lasts as long as nothing is wrong with it.** The node begins a handshake if one of these holds:
+**A session lasts as long as nothing is wrong with it.** The node begins a handshake if one of these holds, and only with a Head whose credential it accepts ([chapter 1](01-credentials.md), section 6):
 
 | # | Reason |
 |---|---|
@@ -700,6 +700,7 @@ A Head that has lost a session cannot begin a handshake, and nobody would believ
 - when it has given up a message to the node: a request that got no answer, or an answer or a notification that got no acknowledgement (sections 2.4 and 2.5);
 - when a protected message has come from an address of the node that belongs to none of its sessions;
 - when the key of the session is used up (section 1.7);
+- when it accepts the credential of the node again, after it had to refuse it and had ended the session for that ([chapter 1](01-credentials.md), section 6);
 - when it has accepted nothing from the node for 64 minutes. That finds whatever else can have gone wrong, and costs a node that has nothing to say one question in an hour.
 
 The doubt ends as soon as the Head accepts something from the node after that. Only if the key is used up, it lasts until the next handshake. Whatever the node says then, the Head cannot answer it any more.
@@ -761,7 +762,7 @@ A call does not say which Head it is from. A node with several Heads takes it fo
 
 If the Head cannot do its part at the moment, because its cryptography fails or because it has no place or no ID to give, there is no answer. That is nothing that the node could do better, and it repeats its message anyway.
 
-So nobody learns from the answer to message 3 whether the Head knows a key, a handshake or neither. If a request cannot be read, or is not a confirmable POST to this path, there is no answer (section 2.3), and neither is there one if it has a critical option that has no place here (section 3.12). A node sends no error to the Head. It just waits for the right message.
+So nobody learns from the answer to message 3 whether the Head knows a key, a handshake or neither. The same goes for a node whose credential the Head does not accept at this moment ([chapter 1](01-credentials.md), section 6): the Head uses none of the keys that the two share, and refuses message 3 as if there were none. If a request cannot be read, or is not a confirmable POST to this path, there is no answer (section 2.3), and neither is there one if it has a critical option that has no place here (section 3.12). A node sends no error to the Head. It just waits for the right message.
 
 **An error gets no answer.** Another implementation can send one to the Head, in a POST with the ID of the Head in front of it (RFC 9528, Appendix A.2.1). If an ID is followed by an integer and one more item, and by nothing else, that is an error, because no message 3 looks like that. The Head takes no notice of it, whatever its code is, and goes on waiting for message 3.
 
@@ -788,7 +789,7 @@ A message of the handshake:
 | 5 | The public key has the right size (message 1) and passes the check of section 3.3 | `bad-key` | 1, 2 |
 | 6 | What was encrypted has the right form | `bad-content` | 2, 3 |
 | 7 | The ID has at most 7 bytes. In message 2 it is not the node's own | `bad-id` | 1, 2 |
-| 8 | There is a key with this name | `unknown-key` | 3 |
+| 8 | There is a key with this name. The keys of a node whose credential the Head does not accept at this moment do not count ([chapter 1](01-credentials.md), section 6) | `unknown-key` | 3 |
 | 9 | The limit of messages with a wrong tag is not reached (section 3.8) | `worn-out` | 3, 4 |
 | 10 | The tag is right, for one of the keys with this name | `not-authentic` | 3, 4 |
 | 11 | What was protected has the right form | `bad-content` | 3, 4 |
