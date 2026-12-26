@@ -458,6 +458,11 @@ impl<A: Copy + PartialEq> Head<A> {
 
     /// Forgets a node and its keys. Its handshakes come to nothing. Its session belongs to the
     /// caller and goes on. If the node is out for good, the caller has to end that as well.
+    ///
+    /// The same goes for a node whose credential is not accepted at the moment
+    /// (`spec/01-credentials.md`, section 6). Its keys stay in the storage then. When the
+    /// credential is accepted again, [add](Head::add) the node with them. If the Head knows an
+    /// address, it calls the node at once.
     pub fn remove(&mut self, number: u32) {
         let mut begun = None;
         self.nodes.retain(|node| {

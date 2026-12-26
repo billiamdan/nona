@@ -5,7 +5,8 @@
     python3 crates/prove.py [PROOF ...]
 
 Without a name it proves everything. A name can also be a part of one, such as
-context::proofs or a_request_arrives.
+context::proofs or a_request_arrives. Six proofs run at the same time, or as many
+as --jobs says.
 
 Exits with 0 only if every claim holds and everything marked with kani::cover! can
 happen, so that no claim is true only because nothing happens.
@@ -21,8 +22,8 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CRATES = (
-    "nona-cbor", "nona-coap", "nona-crypto", "nona-edhoc", "nona-handshake", "nona-oscore",
-    "nona-peer",
+    "nona-cbor", "nona-coap", "nona-credential", "nona-crypto", "nona-edhoc", "nona-handshake",
+    "nona-oscore", "nona-peer",
 )  # fmt: skip
 TESTED_WITH = "0.69.0"
 
@@ -33,7 +34,7 @@ def main() -> int:
     )
     parser.add_argument("proofs", nargs="*", metavar="PROOF")
     parser.add_argument(
-        "--jobs", type=int, default=os.cpu_count(), help="how many at the same time"
+        "--jobs", type=int, default=min(6, os.cpu_count() or 1), help="how many at the same time"
     )
     wanted = parser.parse_args()
 

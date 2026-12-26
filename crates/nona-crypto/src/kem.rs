@@ -178,7 +178,7 @@ impl fmt::Debug for SharedSecret {
     }
 }
 
-fn write(from: &[u8], to: &mut [u8]) -> Result<(), KeyError> {
+pub(crate) fn write(from: &[u8], to: &mut [u8]) -> Result<(), KeyError> {
     if from.len() != to.len() {
         return Err(KeyError::WrongSize);
     }

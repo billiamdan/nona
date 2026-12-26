@@ -9,8 +9,10 @@ Nona did not write these. Each file is a selection, brought into a form with one
 | [rfc3610.txt](rfc3610.txt) | [RFC 3610](https://www.rfc-editor.org/rfc/rfc3610.txt), section 8 | The 12 packet vectors of AES-CCM with a tag of 8 bytes, of 24 | The paragraph of the Internet Society that stands in the file |
 | [nist-ccm-vtt128.txt](nist-ccm-vtt128.txt) | [NIST, CCM Test Vectors](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program/cavp-testing-block-cipher-modes), file `VTT128.rsp` | The 10 cases of AES-CCM with a tag of 8 bytes | Not protected in the United States. [NIST allows](https://www.nist.gov/open/license) everybody else to use, change and distribute it, too |
 | [wycheproof-ecdh-secp256r1.txt](wycheproof-ecdh-secp256r1.txt) | [Wycheproof](https://github.com/C2SP/wycheproof), file `testvectors_v1/ecdh_secp256r1_ecpoint_test.json` | 317 of the 355 cases for the key exchange on P-256: those that differ in what Nona sends | Apache-2.0 ([LICENSE-APACHE](../../../../LICENSE-APACHE)) |
+| [wycheproof-ecdsa-secp256r1.txt](wycheproof-ecdsa-secp256r1.txt) | [Wycheproof](https://github.com/C2SP/wycheproof), file `testvectors_v1/ecdsa_secp256r1_sha256_p1363_test.json` | All 262 cases for signatures on P-256 with SHA-256 | Apache-2.0 ([LICENSE-APACHE](../../../../LICENSE-APACHE)) |
+| [cose-wg-es256.txt](cose-wg-es256.txt) | [Examples of the COSE working group](https://github.com/cose-wg/Examples) | 11 right signatures with ES256 on P-256, each with what it covers. They are from the folders `RFC8152`, `ecdsa-examples`, `sign-tests` and `sign1-tests`, which have more | In the public domain ([The Unlicense](https://unlicense.org)) |
 
-Shorter examples stand in the modules of [cases](../cases/), each with the document that it is from: those of RFC 5869, 7252, 7641, 7959, 8392, 8613 and 9529, of draft-ietf-lake-edhoc-psk-11, and those of NIST for SHA-256 (FIPS 180-4).
+Shorter examples stand in the modules of [cases](../cases/), each with the document that it is from: those of RFC 5869, 6979, 7252, 7641, 7959, 8392, 8613 and 9529, of draft-ietf-lake-edhoc-psk-11, and those of NIST for SHA-256 (FIPS 180-4).
 
 ## The Revised BSD licence
 

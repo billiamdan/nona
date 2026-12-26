@@ -4,6 +4,8 @@
 
 **Point 5 narrows an accepted decision.** [ADR-0026](0026-own-protocol-libraries.md) says that ciphers and P-256 are "borrowed, always". Here they are written once more, for programs that protect nothing. The owner confirmed this exception on 26 December 2026, for this folder only, and ADR-0026 has a note about it.
 
+> **Note, 26 December 2026.** The three files of [chapter 1](../../spec/01-credentials.md) have joined the nine that this record speaks of, and with them the signatures on P-256 that point 5 allows. The published cases of Wycheproof, of the COSE working group and of RFC 6979 show that their results are right. Only the Rust side makes signatures as well, and it comes to the same bytes. The C side checks them. The ciphers and P-256 take about 300 lines now, and all programs together 15,200.
+
 ## Context
 
 The nine files in [spec/vectors](../../spec/vectors/README.md) decide what the Rust and the C side have to do ([ADR-0015](0015-rust-head-c-firmware.md)). Separate Python programs had computed most of them. But these programs were in temporary folders and not in the repository:

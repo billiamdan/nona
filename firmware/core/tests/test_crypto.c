@@ -41,6 +41,19 @@ enum { NONE = 99 };
 
 static const uint8_t SECRET[32] = {1, 2, 3}, RANDOM[2][32] = {{4, 5, 6}, {7, 8, 9}};
 
+/* RFC 6979, Appendix A.2.5: a private key, its public key, and its signature of a message. */
+static const nona_signature SIGNATURE = NONA_SIGNATURE_ESP256;
+static const nona_bytes MESSAGE = {(const uint8_t *)"sample", 6};
+static const uint8_t SIGNING[32] = {
+    0xc9, 0xaf, 0xa9, 0xd8, 0x45, 0xba, 0x75, 0x16, 0x6b, 0x5c, 0x21, 0x57, 0x67, 0xb1, 0xd6, 0x93,
+    0x4e, 0x50, 0xc3, 0xdb, 0x36, 0xe8, 0x9b, 0x12, 0x7b, 0x8a, 0x62, 0x2b, 0x12, 0x0f, 0x67, 0x21};
+static const uint8_t SIGNED[64] = {
+    0xef, 0xd4, 0x8b, 0x2a, 0xac, 0xb6, 0xa8, 0xfd, 0x11, 0x40, 0xdd, 0x9c, 0xd4, 0x5e, 0x81, 0xd6,
+    0x9d, 0x2c, 0x87, 0x7b, 0x56, 0xaa, 0xf9, 0x91, 0xc3, 0x4d, 0x0e, 0xa8, 0x4e, 0xaf, 0x37, 0x16,
+    0xf7, 0xcb, 0x1c, 0x94, 0x2d, 0x65, 0x7c, 0x41, 0xd4, 0x36, 0xc7, 0xa1, 0xb6, 0xe2, 0x9f, 0x65,
+    0xf3, 0xe9, 0x00, 0xdb, 0xb9, 0xaf, 0xf4, 0x06, 0x4d, 0xc4, 0xab, 0x2f, 0x84, 0x3a, 0xcd, 0xa8};
+static uint8_t verifying[65];
+
 /* What the tests need that is right. A test may leave the bytes changed. */
 static nona_secret secret;
 static nona_private_key private_key;
@@ -57,6 +70,51 @@ static void prepare(void)
     nona_secret shared;
     CHECK(nona_crypto_encapsulate(&public_key, SAID(RANDOM[1]), ALL(ciphertext), &shared));
     nona_crypto_destroy(shared);
+    CHECK(nona_crypto_public_key_of(SIGNATURE, SAID(SIGNING), ALL(verifying)) == NONA_KEY_GOOD);
+}
+
+static void test_signatures(void)
+{
+    const nona_signature_facts *facts = nona_signature_facts_of(SIGNATURE);
+    CHECK(facts != NULL && facts->public_size == 65 && facts->size == 64 &&
+          facts->pair_random_size == 32);
+    CHECK(nona_signature_facts_of((nona_signature)NONE) == NULL);
+    CHECK(nona_signature_facts_of((nona_signature)0) == NULL);
+    CHECK(nona_crypto_check_verifying_key(SIGNATURE, SAID(verifying)) == NONA_KEY_GOOD);
+    CHECK(nona_crypto_verify(SIGNATURE, SAID(verifying), &MESSAGE, 1, SAID(SIGNED)) ==
+          NONA_VERIFIED);
+    CHECK(nona_crypto_verify(SIGNATURE, SAID(verifying), &MESSAGE, 0, SAID(SIGNED)) ==
+          NONA_NOT_VERIFIED);
+
+    CHECK(nona_crypto_public_key_of((nona_signature)NONE, SAID(SIGNING), ALL(verifying)) ==
+          NONA_KEY_UNKNOWN);
+    CHECK(nona_crypto_check_verifying_key((nona_signature)NONE, SAID(verifying)) ==
+          NONA_KEY_UNKNOWN);
+    CHECK(nona_crypto_verify((nona_signature)NONE, SAID(verifying), &MESSAGE, 1, SAID(SIGNED)) ==
+          NONA_VERIFY_FAILED);
+
+    const nona_bytes no_bytes = {NULL, 0};
+    CHECK(nona_crypto_check_verifying_key(SIGNATURE, no_bytes) == NONA_KEY_BAD);
+    CHECK(nona_crypto_verify(SIGNATURE, no_bytes, &MESSAGE, 1, SAID(SIGNED)) == NONA_NOT_VERIFIED);
+    CHECK(nona_crypto_verify(SIGNATURE, SAID(verifying), &MESSAGE, 1, no_bytes) ==
+          NONA_NOT_VERIFIED);
+
+    static uint8_t bytes[80];
+    for (size_t size = 0; size <= sizeof bytes; size++) {
+        const nona_bytes any = {bytes, size};
+        const nona_buffer place = {bytes, size};
+        memset(bytes, 4, sizeof bytes);
+        CHECK(nona_crypto_check_verifying_key(SIGNATURE, any) == NONA_KEY_BAD);
+        CHECK(nona_crypto_verify(SIGNATURE, any, &MESSAGE, 1, SAID(SIGNED)) == NONA_NOT_VERIFIED);
+        CHECK(nona_crypto_verify(SIGNATURE, SAID(verifying), &MESSAGE, 1, any) ==
+              NONA_NOT_VERIFIED);
+        if (size != 65) {
+            CHECK(nona_crypto_public_key_of(SIGNATURE, SAID(SIGNING), place) == NONA_KEY_UNKNOWN);
+        }
+        if (size != 32) {
+            CHECK(nona_crypto_public_key_of(SIGNATURE, any, ALL(verifying)) == NONA_KEY_UNKNOWN);
+        }
+    }
 }
 
 static void test_unknown_algorithms(void)
@@ -168,7 +226,7 @@ static void test_wrong_use(void)
  */
 static void test_no_place_left(void)
 {
-    enum { MANY = 200, STEPS = 9 };
+    enum { MANY = 200, STEPS = 12 };
     static nona_secret others[MANY];
     const nona_bytes info = BYTES("info"), salt = BYTES("a salt");
     size_t count = 0;
@@ -218,6 +276,26 @@ static void test_no_place_left(void)
                 CHECK((checked.kem != 0) == done);
                 is_given = false;
                 break;
+            case 8:
+                verdict = nona_crypto_check_verifying_key(SIGNATURE, SAID(verifying));
+                done = verdict == NONA_KEY_GOOD;
+                CHECK(done || verdict == NONA_KEY_UNKNOWN);
+                is_given = false;
+                break;
+            case 9: {
+                const nona_verify_result result =
+                    nona_crypto_verify(SIGNATURE, SAID(verifying), &MESSAGE, 1, SAID(SIGNED));
+                done = result == NONA_VERIFIED;
+                CHECK(done || result == NONA_VERIFY_FAILED);
+                is_given = false;
+                break;
+            }
+            case 10:
+                verdict = nona_crypto_public_key_of(SIGNATURE, SAID(SIGNING), ALL(verifying));
+                done = verdict == NONA_KEY_GOOD;
+                CHECK(done || verdict == NONA_KEY_UNKNOWN);
+                is_given = false;
+                break;
             default:
                 done = nona_crypto_derive_bytes(HASH, salt, SAID(SECRET), info, ALL(bytes));
                 is_given = false;
@@ -249,7 +327,7 @@ int main(void)
 {
     CHECK(nona_crypto_start());
     void (*const tests[])(void) = {test_unknown_algorithms, test_wrong_sizes, test_wrong_use,
-                                   test_no_place_left};
+                                   test_signatures, test_no_place_left};
     for (size_t i = 0; i < sizeof tests / sizeof tests[0]; i++) {
         prepare();
         tests[i]();

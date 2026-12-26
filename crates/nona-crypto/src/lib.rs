@@ -4,18 +4,19 @@
 //!
 //! Nona never writes a cipher, a hash or a key derivation of its own. They
 //! come from the RustCrypto project, and this is the only crate that names it
-//! (ADR-0030).
+//! (ADR-0030, ADR-0035, ADR-0038).
 //!
 //! - A key can be used but not read, and it can do one thing: protect messages
-//!   ([`SealingKey`]), open them ([`OpeningKey`]), or take part in one key exchange
-//!   ([`PrivateKey`]).
+//!   ([`SealingKey`]), open them ([`OpeningKey`]), take part in one key exchange
+//!   ([`PrivateKey`]), or sign ([`SigningKey`]).
 //! - A key is wiped from memory when it is dropped, and debug output shows
 //!   nothing of it.
 //! - A public key that has arrived has to pass a check before anything can be computed
-//!   with it ([`PublicKey`]).
-//! - Sizes and limits are asked of the algorithm ([`Aead`], [`enum@Hash`], [`Kem`]).
-//! - Random numbers come from the caller. Those for a key exchange are a private key, so the
-//!   caller has to wipe them right after the call ([`wipe`]).
+//!   with it ([`PublicKey`], [`VerifyingKey`]).
+//! - Sizes and limits are asked of the algorithm ([`Aead`], [`enum@Hash`], [`Kem`],
+//!   [`Signature`]).
+//! - Random numbers come from the caller. Those that make a key pair are the private key, so
+//!   the caller has to wipe them right after the call ([`wipe`]).
 //! - Input and output are separate buffers. Nothing is encrypted in place.
 //!
 //! ```
@@ -63,6 +64,25 @@
 //! assert_eq!(a, b);
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
+//!
+//! What others have to believe later, without asking, is signed:
+//!
+//! ```
+//! use nona_crypto::{NotAuthentic, Signature, SigningKey, VerifyingKey};
+//!
+//! // These would be random. The first ones are the private key.
+//! let (random_for_key, random_for_signature) = ([7; 32], [8; 32]);
+//!
+//! let mut public = [0; 65];
+//! let private = SigningKey::from_random(Signature::Esp256, &random_for_key, &mut public)?;
+//! let mut signature = [0; 64];
+//! private.sign(&[b"a ", b"record"], &random_for_signature, &mut signature)?;
+//!
+//! let public = VerifyingKey::check(Signature::Esp256, &public)?;
+//! assert_eq!(public.verify(&[b"a record"], &signature), Ok(()));
+//! assert_eq!(public.verify(&[b"another"], &signature), Err(NotAuthentic));
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 #![no_std]
 #![deny(
@@ -88,6 +108,7 @@ mod vectors;
 mod proofs;
 
 mod kem;
+mod sign;
 
 use core::fmt;
 
@@ -97,6 +118,7 @@ use ccm::{AeadCore, AeadInOut, KeyInit as _};
 use zeroize::Zeroize as _;
 
 pub use kem::{Kem, KeyError, PrivateKey, PublicKey, SharedSecret};
+pub use sign::{NotAuthentic, SignError, Signature, SigningKey, VerifyingKey};
 /// Holds bytes that are as secret as a key, and wipes them when it is dropped.
 pub use zeroize::Zeroizing;
 #[cfg(kani)]

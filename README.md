@@ -2,7 +2,7 @@
 
 Software for assembling a secure, lean and extendable smart environment. A few **Head** nodes run local AI, hold context and policy and hand out tasks. Many **Extension** nodes on cheap controllers operate sensors, actuators and radio channels. One **secure perimeter** spans them, and it is made of keys, not of networks: two households with their own networks can share one perimeter, or a scoped part of one.
 
-**Status (25 December 2026):** designed, and Phase 0 of the [roadmap](docs/roadmap.md) has begun. The first four pieces of the session layer exist, each specified once and written twice, in Rust and in C: one strict form of CBOR; OSCORE, which protects every message from end to end; CoAP over UDP, with which two nodes ask each other, answer, and follow what changes; and EDHOC, the handshake in which two nodes make a fresh key out of one that they share. Nothing runs on a device yet. The [quality bar](docs/quality-bar.md) says how far each piece has been checked.
+**Status (26 December 2026):** designed, and Phase 0 of the [roadmap](docs/roadmap.md) has begun. The first pieces exist, each specified once and written twice, in Rust and in C: one strict form of CBOR; OSCORE, which protects every message from end to end; CoAP over UDP, with which two nodes ask each other, answer, and follow what changes; EDHOC, the handshake in which two nodes make a fresh key out of one that they share; and the signed credentials that say what a node is. Nothing runs on a device yet. The [quality bar](docs/quality-bar.md) says how far each piece has been checked.
 
 ## Principles
 
@@ -35,7 +35,7 @@ Software for assembling a secure, lean and extendable smart environment. A few *
 | Path | What it holds |
 |---|---|
 | [spec/](spec/README.md) | The protocol specification and its test vectors: the contract between the implementations. With them are the [programs](spec/vectors/programs/README.md) that make the vectors |
-| [crates/](crates/) | The Rust workspace: `nona-cbor` (the encoding), `nona-coap` (messages), `nona-crypto` (the borrowed cryptography), `nona-oscore` (the protection of messages), `nona-peer` (the conversation with another node), `nona-edhoc` and `nona-handshake` (how two nodes come to a key), `nona-proto` (wire types), `nona-head` (the daemon `nonad`), `nona-cli` (the tool `nona`) |
+| [crates/](crates/) | The Rust workspace: `nona-cbor` (the encoding), `nona-coap` (messages), `nona-crypto` (the borrowed cryptography), `nona-oscore` (the protection of messages), `nona-peer` (the conversation with another node), `nona-edhoc` and `nona-handshake` (how two nodes come to a key), `nona-credential` (signed records and what a node is), `nona-proto` (wire types), `nona-head` (the daemon `nonad`), `nona-cli` (the tool `nona`) |
 | [firmware/](firmware/README.md) | The C firmware: portable `core`, platform `ports`, `boards` |
 | [fuzz/](fuzz/run.py) | A fuzzer that gives the same input to both sides. No part of what a node runs |
 | [docs/](docs/) | Brief, architecture, threat model, roadmap, decision records, open questions |
@@ -43,7 +43,7 @@ Software for assembling a secure, lean and extendable smart environment. A few *
 
 ## Build and test
 
-You need the Rust toolchain named in `rust-toolchain.toml`, a C compiler and CMake, and Python 3.9 or later for the first line. The ciphers are borrowed: Cargo fetches those of the Rust side from RustCrypto, and CMake fetches those of the C side from Mbed TLS, in the versions pinned here ([ADR-0030](docs/decisions/0030-symmetric-cryptography.md), [ADR-0035](docs/decisions/0035-public-key-cryptography.md)). So the first build needs the internet.
+You need the Rust toolchain named in `rust-toolchain.toml`, a C compiler and CMake, and Python 3.9 or later for the first line. The ciphers are borrowed: Cargo fetches those of the Rust side from RustCrypto, and CMake fetches those of the C side from Mbed TLS, in the versions pinned here ([ADR-0030](docs/decisions/0030-symmetric-cryptography.md), [ADR-0035](docs/decisions/0035-public-key-cryptography.md), [ADR-0038](docs/decisions/0038-signatures-on-the-head.md)). So the first build needs the internet.
 
 ```bash
 python3 spec/vectors/programs/make.py --check

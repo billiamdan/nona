@@ -1,6 +1,8 @@
 # ADR-0027: Sessions start from a pre-shared key, and a hybrid post-quantum exchange joins in the same method
 
-**Status:** Accepted · **Date:** 2026-12-22, accepted 2026-12-23 · **Decided by:** the owner, on a proposal by the assistant after the owner named post-quantum protection a likely requirement
+**Status:** Accepted · Superseded by [ADR-0037](0037-how-nona-uses-credentials.md) (the introduction by the home Head) · **Date:** 2026-12-22, accepted 2026-12-23 · **Decided by:** the owner, on a proposal by the assistant after the owner named post-quantum protection a likely requirement
+
+> **Note, 26 December 2026.** The owner decided on this day that a home Head does not introduce its node to another Head. Of the two ways below only the full handshake with credentials remains ([ADR-0037](0037-how-nona-uses-credentials.md), point 15). The reason is the weak moment of an introduction (see the consequences), which can last long. By [ADR-0005](0005-home-head-and-leases.md) the two make no handshake before a takeover, so nothing replaces their first key until then. If the Head that has introduced them turns or is stolen before that, it can sit between the two, even after it was withdrawn. A handshake right after the introduction would make the moment short. But it does not help if that Head has turned already.
 
 This replaces the profile `nona-0` and the thresholds of spike S1 in [ADR-0014](0014-protocol-strategy.md). The strategy of that record stays.
 

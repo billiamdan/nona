@@ -5,6 +5,9 @@ Files that both implementations must agree with, byte for byte: the Rust Head in
 | File | Chapter | What it holds |
 |---|---|---|
 | [00-encoding.txt](00-encoding.txt) | [0, section 1](../00-conventions.md) | About 400 messages in and outside the strict form: every example of RFC 8949, Appendices A and F; one value in every encoding CBOR allows; structures of OSCORE, EDHOC and CWT; and the edges of Nona's own rules |
+| [01-signatures.txt](01-signatures.txt) | [1, section 1.4](../01-credentials.md) | The borrowed signatures: RFC 6979, the examples of RFC 8392 and of the COSE working group, every case of Wycheproof for ECDSA on P-256 with SHA-256, and public keys that are none |
+| [01-credentials.txt](01-credentials.txt) | [1, sections 1 to 4 and 6](../01-credentials.md) | Roots, credentials and the small credentials of a handshake. Most of them have to be refused, and many of these are signed properly |
+| [01-making.txt](01-making.txt) | [1, sections 1.4 and 3](../01-credentials.md) | How signatures and credentials are made, byte for byte. Only the Rust side reads this file, because a node makes none |
 | [02-cryptography.txt](02-cryptography.txt) | [2, sections 1.1 and 3.3](../02-session.md) | The borrowed algorithms: the vectors of RFC 5869, RFC 3610 and NIST, the key derivations of RFC 8613, and ciphertexts with one bit changed. Then the key exchange on P-256, with the cases of Wycheproof and public keys that are none |
 | [02-coap.txt](02-coap.txt) | [2, section 1.9](../02-session.md) | CoAP messages without their transport header, readable and not |
 | [02-oscore.txt](02-oscore.txt) | [2, section 1](../02-session.md) | Stories of one or two nodes: those of RFC 8613, Appendix C, then hostile messages, restarts and limits |
@@ -35,6 +38,35 @@ sequence 011c refused not-allowed
 - arrays as `[1, 2]` and maps as `{1: 2, 3: 4}`, with one space after each comma and colon
 
 A reader passes when it reports the stated value or refusal. A writer passes when it produces the same bytes from every accepted value.
+
+## Notation of the files that begin with 01
+
+One case per line: something to do, ` = `, and what comes out. No line depends on another one. A refusal is written as `refused` and the name that the chapter gives it.
+
+| Line | What is done | What comes out |
+|---|---|---|
+| `verify PUBLIC MESSAGE SIGNATURE` | A signature is checked | `ok`, or `refused not-authentic`, or `refused bad-key` if PUBLIC is no public key |
+| `signing-key RANDOM` | The public key is computed that belongs to these bytes, which are the private key | PUBLIC, or `refused not-a-key` |
+| `key PUBLIC` | A public key is written as it stands in a record | KEY |
+| `id KEY` | A key that has arrived is read and checked | The ID of the node that has it. If KEY does not have the form `key`, the refusal is `malformed`, and if it is no key `bad-key` |
+| `root ROOT` | A root is read and checked | `is` and the ID of the realm |
+| `check-head ROOT EPOCH WITHDRAWN CREDENTIAL` | A reader checks the credential of a Head. It has stored ROOT, which is a good one, and EPOCH is the highest that it has seen, or 0. WITHDRAWN are the IDs of the withdrawn Extensions and Clients, one behind the other | `is head ID TAGS KEY EPOCH KEYS` |
+| `check-admitted ROOT EPOCH WITHDRAWN TIME HEAD CREDENTIAL` | The same for the credential of an Extension or a Client. HEAD is that of the Head which has signed it. TIME is in seconds since 1 January 1970, or `none` if the reader does not know it | `is extension ID TAGS KEY EPOCH`, or `is client ID TAGS KEY EPOCH END` |
+| `session-credential ID NAME` | The small credential of this node is written. NAME is that of the first shared key. With more than 8 bytes it is refused as `bad-content` | The bytes |
+
+PUBLIC is a point as in SEC 1, section 2.3.3: `04`, x and y. KEY is the same key as a COSE_Key, and KEYS are several of them one behind the other. TAGS are separated by commas, in the order in which they stand in the credential, and `-` stands for none. The EPOCH that comes out is that of the Head behind the credential: its own, or that of the Head which has signed it. TIME can be any number of 64 bits.
+
+In `01-making.txt` KEYS and RECORDS are several keys in a row, private ones first and public ones after that:
+
+| Line | What is made |
+|---|---|
+| `sign KEY RANDOM MESSAGE` | A signature. KEY is the private key, and RANDOM goes into the one-time number (section 1.4 of the chapter). In the examples of RFC 6979 there is none. The number s stands there as it was computed. A signer may give n − s in its place, but then the bytes are others. Bytes that make no private key are refused as `not-a-key` |
+| `make-root PUBLIC ...` | A root with these keys |
+| `make-head KEYS RANDOM REALM PUBLIC TAGS EPOCH RECORDS` | The credential of a Head. KEYS are the private root keys, RANDOM has 32 bytes for each of them, and RECORDS are the public keys for records. If KEYS are not those of REALM, it is refused as `other-realm` |
+| `make-extension KEYS RANDOM REALM PUBLIC TAGS SIGNER` | That of an Extension. KEYS are the private keys for records of the Head with the ID SIGNER |
+| `make-client KEYS RANDOM REALM PUBLIC TAGS SIGNER END` | That of a Client |
+
+Here the TAGS can come in any order, each of them once. In every refused case only one thing is wrong. If several are, a signer can name any of them.
 
 ## Notation of the files that begin with 02
 
@@ -202,7 +234,7 @@ A message that is repeated comes out once for each address: first the one to whi
 
 ## Where the expected results come from
 
-From the published documents where they state them. The rest are computed from the chapter's text by [separate programs](programs/README.md) that share no code with either implementation, and that take nothing from them. Every refusal, every value and every accepted content is also stated by hand, and the program has to agree. In the stories that goes for every time, address, message ID and token as well. What comes from the program alone are the bytes that a cipher, a hash or a key exchange makes, often also what stands in front of them in the same message, such as its code and its OSCORE option, and 37 results that are up to chance. Then the files were read by hand.
+From the published documents where they state them. The rest are computed from the chapter's text by [separate programs](programs/README.md) that share no code with either implementation, and that take nothing from them. Every refusal, every value and every accepted content is also stated by hand, and the program has to agree. In the stories that goes for every time, address, message ID and token as well. What comes from the program alone are the bytes that a cipher, a hash, a key exchange or a signature makes, often also what stands in front of them in the same message, such as its code and its OSCORE option, and 37 results that are up to chance. Then the files were read by hand.
 
 **Nobody changes these files by hand.** Whoever changes a rule or adds a case changes the program, and that writes the file:
 

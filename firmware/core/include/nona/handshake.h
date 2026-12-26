@@ -275,6 +275,10 @@ typedef struct {
  *
  * known says where the Head may be. If it is NULL, or if there is no address in it, the node waits
  * for a call.
+ *
+ * All of this is only for a Head whose credential the node accepts. If it does not any more, the
+ * caller stops this and ends the conversation. The shared key stays in the storage. When the node
+ * has the new credential of the Head, the caller starts again (spec/01-credentials.md, section 6).
  */
 bool nona_node_handshake_start(nona_node_handshake *handshake,
                                const nona_edhoc_credentials *credentials,
@@ -533,6 +537,10 @@ void nona_head_handshakes_set_address(nona_head_handshakes *head, uint32_t numbe
 /*
  * Forgets a node and wipes its keys. Its handshakes come to nothing. Its session belongs to the
  * caller and goes on. If the node is out for good, the caller ends it with nona_peer_stop.
+ *
+ * The same goes for a node whose credential is not accepted at the moment (spec/01-credentials.md,
+ * section 6). Its keys stay in the storage then. When the credential is accepted again, add the
+ * node with them. If the Head knows an address, it calls the node at once.
  */
 void nona_head_handshakes_remove(nona_head_handshakes *head, uint32_t number);
 

@@ -1,6 +1,8 @@
 # ADR-0003: Node roles and vocabulary: Head, Extension, Client, realm, site, perimeter
 
-**Status:** Accepted (Head, Extension, secure perimeter) · Proposed (the other terms) · **Date:** 2026-12-12 · **Decided by:** the owner, in the restart request; the other terms proposed by the assistant
+**Status:** Accepted (Head, Extension, secure perimeter, and the nine terms in the note) · Proposed (the other nine) · **Date:** 2026-12-12, the nine terms accepted 2026-12-26 · **Decided by:** the owner: Head, Extension and secure perimeter in the restart request, and the nine terms before the chapter on credentials was written. The assistant has proposed them and the other nine
+
+> **Note, 26 December 2026.** The owner was shown realm, site, Client, credential, epoch, tag, grant, carrier and gate with one line for each, and decided to keep them all. That answers open question 11 for these. They are in the [specification](../../spec/01-credentials.md) and in the code from now on. Capability, descriptor, home Head, lease, rule table, link, gateway, bridge and egress gate were not shown, and are still proposed.
 
 ## Context
 

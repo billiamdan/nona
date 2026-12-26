@@ -150,7 +150,7 @@ enc-structure-4 = [
 ; Who a node is, for both ends of the handshake. It is never sent. This is a set
 ; of claims in the sense of RFC 8392, and has at most 128 bytes.
 credential = {
-  2: tstr,                   ; sub: the name of the node
+  2: tstr,                   ; sub: the ID of the node as text (chapter 1, section 2)
   8: {                       ; cnf
     1: {                     ; COSE_Key
       1: 4,                  ; kty: a symmetric key

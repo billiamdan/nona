@@ -67,6 +67,26 @@ pub fn any_sequence<'a: 'a>(input: &'a [u8]) -> Result<Items<'a>, Refusal> {
     Ok(Items { rest: input })
 }
 
+/// Items of which nobody has checked anything, and one such item, and entries of a map.
+pub fn items_of(encoded: &[u8]) -> Items<'_> {
+    Items { rest: encoded }
+}
+
+/// See [`items_of`].
+pub fn item_of(encoded: &[u8]) -> Item<'_> {
+    Item {
+        encoded: Encoded(encoded),
+        value: Value::Null,
+    }
+}
+
+/// See [`items_of`].
+pub fn entries_of(encoded: &[u8]) -> Entries<'_> {
+    Entries {
+        items: items_of(encoded),
+    }
+}
+
 /// Stands in for the next one of [`Items`]. It takes any number of bytes, one at least, and
 /// holds an integer, the end of these bytes, or something else.
 pub fn any_next<'a: 'a>(items: &mut Items<'a>) -> Option<Item<'a>> {

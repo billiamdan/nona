@@ -5,6 +5,8 @@
 > **Note, 24 December 2026.** The conversation with another node ([ADR-0033](0033-how-nona-uses-coap.md)) is proved in the same way: in C step by step, as in point 3, in Rust with one or two things under way at a time. The proofs have grown to about 4,200 lines of C and 3,300 of Rust, and a full run takes about eleven minutes on 18 processor cores.
 >
 > **Note, 25 December 2026.** The handshake ([ADR-0034](0034-how-nona-uses-edhoc.md)) was not too large for this method: in C both of its parts are proved step by step, in Rust those that have to do with numbers and forms. The proofs have about 7,800 lines of C and 4,200 of Rust now, and a full run takes 15 minutes.
+>
+> **Note, 26 December 2026.** Signed records and credentials ([ADR-0037](0037-how-nona-uses-credentials.md)) are proved in the same way. A reader found that two stand-ins allowed less than the functions for which they stand, against point 2. That is corrected. The proofs have about 9,600 lines of C and 4,700 of Rust now.
 
 [ADR-0026](0026-own-protocol-libraries.md) demands bounded proofs, with CBMC for the C code and Kani for the Rust code. This record says what is proved and how. What came out is in [quality-bar.md](../quality-bar.md).
 

@@ -35,3 +35,13 @@ const nona_kem_facts *nona_kem_facts_of(nona_kem kem)
     };
     return kem == NONA_KEM_P_256 ? &p_256 : NULL;
 }
+
+const nona_signature_facts *nona_signature_facts_of(nona_signature algorithm)
+{
+    static const nona_signature_facts esp256 = {
+        .public_size = 65,
+        .size = 64,
+        .pair_random_size = 32,
+    };
+    return algorithm == NONA_SIGNATURE_ESP256 ? &esp256 : NULL;
+}

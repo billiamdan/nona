@@ -1,6 +1,6 @@
 # Roadmap
 
-**Status (25 December 2026):** the owner accepted the plan for the session layer; the rest is proposed. Phase 0 has begun. The order is lean: one thin end-to-end slice at a time, each phase ending in a demo that either works or does not. Nothing is installed or bought ahead of the phase that needs it. Phases 0 to 3 are planned in detail; later phases are outlines that will be sharpened when they come up.
+**Status (26 December 2026):** the owner accepted the plan for the session layer; the rest is proposed. Phase 0 has begun. The order is lean: one thin end-to-end slice at a time, each phase ending in a demo that either works or does not. Nothing is installed or bought ahead of the phase that needs it. Phases 0 to 3 are planned in detail; later phases are outlines that will be sharpened when they come up.
 
 ## Spikes
 
@@ -31,24 +31,25 @@ The session layer is Nona's own code in Rust and in C ([ADR-0026](decisions/0026
 | 8 | A node meets a Head it does not know: full handshake with credentials | A node accepts a second Head of its realm and refuses a stranger | 6 |
 | 9 | Review by an outside specialist | Its findings are closed | Before 7 |
 
-**Where it stands (25 December 2026).**
+**Where it stands (26 December 2026).**
 
 - **Step 2 is done:** the encoding ([ADR-0029](decisions/0029-one-strict-encoding.md)) and the interface to the borrowed ciphers ([ADR-0030](decisions/0030-symmetric-cryptography.md)). Public keys joined that interface with step 5, and with them the check for hostile keys.
 - **Step 3 is done:** OSCORE reproduces the vectors of RFC 8613, aiocoap and libcoap understand it, and its state passes the model test and its proof, restarts included ([ADR-0031](decisions/0031-how-nona-uses-oscore.md), [ADR-0032](decisions/0032-proofs-of-the-protocol-code.md)).
 - **Step 4 is done:** libcoap's client reads and follows a property of a Nona node over UDP, and a Nona node does the same with libcoap's server, on both sides and with losses on the way ([ADR-0033](decisions/0033-how-nona-uses-coap.md)). The seven duties that the OSCORE library leaves to its caller are rules of the [specification](../spec/02-session.md#2-transport) now: one request at a time, the same bytes when something is repeated, a limit for challenges, patience for an answer, the value of a challenge in every request until one gets through, no harmful request twice, and an end to everything under a key that is replaced.
 - **Step 5 is done:** two nodes that share a key make a session and the next shared key out of it, on both sides, with lakers and libedhoc in both roles ([ADR-0034](decisions/0034-how-nona-uses-edhoc.md), [ADR-0035](decisions/0035-public-key-cryptography.md)). The shared key is replaced so that a loss of power at any moment leaves the two with a key in common. A Head that has lost a session calls its nodes, and a key is replaced when half of it is used up. One conversation runs over UDP from the shared key to a followed value, also after either of the two was started again. A fuzzer gives the same input to both sides ([ADR-0036](decisions/0036-a-fuzzer-for-both-sides.md)).
 - **Step 6 is next:** code size, stack and "no allocation" have to be measured in CI. It can wait until Phase 1, and Phase 0 goes on with its exit demo.
+- **Credentials are done, too.** They are no step of the session layer, but Phase 0 needs them: [chapter 1](../spec/01-credentials.md) of the specification, on both sides ([ADR-0037](decisions/0037-how-nona-uses-credentials.md), [ADR-0038](decisions/0038-signatures-on-the-head.md)). A Head makes them, both sides check them, and the vectors of a third version agree. The second signature is prepared and not built. It needs ML-DSA-65 on both sides **before the first realm that is to last**, because a realm cannot get a second root key later.
 - **Waiting for the owner's go-ahead:** ESP-IDF, for step 1. CBMC and Kani were installed on 23 December 2026. The [quality bar](quality-bar.md) lists what is still missing for each part.
 
 ## Phase 0: a walking skeleton on the development machine
 
 **Goal:** one Head, one simulated Extension, one gated action, over a real session. No hardware.
 
-- Write the first specification chapters with test vectors: conventions, credential, session profile, descriptor, the node's resources.
+- Write the first specification chapters with test vectors. The encoding, the credentials and the session with `nona-0` are done. Versioning and error reporting ([chapter 0](../spec/00-conventions.md)), the node's resources and the descriptor are still to come.
 - Build the session layer, steps 1 to 5 above, on both sides.
-- `nonad` creates a realm, keeps a registry and an event log, and runs a first, hard-coded gate.
+- `nonad` is the Head of a realm, keeps a registry and an event log, and runs a first, hard-coded gate.
 - The C core gets its platform interface and a POSIX port. Built for the host, it is the simulated node, reachable over UDP on localhost.
-- `nona` creates the realm, admits the simulated node, reads a property and invokes an action.
+- `nona` creates the realm with its root key, admits the simulated node, reads a property and invokes an action.
 
 **Exit demo:** `nona` reads a simulated temperature and toggles a simulated relay; the traffic on the loopback interface is unreadable; withdrawing the node's credential makes the next request fail; CI runs both implementations against the same vectors.
 
@@ -66,7 +67,7 @@ The session layer is Nona's own code in Rust and in C ([ADR-0026](decisions/0026
 
 **Exit demo:** a blank stick is admitted over the cable, then controlled over Wi-Fi from `nona`; a second laptop on the same network can neither read nor replay the traffic; a reset returns the stick to the unadmitted state.
 
-**Needs:** ESP-IDF installed. Nothing to buy.
+**Needs:** ESP-IDF installed. Nothing to buy. The realm of this phase is one for trying things out: it has a single root key and is thrown away. A realm that is to last needs the second one, with ML-DSA-65 on both sides ([ADR-0028](decisions/0028-two-signatures-on-long-lived-records.md)), and a home for the root key ([open question 1](open-questions.md#for-the-owner-to-decide)).
 
 ## Phase 2: autonomy and update
 
@@ -75,6 +76,7 @@ The session layer is Nona's own code in Rust and in C ([ADR-0026](decisions/0026
 - The lease, renewed over the session and enforced by the node ([ADR-0005](decisions/0005-home-head-and-leases.md)).
 - The rule table and its interpreter ([ADR-0006](decisions/0006-extension-autonomy.md)).
 - Firmware update with confirmation after the session returns ([ADR-0023](decisions/0023-firmware-update.md)), its manifest signed twice ([ADR-0028](decisions/0028-two-signatures-on-long-lived-records.md)).
+- ML-DSA-65 on both sides, the second root key, and after that the first realm that is to last ([ADR-0028](decisions/0028-two-signatures-on-long-lived-records.md)). The root key needs its home by then ([open question 1](open-questions.md#for-the-owner-to-decide)).
 
 **Exit demo:** with `nonad` stopped, the stick keeps running a rule and fires its fail-safe rule when the lease runs out; an image that cannot reach the Head rolls itself back.
 
@@ -116,7 +118,8 @@ The session layer is Nona's own code in Rust and in C ([ADR-0026](decisions/0026
 **Goal:** handover and takeover.
 
 - Replication of the event log between two Heads of one realm.
-- Handover of a node by its home Head; takeover after the lease runs out, with the full handshake of step 8 above.
+- Handover of a node by its home Head, and takeover after the lease runs out. Both need the full handshake of step 8 above, if the node and its new Head share no key yet.
+- Withdrawing a Head with the root key, and the messages that ask for the credential of a Head and carry it without a session ([chapter 1](../spec/01-credentials.md), section 5.2).
 
 **Exit demo:** the home Head is unplugged; the second Head takes the node over when the lease expires; the first Head returns, the node refuses it, and the first Head learns from the log that it is no longer the node's home.
 

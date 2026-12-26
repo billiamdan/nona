@@ -6,11 +6,13 @@
 
 The targets are
 
-    messages   bytes as they may arrive: CBOR, CoAP, blocks, and each message of a handshake
-    edhoc      the random stories of crates/nona-edhoc
-    handshake  those of crates/nona-handshake
-    oscore     those of crates/nona-oscore
-    transport  those of crates/nona-peer
+    messages     bytes as they may arrive: CBOR, CoAP, blocks, and each message of a handshake
+    credentials  roots, keys and credentials as they may arrive, and the random questions of
+                 crates/nona-credential
+    edhoc        the random stories of crates/nona-edhoc
+    handshake    those of crates/nona-handshake
+    oscore       those of crates/nona-oscore
+    transport    those of crates/nona-peer
 
 In a story the fuzzer makes every choice that is random in the tests: what somebody sends, what
 is changed on the way, when the power fails. Both implementations run in the same process. An
@@ -46,7 +48,7 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build/fuzz"
 VECTORS = ROOT / "spec/vectors"
-TARGETS = ("messages", "edhoc", "handshake", "oscore", "transport")
+TARGETS = ("messages", "credentials", "edhoc", "handshake", "oscore", "transport")
 LIMITS = ("-timeout=20", "-rss_limit_mb=4096")  # for one input: seconds, and megabytes
 
 
@@ -81,6 +83,14 @@ def seeds(target):
     """Something to begin with: messages of the test vectors, or any choices."""
     rnd = random.Random(target)
     choices = [rnd.randbytes(rnd.choice((100, 300, 1000))) for _ in range(40)]
+    if target == "credentials":
+        yield from (bytes([4]) + some for some in choices)
+        kinds = {"root": 0, "id": 1, "check-head": 2, "check-admitted": 3}
+        for line in (VECTORS / "01-credentials.txt").read_text().splitlines():
+            words = line.split(" = ")[0].split(" ")
+            if words[0] in kinds and re.fullmatch(r"(?:[0-9a-f]{2})+", words[-1]):
+                yield bytes([kinds[words[0]]]) + bytes.fromhex(words[-1])
+        return
     if target != "messages":
         yield from choices
         return
@@ -142,7 +152,7 @@ def report(target, finds, seconds, is_interrupted):
         is_well = True
         if old > seconds / 2:
             note = f"(but {old} s of that went into what was there already)"
-    print(f"{target:10} {inputs:>10,} inputs, {reached} places reached  {note}".rstrip())
+    print(f"{target:11} {inputs:>10,} inputs, {reached} places reached  {note}".rstrip())
     return is_well
 
 

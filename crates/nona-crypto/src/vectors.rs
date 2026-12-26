@@ -18,9 +18,12 @@ use ccm::KeyInit as _;
 use nona_testkit::{Random, compare_with_c, hex, setting, unhex, vector_lines};
 
 use crate::{Aead, Cipher, Derivation, Hash, Kem, KeyError, OpeningKey, SealingKey};
-use crate::{PrivateKey, PublicKey, SharedSecret};
+use crate::{PrivateKey, PublicKey, SharedSecret, Signature, SigningKey, VerifyingKey};
 
 const VECTORS: &str = include_str!("../../../spec/vectors/02-cryptography.txt");
+const SIGNATURES: &str = include_str!("../../../spec/vectors/01-signatures.txt");
+/// The other lines in it are about credentials.
+const MAKING: &str = include_str!("../../../spec/vectors/01-making.txt");
 
 fn cipher(key: &str) -> Cipher {
     Cipher::AesCcm16_64_128(ccm::Ccm::new_from_slice(&unhex(key)).unwrap())
@@ -88,6 +91,33 @@ fn answer(question: &str) -> String {
             let shared = pair.and_then(|pair| pair.decapsulate(&unhex(ciphertext)));
             shown(shared.map(|shared| derived(&shared)))
         }
+        ["signing-key", random] => {
+            let mut public = [0; 65];
+            let made = SigningKey::from_random(Signature::Esp256, &unhex(random), &mut public);
+            shown(made.map(|_| hex(&public)))
+        }
+        ["sign", key, random, message] => {
+            let key = SigningKey::from_random(Signature::Esp256, &unhex(key), &mut [0; 65]);
+            shown(key.map(|key| {
+                let message = unhex(message);
+                let (one, other) = message.split_at(message.len() / 3);
+                let mut signature = [0; 64];
+                key.sign_with(&[one, other], &unhex(random), &mut signature)
+                    .unwrap();
+                hex(&signature)
+            }))
+        }
+        ["verify", public, message, signature] => {
+            let Ok(public) = VerifyingKey::check(Signature::Esp256, &unhex(public)) else {
+                return "refused bad-key".into();
+            };
+            let message = unhex(message);
+            let (one, other) = message.split_at(message.len() / 3);
+            match public.verify(&[one, other], &unhex(signature)) {
+                Ok(()) => "ok".into(),
+                Err(crate::NotAuthentic) => "refused not-authentic".into(),
+            }
+        }
         _ => panic!("not a case: {question}"),
     }
 }
@@ -109,10 +139,19 @@ fn shown(result: Result<String, KeyError>) -> String {
 
 #[test]
 fn every_vector_has_the_stated_result() {
-    for line in vector_lines(VECTORS, |_| true) {
+    let about_signing = vector_lines(MAKING, |_| true).into_iter();
+    let about_signing = about_signing.filter(|line| line.starts_with("sign "));
+    let mut cases = 0;
+    for line in vector_lines(VECTORS, |_| true)
+        .into_iter()
+        .chain(vector_lines(SIGNATURES, |_| true))
+        .chain(about_signing)
+    {
         let (question, expected) = line.split_once(" = ").expect("a case has a result");
         assert_eq!(answer(question), expected, "{line}");
+        cases += usize::from(question.starts_with("sign "));
     }
+    assert!(cases > 10, "there are cases about signing");
 }
 
 /// Random questions to two libraries by different people: RustCrypto here, and
@@ -152,6 +191,9 @@ fn random_question(random: &mut Random) -> String {
         hex(&key)
     };
     let (one, other) = (key(random), key(random));
+    if random.one_in(2) {
+        return random_signature_question(random, &one);
+    }
     let public = match answer(&format!("pair {other}")) {
         public if public.starts_with("refused") || random.one_in(4) => other,
         public => public,
@@ -161,6 +203,28 @@ fn random_question(random: &mut Random) -> String {
         1 => format!("encapsulate {public} {one}"),
         _ => format!("decapsulate {one} {public}"),
     }
+}
+
+/// A signature that is right, or one of which something was changed.
+fn random_signature_question(random: &mut Random, key: &str) -> String {
+    let public = answer(&format!("signing-key {key}"));
+    if public.starts_with("refused") || random.one_in(4) {
+        return format!("signing-key {key}");
+    }
+    let size = random.below(200);
+    let message = hex(&random.bytes(size));
+    let extra = hex(&random.bytes(32));
+    let signature = answer(&format!("sign {key} {extra} {message}"));
+    let mut words = [public, message, signature].map(|word| unhex(&word));
+    match random.below(8) {
+        0 => random.damage(&mut words[0]),
+        1 => random.damage(&mut words[1]),
+        2 => random.damage(&mut words[2]),
+        // One number is out of range.
+        3 => words[2][32 * random.below(2)..][..32].fill([0, 0xff][random.below(2)]),
+        _ => {}
+    }
+    format!("verify {}", words.map(|word| hex(&word)).join(" "))
 }
 
 /// Most are short, and some as long as OSCORE allows or as blocks are.

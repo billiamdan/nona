@@ -39,6 +39,11 @@ bool real_seal(nona_aead aead, nona_key key, nona_bytes nonce, nona_bytes associ
                nona_bytes plaintext, nona_buffer sealed);
 nona_open_result real_open(nona_aead aead, nona_key key, nona_bytes nonce, nona_bytes associated,
                            nona_bytes sealed, nona_buffer plaintext);
+nona_key_verdict real_public_key_of(nona_signature algorithm, nona_bytes random,
+                                    nona_buffer public_key);
+nona_key_verdict real_check_verifying_key(nona_signature algorithm, nona_bytes public_key);
+nona_verify_result real_verify(nona_signature algorithm, nona_bytes public_key,
+                               const nona_bytes *parts, size_t count, nona_bytes signature);
 void real_destroy(uint32_t key);
 
 bool nona_crypto_digest(nona_hash hash, const nona_bytes *parts, size_t count, nona_buffer digest)
@@ -125,6 +130,24 @@ nona_open_result nona_crypto_open(nona_aead aead, nona_key key, nona_bytes nonce
         return NONA_OPEN_FAILED;
     }
     return real_open(aead, key, nonce, associated, sealed, plaintext);
+}
+
+nona_key_verdict nona_crypto_public_key_of(nona_signature algorithm, nona_bytes random,
+                                           nona_buffer public_key)
+{
+    return fails() ? NONA_KEY_UNKNOWN : real_public_key_of(algorithm, random, public_key);
+}
+
+nona_key_verdict nona_crypto_check_verifying_key(nona_signature algorithm, nona_bytes public_key)
+{
+    return fails() ? NONA_KEY_UNKNOWN : real_check_verifying_key(algorithm, public_key);
+}
+
+nona_verify_result nona_crypto_verify(nona_signature algorithm, nona_bytes public_key,
+                                      const nona_bytes *parts, size_t count, nona_bytes signature)
+{
+    return fails() ? NONA_VERIFY_FAILED
+                   : real_verify(algorithm, public_key, parts, count, signature);
 }
 
 void nona_crypto_destroy(uint32_t key)

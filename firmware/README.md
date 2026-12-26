@@ -2,9 +2,9 @@
 
 The Extension node firmware, written in C ([ADR-0015](../docs/decisions/0015-rust-head-c-firmware.md)). It is a portable core library plus a thin layer for each platform and each board ([ADR-0016](../docs/decisions/0016-firmware-foundation.md)).
 
-| Folder | What it holds | State on 25 December 2026 |
+| Folder | What it holds | State on 26 December 2026 |
 |---|---|---|
-| [core/](core/) | The node core: session, credentials, descriptor, lease, rule interpreter, link contract. C11, no platform headers. Builds and runs its tests on the host. | The encoding, [nona/cbor.h](core/include/nona/cbor.h); CoAP messages and datagrams, [nona/coap.h](core/include/nona/coap.h); large bodies in blocks, [nona/block.h](core/include/nona/block.h); the protection of messages with OSCORE, [nona/oscore.h](core/include/nona/oscore.h); the conversation with one other node, [nona/peer.h](core/include/nona/peer.h); the handshake, [nona/edhoc.h](core/include/nona/edhoc.h), and what is around it, [nona/handshake.h](core/include/nona/handshake.h); what the core asks of a cryptographic library, [nona/crypto.h](core/include/nona/crypto.h). The protocol version constant |
+| [core/](core/) | The node core: session, credentials, descriptor, lease, rule interpreter, link contract. C11, no platform headers. Builds and runs its tests on the host. | The encoding, [nona/cbor.h](core/include/nona/cbor.h); CoAP messages and datagrams, [nona/coap.h](core/include/nona/coap.h); large bodies in blocks, [nona/block.h](core/include/nona/block.h); the protection of messages with OSCORE, [nona/oscore.h](core/include/nona/oscore.h); the conversation with one other node, [nona/peer.h](core/include/nona/peer.h); the handshake, [nona/edhoc.h](core/include/nona/edhoc.h), and what is around it, [nona/handshake.h](core/include/nona/handshake.h); signed records, [nona/record.h](core/include/nona/record.h), and the credentials that say what a node is, [nona/credential.h](core/include/nona/credential.h); what the core asks of a cryptographic library, [nona/crypto.h](core/include/nona/crypto.h). The protocol version constant |
 | [ports/](ports/README.md) | One folder per host platform: `posix` (the simulated node), `esp-idf`, later `zephyr`. And `psa`, which they share | `psa`: the cryptography, borrowed from Mbed TLS. `posix`: UDP, time, random numbers and small files that survive a loss of power, on a development machine, and the input of a node for the tests |
 | [boards/](boards/README.md) | One folder per board: pins, drivers and the board's descriptor | Empty |
 
@@ -28,13 +28,15 @@ The first command downloads TF-PSA-Crypto, the cryptographic half of Mbed TLS, a
 The build also makes two small programs that do on the C side whatever they are asked, one line at a time: `cbor_judge` for the encoding and `session_judge` for the rest. A third one, `coap_node`, is a node on the network: it answers over UDP on this machine, and asks what it is told to. Its key is set by hand, or comes from a handshake, as a node or as a Head. Other tests talk to them:
 
 - `cargo test --workspace -- --ignored` compares the C side with the Rust side, and lets the two talk to each other over UDP. CI runs it.
-- [core/tests/cbor_outside.py](core/tests/cbor_outside.py), [core/tests/oscore_outside.py](core/tests/oscore_outside.py), [core/tests/coap_outside.py](core/tests/coap_outside.py) and [core/tests/edhoc_outside.py](core/tests/edhoc_outside.py) compare the C side with implementations by other people, the last two also the Rust side. They run by hand.
+- [core/tests/cbor_outside.py](core/tests/cbor_outside.py), [core/tests/oscore_outside.py](core/tests/oscore_outside.py), [core/tests/coap_outside.py](core/tests/coap_outside.py), [core/tests/edhoc_outside.py](core/tests/edhoc_outside.py) and [core/tests/credential_outside.py](core/tests/credential_outside.py) compare the C side with implementations by other people, the last three also the Rust side. They run by hand.
 
-The folder [core/proofs/](core/proofs/) holds proofs for CBMC: that the code never leaves its memory, whatever the size of a message; that no number is used twice and no request accepted twice; that a conversation keeps to its times and limits; and that no old shared key goes before the node has the next one ([ADR-0032](../docs/decisions/0032-proofs-of-the-protocol-code.md)). They run by hand, on the source as it is, and need nothing that the build makes:
+The folder [core/proofs/](core/proofs/) holds proofs for CBMC: that the code never leaves its memory, whatever the size of a message; that no number is used twice and no request accepted twice; that a conversation keeps to its times and limits; that no old shared key goes before the node has the next one; and that a credential is accepted only if it has passed every check ([ADR-0032](../docs/decisions/0032-proofs-of-the-protocol-code.md)). They run by hand, on the source as it is, and need nothing that the build makes:
 
 ```bash
 python3 firmware/core/proofs/prove.py
 ```
+
+Six steps run at the same time, and with `--jobs` another number. All of them take about 20 minutes and more than 30 GB of memory.
 
 How far each part has been checked is in [docs/quality-bar.md](../docs/quality-bar.md).
 

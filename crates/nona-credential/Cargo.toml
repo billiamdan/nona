@@ -1,0 +1,21 @@
+[package]
+name = "nona-credential"
+description = "Signed records, and the credentials that say what a node is in a realm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+nona-cbor.workspace = true
+nona-crypto.workspace = true
+nona-proto.workspace = true
+
+[dev-dependencies]
+nona-edhoc.workspace = true
+nona-testkit.workspace = true

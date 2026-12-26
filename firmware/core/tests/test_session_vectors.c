@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT OR Apache-2.0 */
 
-/* The test vectors for chapter 2 of the specification. The argument is one of their files. */
+/* The test vectors for chapters 1 and 2 of the specification. The argument is one of their files. */
 
 #include <stdlib.h>
 #include <string.h>

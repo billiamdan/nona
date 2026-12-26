@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT OR Apache-2.0 */
 
 /*
- * The cryptography that the core needs and does not contain (ADR-0030, ADR-0035).
+ * The cryptography that the core needs and does not contain (ADR-0030, ADR-0035, ADR-0038).
  *
  * The first part describes the algorithms and belongs to the core. The second
  * part is a platform interface: a port in firmware/ports/ implements it with a
@@ -110,6 +110,31 @@ typedef struct {
 
 /* Returns NULL if there is no such algorithm. */
 const nona_kem_facts *nona_kem_facts_of(nona_kem kem);
+
+/*
+ * An algorithm for signatures: one node signs something, and everybody who has its public key can
+ * check later that it was this node and that nothing was changed. The core only checks. Nothing
+ * here signs yet.
+ *
+ * The values are those of the COSE registry. 0 is none.
+ */
+typedef enum {
+    /*
+     * ECDSA on the curve P-256 with SHA-256 (ESP256, RFC 9864). ES256 is the same computation under
+     * an older number. A public key is a point: 04, then x and y with 32 bytes each (SEC 1, section
+     * 2.3.3). A signature is r and s, also with 32 bytes each.
+     */
+    NONA_SIGNATURE_ESP256 = -9
+} nona_signature;
+
+typedef struct {
+    size_t public_size;
+    size_t size;             /* of a signature */
+    size_t pair_random_size; /* random bytes that make a key pair */
+} nona_signature_facts;
+
+/* Returns NULL if there is no such algorithm. */
+const nona_signature_facts *nona_signature_facts_of(nona_signature algorithm);
 
 /* What follows is implemented by a port. */
 
@@ -242,6 +267,38 @@ bool nona_crypto_encapsulate(const nona_public_key *public_key, nona_bytes rando
 /* The secret that belongs to this answer. The ciphertext is checked like a public key. */
 nona_key_verdict nona_crypto_decapsulate(nona_kem kem, nona_private_key private_key,
                                          nona_bytes ciphertext, nona_secret *shared);
+
+/*
+ * The public key that belongs to a private key for signatures. All sizes have to be those of the
+ * algorithm.
+ *
+ * The random bytes are the private key, and the same ones always give the same public key. They
+ * have to come from a cryptographic random number generator. A node makes them once, stores them
+ * where nobody else can read them, and wipes every other copy with nona_crypto_wipe.
+ *
+ * NONA_KEY_BAD means that these bytes do not make a key, which happens one time in four billion.
+ * Then others will. NONA_KEY_UNKNOWN means that the library could not do its work, or that a size
+ * is wrong. Then the bytes can still be right. A node that made new ones would be another node.
+ */
+nona_key_verdict nona_crypto_public_key_of(nona_signature algorithm, nona_bytes random,
+                                           nona_buffer public_key);
+
+/* Checks a public key for signatures that has arrived. */
+nona_key_verdict nona_crypto_check_verifying_key(nona_signature algorithm, nona_bytes public_key);
+
+typedef enum {
+    NONA_VERIFIED,
+    NONA_NOT_VERIFIED, /* somebody else has signed this, or something else was signed */
+    NONA_VERIFY_FAILED /* the library could not do its work */
+} nona_verify_result;
+
+/*
+ * Whether the owner of this public key has signed exactly these parts, one after the other. Nobody
+ * can have done so with a public key that is none. Anybody can make a second valid signature out of
+ * a valid one, so the bytes of a signature say nothing more than that.
+ */
+nona_verify_result nona_crypto_verify(nona_signature algorithm, nona_bytes public_key,
+                                      const nona_bytes *parts, size_t count, nona_bytes signature);
 
 /* Wipes a key, a secret or a private key. Does nothing if there is none. */
 void nona_crypto_destroy(uint32_t key);

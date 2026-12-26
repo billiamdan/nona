@@ -8,7 +8,7 @@ Some rules only a port can keep, because the core does not see what they are abo
 
 - What was sent to a multicast or a broadcast address is dropped ([chapter 2](../../spec/02-session.md), section 2.2). The `posix` port listens at 127.0.0.1 only, where neither arrives.
 - An answer leaves from the address at which the request has arrived (section 3.7).
-- A write is reported as done only when it survives a loss of power, and as failed only when nothing of it can arrive any more (section 3.6).
+- A write is reported as done only when it survives a loss of power, and as failed only when nothing of it can arrive any more (section 3.6). The same goes for the credentials of Heads ([chapter 1](../../spec/01-credentials.md), section 4.3).
 
 | Port | Purpose | Arrives in |
 |---|---|---|
