@@ -144,6 +144,8 @@ def broken_datagrams():
     is_none("truncated", "41e10001", "51000001")
     is_none("type", "5100000100", "50000001 00", "70010001 f0", "61010001 00 ff")
     is_none("not-empty", "40000001 f0")
+    FILE.comment("Three bytes are no header, whatever the version is.")
+    is_none("truncated", "000100", "8f0100", "c00100")
 
     FILE.section("A datagram has at most 1,152 bytes.")
     longest = "40450001ff" + "07" * 1147

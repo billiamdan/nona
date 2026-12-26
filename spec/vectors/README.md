@@ -149,7 +149,7 @@ When a datagram arrives, the application gets one of these:
 
 1. The Recipient ID of the node.
 2. How many messages of the other one it has accepted under this key.
-3. How many of its own it has given up. A challenge does not count.
+3. How many of its own it has given up (sections 2.4 and 2.5). A challenge does not count, and neither does a request that its application has given up, or that has ended with its key.
 4. `worn-out` if a limit of section 1.7 is reached, `half-worn` if half of one is, and otherwise `fresh`.
 5. `asking` if a request of its own is open, or `promised` if that was acknowledged and only the answer is missing. `open` if anything else is under way, such as a request without an answer or a message without its acknowledgement. Otherwise `quiet`.
 6. The address where the last accepted message came from, or `none`.
@@ -160,10 +160,10 @@ When a datagram arrives, the application gets one of these:
 1. `send ADDRESS BYTES`: an empty acknowledgement or a reset for the last datagram.
 2. `store NUMBER KEY`: fewer than 20 numbers are left, and no other one is on its way to the storage. The number is the one for 100 more messages. This comes once for each number, also if the write fails.
 3. `send ADDRESS BYTES`: what the request of the other node needs. First comes an answer or a challenge that goes in an acknowledgement, or once because the request was not confirmable. Then comes the same message for the last copy of the request that has asked for it. Then comes an empty acknowledgement after one second, or an answer that goes by itself.
-4. `send ADDRESS BYTES`: the node's own request. Or `no-answer`: it is given up.
+4. `send ADDRESS BYTES`: the node's own request. Or `no-answer`: it is given up, or it has ended with its key (section 2.10).
 5. `send ADDRESS BYTES`: a notification.
 6. `behind TOPIC`: this resource has changed, and its notification had to wait. The application says now how it is.
-7. `silent FOLLOW`: this follow is over. There was no news for too long, or the key was replaced, or the other node has been restarted.
+7. `silent FOLLOW`: this follow is over. There was no news for too long, or the key was replaced, or the other node has been restarted. Of several, the one that began first comes out first.
 8. `wait TIME`: nothing until then. Or `idle`: nothing until something else happens.
 
 If an answer or a notification is given up, nothing comes out for that, and the list goes on.
@@ -195,7 +195,7 @@ Three refusals have to do with the caller and not with a message. `failed`: the 
 | `node-poll NODE TIME RANDOM SESSION` | It is asked what has to be done now | See below |
 | `node-begin NODE NAME KEY ID RANDOM` | It begins a handshake with the shared key from its storage, and wants to have this ID. RANDOM has 44 bytes: 32 for the key pair, two tokens of 4, and two message IDs of 2 | `ok` |
 | `node-receive NODE TIME ADDRESS BYTES` | A datagram arrives from this address that belongs to no session: an answer to its handshake, a call, or a protected request | `nothing`, or `finished NAME KEY SECRET SALT SENDER_ID RECIPIENT_ID ADDRESS`: the next shared key, and what `context` takes for the session |
-| `node-stored NODE TIME yes` | It has stored both. With `no` the storage has failed, and it has to try the same once more when `node-poll` says `store` | `ok` |
+| `node-stored NODE TIME yes` | It has stored both. With `no` the storage has failed, and it has to try the same once more when `node-poll` says `store`. If there is nothing to store, neither of the two changes anything | `ok` |
 | `node-asked NODE` | The Head has asked for a handshake under the session | `ok` |
 | `node-address NODE ADDRESS` | It is given another address of the Head, or `none` | `ok` |
 | `node-may-ask NODE` | It is asked whether it may send a new request under the session | `yes` or `no` |
@@ -211,7 +211,7 @@ Three refusals have to do with the caller and not with a message. `failed`: the 
 | `head-stored HEAD TIME NUMBER TICKET yes` | They are stored. With `no` the storage has failed | `session SECRET SALT SENDER_ID RECIPIENT_ID ADDRESS`, or `nothing` |
 | `head-poll HEAD TIME` | It is asked what has to be done now | See below |
 
-`node-poll` and `head-poll` give one thing at a time, and are asked again until they give `wait TIME` or `idle`. The first one in this order that applies comes out.
+`node-poll` and `head-poll` give one thing at a time, and are asked again until they give `wait TIME` or `idle`. The first one in this order that applies comes out. At a Head, the caller goes on only after `wait` or `idle`. What goes out because of the next datagram, or of `head-stored`, takes the place of an answer or a call that has not gone out yet.
 
 At a node:
 

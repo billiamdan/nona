@@ -225,9 +225,8 @@ class Conversation:
             raise Refused("bad-parameter")  # 3
         self.context.need(self._numbers())  # 5
         check_size(content)  # 6
-        begins = content.first(OBSERVE) == oscore.FOLLOW
-        # The chapter does not say whether a follow that is over still takes a place until the
-        # application has heard of it. Here it does, as on both sides.
+        begins = content.values(OBSERVE) == [oscore.FOLLOW]
+        # One that is over keeps its place until the application has heard of that (section 2.7).
         if begins and len(self.follows) + len(self.ended) >= self.room:
             raise Refused("no-room")  # 8
         self._ask(content, is_repeated=False)
@@ -254,7 +253,9 @@ class Conversation:
         if not is_open:
             raise Refused("gone")  # 4
         check_size(content)  # 6
-        begins = goes_on(content) and asked.request.follows  # 7
+        goes_on(content)  # 7
+        # The request has to ask for a follow, and the answer to agree (section 2.7).
+        begins = asked.request.follows and content.values(OBSERVE) == [oscore.FOLLOW]
         over = [
             follower
             for follower in self.followers
@@ -517,8 +518,7 @@ class Conversation:
         if asked.replies == COPIES_IN_A_SECOND:
             return False
         asked.replies += 1
-        # A copy shows an address (section 2.2), but what is refused changes nothing (2.11). So
-        # it is only a copy that gets a reply.
+        # Only a copy that gets a reply shows an address, now or later (section 2.2).
         if asked.ticket and address != self.seen:
             self.other = address
         token = self._token_for(asked.request.number, datagram.token)
@@ -644,14 +644,12 @@ class Conversation:
         return None
 
     def _poll_follows(self, now, waits):
-        """What this node follows."""
-        if self.ended:
-            return "silent", self.ended.pop(0)
-        for follow in self.follows:
-            if now >= follow.silent_at:
-                self.follows.remove(follow)
-                return "silent", follow.id
-            waits.append(follow.silent_at)
+        """What this node follows. Of several that are over, the one that began first comes out."""
+        over = self.ended + [follow.id for follow in self.follows if now >= follow.silent_at]
+        if over:
+            self.forget(min(over))
+            return "silent", min(over)
+        waits += [follow.silent_at for follow in self.follows]
         return None
 
     # What can be asked without changing anything

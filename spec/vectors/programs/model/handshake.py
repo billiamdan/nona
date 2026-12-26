@@ -508,12 +508,11 @@ class Node:
             not is_open
             or token != self.token
             or (kind == coap.ACKNOWLEDGEMENT and number != self.id)
+            or any(coap.is_critical(option) for option, _ in message.options)
         ):
             raise Refused("unexpected")  # 2
         if kind == coap.CONFIRMABLE:
-            self.acknowledgement = address, number  # also if it is refused (section 3.7)
-        if any(coap.is_critical(option) for option, _ in message.options):
-            raise Refused("unexpected")  # 2
+            self.acknowledgement = address, number  # also if it is refused below (section 3.7)
         if message.code != coap.CHANGED:
             if self.stage == SENT_3 and address == self.first:
                 self._led_nowhere(OFTEN_IN_VAIN)

@@ -78,10 +78,17 @@ static struct {
 /* The options that matter, of the only message in which they are looked for. */
 struct option {
     bool is_there;
+    bool is_single; /* or there are more of them, and these are the place and size of the first */
     size_t at;
     size_t size;
 };
 static struct option observe, max_age, echo;
+
+/* Whether a follow can begin or go on with a message that has this Observe option. */
+static bool can_begin(const struct option *option)
+{
+    return option->is_there && option->is_single && option->size == 0;
+}
 
 /* What is true at any time */
 
@@ -368,7 +375,7 @@ static nona_bytes any_part(nona_buffer memory)
 
 static struct option any_option(void)
 {
-    return (struct option){nondet_bool(), nondet_size(), nondet_size()};
+    return (struct option){nondet_bool(), nondet_bool(), nondet_size(), nondet_size()};
 }
 
 static uint8_t byte_of(nona_buffer memory)
@@ -761,7 +768,7 @@ void step_ask(void)
     begin();
     const nona_bytes request = any_bytes();
     const nona_peer_status status = nona_peer_ask(&peer, request);
-    const bool begins = observe.is_there && observe.size == 0;
+    const bool begins = can_begin(&observe);
     bool has_room = false;
     for (size_t i = 0; i < places; i++) {
         has_room = has_room || follows_before[i].follow == 0;
@@ -833,10 +840,13 @@ void step_answer(void)
         CLAIM(is_same_but_for_empty() && is_same_empty(), "what is refused changes nothing");
         for (size_t i = 0; i < places; i++) {
             CLAIM(status != NONA_PEER_NO_ROOM ||
-                      (observe.is_there && !is_free(&followers[i]) && followers[i].topic != topic),
+                      (!is_free(&followers[i]) && followers[i].topic != topic &&
+                       !is_equal(&followers[i].token, &before.asked.first.token)),
                   "a follow is not refused without a reason");
         }
-        CLAIM(status != NONA_PEER_NO_ROOM || observe.is_there, "nor anything else");
+        CLAIM(status != NONA_PEER_NO_ROOM ||
+                  (before.asked.origin.follows && can_begin(&observe) && answer.data[0] >> 5 == 2),
+              "nor anything else");
         CLAIM(had_failed || (status != (int)NONA_PEER_OSCORE + (int)NONA_OSCORE_STORE_FIRST &&
                              status != (int)NONA_PEER_OSCORE + (int)NONA_OSCORE_WORN_OUT),
               "there is always a number for it");
@@ -2046,7 +2056,7 @@ size_t model_nona_coap_find(nona_coap_options options, uint16_t number, nona_byt
     }
     ASSUME(option->at <= options.left.size && option->size <= options.left.size - option->at);
     *value = (nona_bytes){options.left.data + option->at, option->size};
-    return 1;
+    return option->is_single ? 1 : 2;
 }
 
 nona_bytes model_copy_with_echo(nona_coap_message request, nona_bytes value, nona_buffer out)
@@ -2228,7 +2238,11 @@ nona_oscore_status nona_oscore_protect_response(nona_oscore_context *context,
         CLAIM(seen.number == NONA_OSCORE_OK, "there is a number for it");
         seen.news++;
     }
-    return any_protection(response, out, result);
+    const nona_oscore_status status = any_protection(response, out, result);
+    /* That is what step_protect_response in replay.c claims. */
+    ASSUME(status != NONA_OSCORE_OK || !observe.is_there ||
+           (origin->follows && can_begin(&observe)));
+    return status;
 }
 
 nona_oscore_status nona_oscore_challenge(nona_oscore_context *context,

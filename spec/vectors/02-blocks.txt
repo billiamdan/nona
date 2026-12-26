@@ -207,6 +207,15 @@ story The last block of the largest body that can be expressed
 body b 4294967295 = ok
 put b fffffe none 1024 = refused incomplete
 put b fffff6 none 1024 = refused incomplete
+story Nothing follows the last block, also if the next one would begin at the right place
+body b 1000 = ok
+put b 08 none 16 = at 0
+put b 10 none 16 = at 16 complete
+put b 20 none 16 = refused incomplete
+put b 28 none 16 = refused incomplete
+# The same after a body in a single block.
+put b 00 none 16 = at 0 complete
+put b 10 none 16 = refused incomplete
 
 # The number of cases above.
-cases 161
+cases 168

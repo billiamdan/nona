@@ -643,11 +643,14 @@ SOME_BEGINNING = bytes.fromhex(
 )
 
 
-def somebody_answers(side, message_2, key=KEY):
-    """Returns what stands in the request with message 3, which was made with this key."""
+def somebody_answers(side, message_2, key=KEY, more=""):
+    """Returns what stands in the request with message 3, which was made with this key.
+
+    More can stand behind the tag: external authorization data, which nobody at the Head knows.
+    """
     head_id = side.receive_2(payload_of(message_2))
     shared = map(bytes.fromhex, (NAME, key, SENSOR, HEAD))
-    return edhoc.write_short(head_id) + side.answer_2(*shared)
+    return edhoc.write_short(head_id) + side.answer_2(*shared, bytes.fromhex(more))
 
 
 def somebody_takes_place(time, sender):
@@ -3789,6 +3792,267 @@ def rules_about_another_head():
     node_waits(46000, 60000)
 
 
+def rules_about_an_answer():
+    # 3.7: "the node acknowledges each one that has its token and no critical option"
+    story("A confirmable answer with an option that has to be understood gets no acknowledgement")
+    node_starts()
+    message_1 = node_begins(0)
+    unknown = coap.Message(CHANGED, ((2049, b""),), b"\x00")
+    node_gets(10, "0a", altered(message_1, id=0x4321, message=unknown), "refused unexpected")
+    node_waits(10, 2000)
+    FILE.comment("Without the option it is of no use, either. But the node acknowledges it.")
+    of_no_use = coap.Message(CHANGED, (), b"\x00")
+    node_gets(20, "0a", altered(message_1, id=0x4322, message=of_no_use), "refused malformed")
+    node_sends(20, "0a", "60004322")
+    node_waits(20, 2000)
+
+    # 3.7: "As long as this request is open"
+    story("Message 2 comes in a message of its own, and once more when it is of no use any more")
+    node_starts()
+    head_starts()
+    message_1 = node_begins(0)
+    node_gets(10, "0a", acknowledgement_of(message_1), "refused unexpected")
+    message_2 = altered(head_answers(10, message_1), type=CONFIRMABLE, id=0x4321)
+    node_gets(20, "0a", message_2)
+    node_sends(20, "0a", "60004321")
+    message_3 = node_sends(20, "0a")
+    FILE.comment("The acknowledgement gets lost. But message 1 has its answer.")
+    node_gets(2010, "0a", message_2, "refused unexpected")
+    node_waits(2010, 2020)
+    from_message_3(2015, message_3)
+
+    # 3.12: "the first empty acknowledgement of message 3"
+    story("An acknowledgement with another message ID does not end the repetition of message 3")
+    node_starts()
+    head_starts()
+    message_3 = up_to_message_3()
+    right = acknowledgement_of(message_3)
+    node_gets(30, "0a", altered(right, id=parts(right).id ^ 1), "refused unexpected")
+    node_waits(30, 2020)
+    node_sends(2020, "0a", message_3)
+    node_gets(2030, "0a", right)
+    node_waits(2030, 32030)
+
+
+def rules_about_other_addresses():
+    # 2.2: "When the first of these changes, the address before becomes the second one"
+    story("A node learns the first address of its Head, and keeps the other one")
+    node_starts(given="none", other="0d")
+    head_starts()
+    message_1 = node_begins(0, "0d")
+    message_2 = head_answers(10, message_1)
+    message_3 = node_answers(20, message_2, "0a")
+    next_key, _ = from_message_3(30, message_3)
+    state = health(1, wear="worn-out")
+    message_1 = node_begins(60000, key=next_key, health=state)
+    node_sends(62000, ("0a", "0d"), message_1, state)
+
+    story("A Head learns the first address of a node, and keeps the other one")
+    node_starts()
+    head_starts(other="0d")
+    head_calls(0, "0d", 0)
+    head_waits(0, 10000)
+    whole_handshake(100)
+    head_calls(120140, ("0b", "0d"), 1)
+
+
+def rules_about_keys_and_storage():
+    # 3.2: "16 to 64 bytes for the key, and at most 8 for the name", "The two must be different"
+    story("Keys and credentials that nobody can use")
+    head_without_nodes_starts()
+    another_key = f"{NAME} {'11' * 15}"
+    for keys in (
+        another_key,
+        f"{NAME} {'11' * 65}",
+        f"{'01' * 9} {KEY}",
+        f"{FIRST_KEY} {another_key}",
+    ):
+        head_learns_of(1, keys=keys, stated="refused bad-parameter")
+    FILE.comment("These can be used, although Nona does not make them.")
+    head_learns_of(1, keys=f"{NAME} {'11' * 16}")
+    head_learns_of(2, keys=f"{'01' * 8} {'11' * 64}")
+    FILE.comment("The credential of the Head itself, one that is cut off, and two in a row.")
+    for wrong in (HEAD, HEAD[:-2], SENSOR + LAMP):
+        head_learns_of(3, wrong, stated="refused bad-parameter")
+        do(f"node node 0a none none {wrong} {HEAD} 0 0", "refused bad-parameter")
+
+    # 3.6: "In step 2 ... The node tries to store the same result once more", and only then
+    story("A word about the storage that nobody waits for changes nothing")
+    node_starts()
+    head_starts()
+    node_has_stored(0)
+    node_has_stored(0, has_worked=False)
+    message_1 = node_begins(0)
+    node_has_stored(5)
+    message_2 = head_answers(10, message_1)
+    message_3 = node_answers(20, message_2)
+    next_key = head_accepts(30, message_3)
+    session, message_4 = head_stores(40)
+    node_gets_message_4(50, message_4, next_key, session)
+    node_has_stored(50, has_worked=False)
+    node_waits(50, 60050)
+    FILE.comment("The caller has tried sooner, and that has worked. Then it says so once more.")
+    node_has_stored(60)
+    node_is_asked_for_handshake()
+    node_has_stored(70)
+    FILE.comment(
+        "So the wish of the Head is still there. And the time for another try is not left over "
+        "from the first handshake."
+    )
+    state = health(1)
+    message_3 = up_to_message_3(61000, next_key, health=state)
+    last_key = head_accepts(61030, message_3, next_key, 2)
+    session, message_4 = head_stores(61040, 2)
+    node_gets_message_4(61050, message_4, last_key, session)
+    node_is_idle(61050, state)
+
+    # 3.6: "until one of these is reported as done. Each of them will do"
+    story("The first of three tries to erase the old key has worked after all")
+    node_starts()
+    head_starts()
+    next_key, session = whole_handshake()
+    head_hears(100, session, 1)
+    for time, ticket in ((100, 2), (60100, 3), (120100, 4)):
+        head_polls(time, f"store 1 {ticket} {next_key}")
+    head_has_stored(120200, 2)
+    FILE.comment("So there is nothing left to erase. The next thing is a long silence.")
+    head_waits(180100, 3840100)
+
+    # 3.8: "unless nothing can come of it any more: ... or the Head has forgotten the node"
+    story("A node is removed while its key is being stored, and that frees only its own place")
+    node_starts()
+    head_starts()
+    head_learns_of(2, LAMP)
+    message_3 = up_to_message_3()
+    another = somebody_takes_place(25, "0c")
+    head_accepts(30, message_3)
+    head_removes(1)
+    has_its_place(40, "0c", another)
+    one_more = somebody_takes_place(50, "0d")
+    has_its_place(60, "0c", another)
+    has_its_place(60, "0d", one_more)
+
+    # 3.12: "The tag is right, for one of the keys with this name", and two checks come after it
+    story("Message 3 opens with the key of one node, and another one has a key with this name, too")
+    head_starts(4)
+    head_learns_of(2, LAMP, f"{NAME} {'55' * 32}")
+    FILE.comment(
+        "Something that nobody knows and that is critical, then something that is no external "
+        "authorization data, and then something that can be skipped"
+    )
+    for time, more, stated in (
+        (0, "20", "refused critical"),
+        (20, "40", "refused bad-content"),
+        (40, "00", None),
+    ):
+        side, message_1 = somebody_begins()
+        message_2 = head_answers(time, message_1)
+        message_3 = request(somebody_answers(side, message_2, more=more), token="0102")
+        if stated:
+            head_gets(time + 10, "0b", message_3, stated)
+            head_sends(time + 10, "0b")
+        else:
+            head_accepts(time + 10, message_3)
+
+
+def rules_about_waits():
+    # 3.9: "Each of these gets up to half of its length on top, at random"
+    story("A longer wait gets up to half of its length on top, and no more")
+    for random, until in ((59999, 179999), (60000, 180000), (60001, 120000)):
+        node_starts()
+        node_begins(0)
+        node_waits(45001, until, random=random)
+
+    # 3.10: "that also holds for the first handshake after them", for each of the calls
+    story("Of two calls during the turns the one counts that makes the wait shorter")
+    node_starts()
+    another_head_starts()
+    node_is_called(0, "0c")
+    handshake_with_another_head(0, "0a", "0a", refuses=True)
+    FILE.comment(
+        "So 0a belongs to another Head, and a call from there counts for less. The one from 0d "
+        "counts in full. Then nobody answers any more."
+    )
+    node_begins(60000, "0c")
+    node_is_called(61000, "0a")
+    node_is_called(62000, "0d")
+    node_begins(120000, "0d")
+    node_begins(180000, "0a")
+    node_waits(225001, 240000)
+
+
+def fifteen_handshakes_in_vain(time, one, other, **more):
+    """Another Head answers from the one of the two addresses to which message 1 did not go.
+
+    So each handshake counts for both. When message 1 was for all, both have a turn after that.
+    Returns when the last one began. After it all have had their turn.
+    """
+    for minutes in (2, 4, 8, 16, 32):
+        handshake_with_another_head(time, one, other, **more)
+        handshake_with_another_head(time + 60000, one, other, **more)
+        begun = time + 120000
+        handshake_with_another_head(begun, other, one, **more)
+        time = begun + minutes * 60000
+    return begun
+
+
+def nobody_answers_at_two_addresses(time, one, other, **more):
+    """Message 1 goes twice, and nothing comes of it. That says nothing about the addresses."""
+    message_1 = node_begins(time, one, **more)
+    node_sends(time + 2000, (one, other), message_1, **more)
+    node_waits(time + 45001, time + 3840000, **more)
+
+
+def how_often_in_vain():
+    # 3.10: "The node counts these handshakes for each of the six addresses, too"
+    story("A new address counts from nothing: one that was stated, and one from which a call came")
+    node_starts(given="none")
+    another_head_starts()
+    node_is_given("0e")
+    node_is_called(0, "0c")
+    begun = fifteen_handshakes_in_vain(0, "0e", "0c")
+    node_waits(begun + 30030, begun + 1920000)
+    FILE.comment("After 15 handshakes in vain a call from there still counts in full.")
+    node_is_called(begun + 31000, "0c")
+    node_waits(begun + 31000, begun + 60000)
+    time = begun + 60000
+    nobody_answers_at_two_addresses(time, "0e", "0c")
+    node_is_called(time + 46000, "0e")
+    node_waits(time + 46000, time + 60000)
+
+    # 3.10: "until a handshake succeeds or another address takes the place"
+    story("After a handshake that has succeeded every address counts from nothing")
+    node_starts()
+    head_starts()
+    another_head_starts()
+    whole_handshake()
+    FILE.comment(
+        "The session has learned the address 0d as well. Then its key is used up, so the node "
+        "needs another one, and only another Head answers."
+    )
+    state = health(1, other="0d", wear="worn-out")
+    begun = fifteen_handshakes_in_vain(60000, "0a", "0d", health=state)
+    node_waits(begun + 30030, begun + 1920000, state)
+    node_is_called(begun + 31000, "0d")
+    node_waits(begun + 31000, begun + 60000, state)
+    time = begun + 60000
+    nobody_answers_at_two_addresses(time, "0a", "0d", health=state)
+    node_is_called(time + 46000, "0a")
+    node_waits(time + 46000, time + 60000, state)
+    FILE.comment(
+        "This is the 16th for both. The node remembers that as long as they stay where they are. "
+        "After the turns a call from there counts for less."
+    )
+    time += 60000
+    handshake_with_another_head(time, "0a", "0d", health=state)
+    node_begins(time + 60000, "0a", health=state)
+    last = time + 120000
+    node_begins(last, "0d", health=state)
+    node_waits(last + 45001, last + 3840000, state)
+    node_is_called(last + 46000, "0d")
+    node_waits(last + 46000, last + 960000, state)
+
+
 def make():
     FILE.clear()
     RANDOM.seed("nona handshake")
@@ -3824,5 +4088,10 @@ def make():
     rules_about_a_head()
     rules_about_doubts()
     rules_about_another_head()
+    rules_about_an_answer()
+    rules_about_other_addresses()
+    rules_about_keys_and_storage()
+    rules_about_waits()
+    how_often_in_vain()
     FILE.blank()
     return FILE.text()

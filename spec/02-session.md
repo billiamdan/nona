@@ -270,10 +270,10 @@ Every other node has an address of its own. If a gateway stands in front of seve
 **An address is only the place where a message goes. It proves nothing about who is there.** On an IP network it is the IP address together with the UDP port. So a single computer has as many addresses as it likes. And whoever gets hold of a new message can pass it on from another address. So a node knows up to three addresses of another one:
 
 - the one from which the last accepted message came, or, after a handshake, the last message of that;
-- the last other one from which an accepted message came, or a copy of the last request, if that was accepted (section 2.6);
+- the last other one from which an accepted message came, or a copy of the last request that gets a reply, if that request was accepted. The address of such a copy counts as soon as the copy arrives, also if its reply goes out later, or never because something newer comes first (section 2.6);
 - the one that it was given, if there is one.
 
-**When the first of these changes, the address before becomes the second one.** That also goes for the end of a handshake. A conversation that begins learns first what the storage holds, the older address before the newer one, and then the one of the handshake, if there was one. Otherwise somebody who passes on the last two messages of a single handshake could make both nodes forget where the other one is.
+**When the first of these changes, the address before becomes the second one.** If there was none before, the second one stays. That also goes for the end of a handshake. A conversation that begins learns first what the storage holds, the older address before the newer one, and then the one of the handshake, if there was one. Otherwise somebody who passes on the last two messages of a single handshake could make both nodes forget where the other one is.
 
 What goes where:
 
@@ -373,7 +373,7 @@ If the node is not able to protect the challenge, because the hardware or the li
 
 ### 2.7 Following a resource
 
-**How it begins.** The request has an empty Observe option. If the other node agrees, so has its answer, which is the first notification. If the answer has none, nobody follows.
+**How it begins.** The request has an empty Observe option. If the other node agrees, so has its answer, which is the first notification. If the answer has none, nobody follows. If an application wants to send an Observe option that section 1.2 does not allow, that begins no follow, either. So the message is refused for that, and not because there is no room (section 2.11).
 
 For each other node, a node keeps at most one follow of a resource. A request that begins another one replaces it. A node may decline because it has no room. But it should have room for as many as it has resources that can be followed. Then something that the other node has forgotten never takes the place of something new.
 
@@ -395,7 +395,9 @@ For each other node, a node keeps at most one follow of a resource. A request th
 | Nobody | If a notification is never acknowledged, its follow is over (RFC 7641, section 4.5), and so is the one that began with an answer that is never acknowledged |
 | A restart | A node that has been restarted has forgotten who follows it. The other one learns that from a challenge (section 2.5), or from the silence |
 
-**Silence.** A follower cannot tell whether nothing has changed or nothing gets through. The other node may have been restarted, or somebody has ended the follow with a forged reset. So every answer and notification says for how many seconds it holds, in its Max-Age option. If there is none, or if it has more than four bytes, that is 60 seconds. When this time has passed without news, and after it another 5 to 15 seconds, at random, then the follow is over (RFC 7641, section 3.3.1). An application that still wants to follow asks again.
+A follow that is over keeps its place at the follower until the application has heard of that or forgets the follow.
+
+**Silence.** A follower cannot tell whether nothing has changed or nothing gets through. The other node may have been restarted, or somebody has ended the follow with a forged reset. So every answer and notification says for how many seconds it holds, in its Max-Age option. If there is none, or if it has more than four bytes, that is 60 seconds. When this time has passed without news, and after it another 5 to 15 seconds, at random, then the follow is over (RFC 7641, section 3.3.1). An application that still wants to follow asks again. If news arrives after that time, but before the application has heard of the end, for example because the node was asleep, the follow goes on.
 
 **The numbers put the news of one follow in order, and nothing else.** News that was held up can be older than the answer to a GET that has arrived before it. An application that needs the latest state should learn it from the follow alone.
 
@@ -421,7 +423,7 @@ The value of the option is an integer of at most three bytes. Its lowest three b
 | 1 | The value of the option has at most three bytes | `block-length` | 4.02 (Bad Option) |
 | 2 | The size is not 7 | `block-size` | 4.00 (Bad Request) |
 | 3 | The payload has the size of a block, or no more than that if it is the last one | `block-payload` | 4.00 (Bad Request) |
-| 4 | It is the first block, or it begins where the one before ended and has the same mark | `incomplete` | 4.08 (Request Entity Incomplete) |
+| 4 | It is the first block. Or the one before was not the last, and this one begins where that one ended and has the same mark | `incomplete` | 4.08 (Request Entity Incomplete) |
 | 5 | The body does not become larger than the node can take | `too-large` | 4.13 (Request Entity Too Large) |
 
 The *mark* of a request is its Request-Tag option (RFC 9175, section 3), and that of an answer is its ETag. If there is none, the mark is that there is none. An option of more than eight bytes does not count, and of several only the first one does. Nona itself sends no Request-Tag. Blocks of two bodies cannot be mixed up anyway, because requests go one at a time and an old one is never accepted.
@@ -440,7 +442,7 @@ An option with an odd number is *critical* (RFC 7252, section 5.4.1). A node tha
 
 **Whatever is open belongs to the key under which it began, and ends with it.** The numbers begin again under the new key, so an old request could be taken for a new one (section 1.6). When a node replaces the key,
 
-- the request for which it is still waiting ends, and nobody knows whether it was carried out;
+- the request for which it is still waiting ends, and nobody knows whether it was carried out. Until the application has heard of that, or gives the request up, it can ask nothing else (`busy`, section 2.11);
 - everything that it follows is over, and so is everything in which it is followed;
 - it forgets the last request, its own answer to that, and any challenge;
 - **a stored number of the old key says nothing about the new one,** not even if it was on its way to the storage and arrives only now. If a node took it for a number of the new key, it would use numbers that are not stored, and use them once more after the next restart. The same holds if a node ends a conversation and begins another one with the same node under a new key.
@@ -475,7 +477,7 @@ An application that asks, answers or notifies:
 
 A notification is never refused as `store-first`. It waits until a number is stored, as if another one was on its way (section 2.7).
 
-**What is refused changes nothing,** apart from the two exceptions in section 1.8. There are three replies to refused messages: the reset for an answer that belongs to this conversation and that nobody is waiting for, the reply to a copy of the last request (section 2.6), and one more. If a confirmable notification is refused as `not-new`, the node acknowledges it. It has probably seen it before, and the acknowledgement was lost.
+**What is refused changes nothing,** apart from the two exceptions in section 1.8 and the address of a copy that gets a reply (section 2.2). There are three replies to refused messages: the reset for an answer that belongs to this conversation and that nobody is waiting for, the reply to a copy of the last request (section 2.6), and one more. If a confirmable notification is refused as `not-new`, the node acknowledges it. It has probably seen it before, and the acknowledgement was lost.
 
 ### 2.12 What this does not give
 
@@ -629,7 +631,7 @@ The sizes are those with an ID of one byte for the node and of two for the Head.
 
 The node sends its requests as section 2.4 says: confirmable, five times at most, and always the same bytes. Message 1 goes to the first of these addresses at first, and message 3 to where message 2 came from. When they are repeated, they go there again and to all others that the node knows at that moment.
 
-The tokens of these requests have four random bytes, so that nobody can guess them who does not see them. Their message IDs are random, too. **An answer counts if it has the token of the request,** and in an acknowledgement also its message ID. It can come in a confirmable message of its own, too. The node acknowledges each one that has this token, also if it has to refuse what is in it.
+The tokens of these requests have four random bytes, so that nobody can guess them who does not see them. Their message IDs are random, too. **An answer counts if it has the token of the request,** and in an acknowledgement also its message ID. It can come in a confirmable message of its own, too. As long as this request is open, the node acknowledges each one that has its token and no critical option (section 3.12), also if it has to refuse what is in it.
 
 **It does not matter from which address an answer comes.** A Head with two networks may answer from the other one, and a node that expects something else would never get a session. RFC 7252, section 5.3.2, demands that an answer leaves from where the request arrived, and a Head should see to that. But a node does not rely on it.
 

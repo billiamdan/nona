@@ -40,7 +40,7 @@ It has what the vectors ask about, and not every rule of the chapters. Among tho
 
 **No answer of an implementation goes into a file.** Whoever fills in what one side says only tests the other side against it, and both can be wrong. Before the programs came here, the protected bytes of `02-transport.txt` and of two stories in `02-oscore.txt` came from the C side, and in 122 cases the whole answer. The model has worked out all of them since, and they were right.
 
-**The model follows the chapter, and not the two sides.** In three places it says something else than both of them, and in others the chapter leaves something open. The [quality page](../../../docs/quality-bar.md#the-programs-behind-the-vectors) lists them.
+**The model follows the chapter, and not the two sides.** In one place it says something else than both of them, and in another one the chapter leaves something open. The [quality page](../../../docs/quality-bar.md#the-programs-behind-the-vectors) names both.
 
 ## When a rule changes
 

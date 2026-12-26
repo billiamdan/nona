@@ -306,6 +306,18 @@ def marks_and_limits():
     puts("fffff6", 1024, "refused incomplete")
 
 
+def after_the_last_block():
+    story("Nothing follows the last block, also if the next one would begin at the right place")
+    begins(1000)
+    puts("08", 16, "at 0")
+    puts("10", 16, "at 16 complete")
+    puts("20", 16, "refused incomplete")
+    puts("28", 16, "refused incomplete")
+    FILE.comment("The same after a body in a single block.")
+    puts("00", 16, "at 0 complete")
+    puts("10", 16, "refused incomplete")
+
+
 def make():
     FILE.clear()
     FILE.blank()
@@ -315,5 +327,6 @@ def make():
     putting_together()
     wrong_blocks()
     marks_and_limits()
+    after_the_last_block()
     FILE.section("The number of cases above.")
     return FILE.text()

@@ -48,7 +48,7 @@ This runs by hand, because none of these libraries is a dependency of Nona.
 
 The protection of messages of [chapter 2](../spec/02-session.md), section 1, in [crates/nona-oscore](../crates/nona-oscore/src/lib.rs) and [nona/oscore.h](../firmware/core/include/nona/oscore.h) ([ADR-0031](decisions/0031-how-nona-uses-oscore.md)).
 
-**Published vectors.** [02-oscore.txt](../spec/vectors/02-oscore.txt) begins with those of RFC 8613, Appendix C, and goes on with Nona's own: 840 steps in 41 short stories. Both sides read the same file in CI and have to give the same bytes, or the same reason for a refusal, at every step.
+**Published vectors.** [02-oscore.txt](../spec/vectors/02-oscore.txt) begins with those of RFC 8613, Appendix C, and goes on with Nona's own: 880 steps in 44 short stories. Both sides read the same file in CI and have to give the same bytes, or the same reason for a refusal, at every step.
 
 **Implementations by other people.** [oscore_outside.py](../firmware/core/tests/oscore_outside.py) lets Nona's C side talk to two of them. On 23 December 2026 each understood the other every time. On the day after, the rules for the transport changed the code a little, and both checks were repeated with the same result:
 
@@ -61,7 +61,7 @@ This runs by hand, because none of them is a dependency of Nona.
 
 **Model tests of state.** Two tests, both in CI. The first tries [every order of events](../crates/nona-oscore/src/every_order.rs) within small bounds: a node with five numbers and three starts, up to two numbers on their way to the storage at the same time, three messages from the other node, and an attacker who delivers any of them at any time and as often as wanted. In none of the 4.7 million states that can be reached is a number used twice or a request accepted twice, or after a newer one. Larger bounds, tried by hand with up to 16 million states, gave the same result. The second lets two nodes with real keys live through [4,000 random worlds](../crates/nona-oscore/tests/restarts.rs) in which power fails at any step, the nodes change to a new key, and the applications send back Echo values from wherever they have them. The C side goes through 2,000 more of them together with the Rust side.
 
-**Hostile vectors.** 220 of the 840 steps must be refused, and each names the reason.
+**Hostile vectors.** 221 of the 880 steps must be refused, and each names the reason.
 
 **Fuzzing.** [both_sides.rs](../crates/nona-oscore/tests/both_sides.rs) gives both sides the same random stories, honest and hostile, and compares every result to the last byte: 816,278 steps in CI, and 36 million more by hand on 24 December 2026. [The fuzzer](#the-fuzzer) makes the choices in the same stories.
 
@@ -97,10 +97,10 @@ All of them are closed, in the specification first, and those that code can clos
 
 | File | Cases | Refused | From the RFCs |
 |---|---|---|---|
-| [02-coap.txt](../spec/vectors/02-coap.txt) | 72 messages | 37 | Six messages of RFC 7252 and RFC 8613 |
-| [02-datagrams.txt](../spec/vectors/02-datagrams.txt) | 139 datagrams | 86 | The figures of RFC 7252, Appendix A, and of RFC 7641, Appendix A |
-| [02-blocks.txt](../spec/vectors/02-blocks.txt) | 161 steps | 51 | The examples of RFC 7959, section 3 |
-| [02-transport.txt](../spec/vectors/02-transport.txt) | 3,741 steps in 124 stories | 150 | The figures once more, with protection |
+| [02-coap.txt](../spec/vectors/02-coap.txt) | 75 messages | 40 | Six messages of RFC 7252 and RFC 8613 |
+| [02-datagrams.txt](../spec/vectors/02-datagrams.txt) | 142 datagrams | 89 | The figures of RFC 7252, Appendix A, and of RFC 7641, Appendix A |
+| [02-blocks.txt](../spec/vectors/02-blocks.txt) | 168 steps | 54 | The examples of RFC 7959, section 3 |
+| [02-transport.txt](../spec/vectors/02-transport.txt) | 4,352 steps in 144 stories | 177 | The figures once more, with protection |
 
 **Implementations by other people.** [coap_outside.py](../firmware/core/tests/coap_outside.py) lets Nona's nodes talk over UDP to the client and the server of **libcoap**, at commit 4c912647. Its client reads a temperature from a Nona node and follows it, adds to a counter, writes and reads up to 5,900 bytes in blocks, waits for a slow answer, asks without wanting an acknowledgement, and goes on after the node was restarted. A Nona node asks libcoap's server for the same. In half of the conversations libcoap loses some datagrams, of those that it sends or of those that it receives. In the end the two sides of Nona talk to each other. On 24 December 2026 all 24 conversations went well, with the C side and with the Rust side, and so did 48 more with other random numbers. This runs by hand, because libcoap is not a dependency of Nona.
 
@@ -109,9 +109,9 @@ All of them are closed, in the specification first, and those that code can clos
 - The first tries [every order of events](../crates/nona-peer/src/every_order.rs) in ten small worlds. Two nodes ask, answer, follow and give up. The network loses, repeats and reorders whatever is sent, a node restarts, time passes, and somebody changes what stands outside the protection of a request. In none of the 728,315 states is something carried out twice that must not be, an answer taken for another one, or an older state shown after a newer one. From every one of them it then tries peace: everything that is open comes to an end, a request that still goes out gets its answer, so does a new one, and whoever follows something learns the next change. Larger bounds, tried by hand with 7.5 million states, gave the same result.
 - The second lets two nodes live through [40,000 random worlds](../crates/nona-peer/tests/worlds.rs), 10,000 with a long story and 30,000 with a short one. There a stranger also forges, repeats and redirects messages, the nodes change to a new key or reach the end of one, the storage is slow, and so are the applications. They end in peace as well. In three worlds of sixteen nothing gets lost, and the stranger only changes the headers of requests, repeats and passes on. There every follow has to be alive in the end. In two of sixteen the nodes take each other for another implementation, and there a changed token can cost an answer, as the specification says. By hand these were 28 million worlds, and 16 million more after the handshake had changed a few rules here.
 
-**Hostile vectors.** 324 of the 4,113 cases above must be refused, and each names the reason. In many more something hostile arrives and has no effect.
+**Hostile vectors.** 360 of the 4,737 cases above must be refused, and each names the reason. In many more something hostile arrives and has no effect.
 
-**Fuzzing.** Three tests give both sides the same input and compare every result: [datagrams](../crates/nona-coap/tests/datagrams.rs), [blocks](../crates/nona-coap/tests/blocks.rs) and [conversations](../crates/nona-peer/tests/both_sides.rs). For the conversations these are 822,572 steps in CI, honest ones, hostile ones and calls in a senseless order, and 37 million more by hand on 25 December 2026. The [program behind the test vectors](#the-programs-behind-the-vectors) is a third version of the same rules. It gave the same results at 21.8 million other steps, but for two rare cases that are named there. [The fuzzer](#the-fuzzer) makes the choices in these stories, too.
+**Fuzzing.** Three tests give both sides the same input and compare every result: [datagrams](../crates/nona-coap/tests/datagrams.rs), [blocks](../crates/nona-coap/tests/blocks.rs) and [conversations](../crates/nona-peer/tests/both_sides.rs). For the conversations these are 822,572 steps in CI, honest ones, hostile ones and calls in a senseless order, and 37 million more by hand on 25 December 2026. The [program behind the test vectors](#the-programs-behind-the-vectors) is a third version of the same rules. It gave the same results at 21.7 million other steps, but for two rare cases that are named there. [The fuzzer](#the-fuzzer) makes the choices in these stories, too.
 
 **Bounded proofs.** For the C side it is proved by induction that a conversation keeps its rules, whatever arrives, whatever the application does, whatever time it is, and after any number of events:
 
@@ -129,7 +129,7 @@ For the Rust side some of these are proved, one or two things at a time: the tim
 
 **Size and stack.** Measured by hand on 25 December 2026, as for the encoding: 11,550 bytes of code and constants, no static memory, and at most 1,728 bytes of stack, those of OSCORE included. For each other node, 680 bytes for the conversation with its security context, 104 for each resource that can be followed in both directions, and up to 4,560 for the messages that may have to be repeated. A node that needs no large messages can do with less. The C code calls nothing outside the core but `memcmp`, `memcpy` and `memset`, and the compiler adds a function of its own that shifts large numbers. So it cannot allocate. The compiled Rust library contains one call to a panic, that of Rust itself for a computer that has no memory left.
 
-**Do the tests notice a fault?** This time a program made the faults. It goes through the code and turns round one comparison, changes one number, leaves out one statement, or exchanges one state for another: 1,425 faults in C and 598 in Rust, of which 184 and 51 do not compile. The tests noticed 1,199 of the other 1,241 in C and 518 of the other 547 in Rust, 23 of them only by the comparison of the two sides. The rest were looked at one by one, and they change nothing that can be observed: a first value that is overwritten before anybody reads it, a check that another one repeats, one more step through an empty place, a buffer that is larger than it has to be.
+**Do the tests notice a fault?** This time a program made the faults. It goes through the code and turns round one comparison, changes one number, leaves out one statement, or exchanges one state for another: 1,425 faults in C and 598 in Rust, of which 184 and 51 do not compile. The tests noticed 1,199 of the other 1,241 in C and 518 of the other 547 in Rust, 23 of them only by the comparison of the two sides. The rest were looked at one by one, and they change nothing that can be observed: a first value that is overwritten before anybody reads it, a check that another one repeats, one more step through an empty place, a buffer that is larger than it has to be. When the condition for a new follow became stricter on 26 December 2026, thirteen faults were planted there on each side. The vectors notice every one, and so do the proofs in C.
 
 The first round had missed five that can be observed. Each has a story or a test now: news that would take the very last number of a key while a request waits; a request that is given up at the moment when its key is replaced; a copy from another address when the key has been replaced; the end of a follow in the first millisecond of a clock; and a library that fails when it has to protect a challenge.
 
@@ -159,7 +159,7 @@ All of them are closed, in the specification first, and each has a story, a mode
 |---|---|---|---|
 | [02-cryptography.txt](../spec/vectors/02-cryptography.txt), the new part | 386 | 52 | The keys of the draft, the examples of NIST for SHA-256, and every case of Wycheproof for P-256 that can be told by the x-coordinate |
 | [02-edhoc.txt](../spec/vectors/02-edhoc.txt) | 673 steps in 36 stories | 200 | The draft, Appendix B, and messages of RFC 9529 |
-| [02-handshake.txt](../spec/vectors/02-handshake.txt) | 4,408 steps in 156 stories | 275 | None. There are no published ones |
+| [02-handshake.txt](../spec/vectors/02-handshake.txt) | 4,934 steps in 170 stories | 297 | None. There are no published ones |
 
 **Implementations by other people.** [edhoc_outside.py](../firmware/core/tests/edhoc_outside.py) lets each side of Nona shake hands with **lakers** in Rust, at commit 86c5075, and with **libedhoc** in C, at commit 0363bd3, half of the time as the one that begins and half as the one that answers. Every handshake has other keys, names, credentials and IDs, and both ends have to get the same keys out of it. On 24 December 2026 all 8,000 did. In 8,000 more somebody changed one bit of a message, or the two did not share the same key or the same credentials, and none of them succeeded. This runs by hand, because neither is a dependency of Nona.
 
@@ -171,7 +171,7 @@ All of them are closed, in the specification first, and each has a story, a mode
 
 **A whole conversation.** [nodes.rs](../crates/nona-peer/tests/nodes.rs) lets two programs talk over UDP that have nothing but one shared key and a folder each. They make a session, and the node follows a value of its Head. Then the node loses its power, writes once more what it has read, and goes on with the session that it has stored. Then the Head loses its power, and the two find each other again after 15 seconds. CI does that with the Rust side and the C side in both roles.
 
-**Hostile vectors.** 527 of the 5,467 cases must be refused, and each names the reason: points that are not on the curve, wrong sizes, messages that are cut or have a longer form, IDs that are too long or not free, tags under the wrong key, a message for a handshake that is over.
+**Hostile vectors.** 549 of the 5,993 cases must be refused, and each names the reason: points that are not on the curve, wrong sizes, messages that are cut or have a longer form, IDs that are too long or not free, tags under the wrong key, a message for a handshake that is over.
 
 **Fuzzing.** Two tests in CI give both sides the same random stories, honest and hostile, and compare every result: [EDHOC](../crates/nona-edhoc/tests/both_sides.rs) and [the exchange around it](../crates/nona-handshake/tests/both_sides.rs), with up to three nodes at one Head. These are 59,263 steps, and by hand there were 2.57 million more. The [program behind the test vectors](#the-programs-behind-the-vectors) is a third version of the same rules, and it gave the same results at 1.3 million steps. [The fuzzer](#the-fuzzer) looks for more.
 
@@ -282,9 +282,9 @@ What cannot be closed, such as a stranger who answers message 1 faster than the 
 
 | File | Cases | Refused | From publications |
 |---|---|---|---|
-| [01-signatures.txt](../spec/vectors/01-signatures.txt) | 332 | 129 | All 262 cases of Wycheproof for this algorithm, RFC 6979, the signed token of RFC 8392, and eleven examples of the COSE working group |
+| [01-signatures.txt](../spec/vectors/01-signatures.txt) | 334 | 130 | All 262 cases of Wycheproof for this algorithm, RFC 6979, the signed token of RFC 8392, and eleven examples of the COSE working group |
 | [01-credentials.txt](../spec/vectors/01-credentials.txt) | 588 | 507 | None. There are no published ones |
-| [01-making.txt](../spec/vectors/01-making.txt) | 52 | 22 | The two signatures of RFC 6979 |
+| [01-making.txt](../spec/vectors/01-making.txt) | 59 | 29 | The two signatures of RFC 6979 |
 
 **Implementations by other people.** Two scripts, both by hand, because none of this is a dependency of Nona:
 
@@ -293,7 +293,7 @@ What cannot be closed, such as a stranger who answers message 1 faster than the 
 
 **Model tests of all state.** The library keeps nothing between two calls. But whoever uses it has to store the right things at the right time and hand them on. [epochs.rs](../crates/nona-credential/tests/epochs.rs) tries every order of events in two small worlds. In the first one a reader among strangers never takes a withdrawn Head again after it has once relied on the new epoch, wherever the power fails and however often it is started again. In the second one there are two good Heads, of which one can break down, the withdrawn one, a node, and a stranger who shows everybody whatever there is. The node or the Heads may also not find the other side any more. In the end the node always refuses the withdrawn Head. It is back at its home Head, if that is a good one and works, and otherwise it gets to another good one. That takes a key with each of them that nobody else knows. Only a node of the withdrawn Head that no good one can reach never hears of all this. Five of the rules behind that can be left out there, and each of them turns out to be needed. 66 faults were planted into the rules. The tests notice 56 of them. With the other ten no node is lost or cut off either. A larger model, which is not in the repository, has three good Heads, restarts, and handovers or a second raise of the epoch. No node is lost there either, in up to 22.9 million situations. The program of the owner is in none of these. The models of three readers have it. Two of them let every Head answer with the last epoch, and nothing went wrong. The third did not, and showed that the program could use an epoch twice after it had come back from a backup. With the rule of today that cannot happen in any order of its events, as long as the clock of its computer is right.
 
-**Hostile vectors.** 636 of the 920 cases in the first two files must be refused, and each names the reason. Most of these credentials were changed first and signed after that, by somebody who has all the keys. Otherwise a wrong signature would hide everything else. Among them are a signature that is missing, one too many, or in the wrong place; a right signature over something else; numbers that are the same in their last 32 bits only; and names that differ in a single bit. For each check there is a credential that fails it together with the next one, so that the order counts, too.
+**Hostile vectors.** 637 of the 922 cases in the first two files must be refused, and each names the reason. Most of these credentials were changed first and signed after that, by somebody who has all the keys. Otherwise a wrong signature would hide everything else. Among them are a signature that is missing, one too many, or in the wrong place; a right signature over something else; numbers that are the same in their last 32 bits only; and names that differ in a single bit. For each check there is a credential that fails it together with the next one, so that the order counts, too.
 
 **Fuzzing.** [both_sides.rs](../crates/nona-credential/tests/both_sides.rs) asks both sides 2,000 random questions in CI. About 1,600 of them are about credentials, and about half of these were changed before they were signed. By hand these were 36,500 more, and 18,000 before the rules changed for the last time. The program that computed the vectors is a third version of the same rules. Three of the readers below wrote one more each from the text of the chapter, and asked more than 300,000 questions without finding a difference. [The fuzzer](#the-fuzzer) looks for more.
 
@@ -343,7 +343,7 @@ It has to notice something, too. Six faults were planted, three on each side, su
 
 But the script around it could miss a find. When libFuzzer starts several processes, it first tries whatever it has already, and says nothing about an input that fails there. It also goes on after one that takes too long. So for a fault that one of the seeds reaches, the script said that nothing was found. Now the files decide that libFuzzer writes for each find. Five more faults show that this works: for a seed a difference between the two sides, an endless loop, a read behind the end of an array and 5 GB of memory, and a crash for an input that an earlier run had learned. Every run also begins with the files that earlier ones have left. So a find is not lost if a run is interrupted or killed, and it counts until the fault is gone. The ten minutes above had left no file. With the new script each target ran once more, for five minutes, and nothing was found in 1.4 million inputs.
 
-On 26 December 2026 `credentials` ran for ten minutes on three cores as well. These were 127,082 inputs, and nothing was found.
+On 26 December 2026 `credentials` ran for ten minutes on three cores as well. These were 127,082 inputs, and nothing was found. On 27 December 2026 `transport` ran for ten minutes once more, after the condition for a new follow had changed. These were 1,224,260 inputs, and nothing was found.
 
 ## The proofs
 
@@ -380,6 +380,7 @@ No fault that anyone could use. Some improvements came out of the work all the s
 - For the handshake they found nothing wrong in the code, while the second reader found gaps in the rules. That is no accident. A proof shows that the code keeps the rules that somebody has stated, and not that these are enough. What the reader found is claimed now, too.
 - The faults planted in the exchange around the handshake brought more claims: that no two handshakes or sessions of a Head have the same ID; that nothing which is due later is forgotten; that a node asks at most one question in a minute because of calls; and that it does not matter what was in the memory before. One fault showed that a sentence on this page was not proved at all: a request goes to every address that a node knows. All of these held, and they are claimed now.
 - The second review found five more sentences on this page that said more than the claims: that a handshake begins neither before the random part of the shortest wait is over nor before the longer wait after a failure, that the key which opens message 3 or 4 and whatever comes out at the end are made from the shared key, that the labels of the key schedule are all different, and that a call is never forgotten, not even when a handshake begins while it has to wait. A fault against each of them had passed. They held as well, and they are claimed now.
+- The stricter condition for a new follow showed one more thing that no proof had claimed, although the conversation relies on it: that OSCORE protects an answer with an Observe option only if its request asked to follow, and only if the option is empty and there once. It held, and it is claimed now.
 
 ### Do the proofs notice a fault?
 
@@ -409,58 +410,36 @@ The others change something about which the proofs claim nothing: which messages
 
 The files in [spec/vectors](../spec/vectors/README.md) are the measure for both sides, so it matters where they come from. [Programs in Python](../spec/vectors/programs/README.md) make them ([ADR-0039](decisions/0039-the-programs-behind-the-test-vectors.md)). They state what has to come out, and a model of the rules has to come to the same. The model follows the text of the chapters. It shares no code with the Rust or the C side and takes no answer from them.
 
-- **In CI,** the programs make all twelve files once more, with 11,872 cases, and compare them with those in the repository to the last byte. That takes about ten seconds. The check itself was tried by hand: one byte changed at five places or more in each file, a file cut, lengthened or taken away, and one without a program. It noticed all of that.
+- **In CI,** the programs make all twelve files once more, with 13,071 cases, and compare them with those in the repository to the last byte. That takes about ten seconds. The check itself was tried by hand: one byte changed at five places or more in each file, a file cut, lengthened or taken away, and one without a program. It noticed all of that.
 - **By hand,** on 26 December 2026, the model was compared with the C side where no vector goes:
-  - 54,000 random conversations with 21.8 million steps, honest and hostile ones. In 20,000 of them somebody also has the key, and says what no node of Nona would say;
-  - 4,000 recorded stories about handshakes, with 950,019 steps;
+  - 54,000 random conversations with 21.7 million steps, honest and hostile ones. In 20,000 of them somebody also has the key, and says what no node of Nona would say;
+  - 4,000 recorded stories about handshakes, with 952,989 steps;
   - the stories of all vector files for chapter 2 but the one about the ciphers, with small changes: 2.6 million lines. The changes were another number or byte, or a line that was left out, repeated, moved or taken from another story;
   - 18,000 random questions about roots, keys and credentials, which the Rust side answered as well. About half of the credentials were changed first and signed after that.
 
-  All results were the same, protected bytes included, apart from place (b) below and two more:
+  All results were the same, protected bytes included, apart from two kinds:
   - A request with the number of an answer that has proved something (section 1.5 of chapter 2). By the text only a higher number is proven, and both sides let this one pass, too. That makes no difference as long as no node uses a number twice.
   - Something that is no message, if an application wants to send it. The model says that first, and so does the Rust side, which takes only what has been read already. The C side says it only after checks 1 to 5 of section 2.11. So another answer can come first, for example `busy` or `store-first` if the application asks, `gone` if it answers, and `nobody` or `later` if it notifies. The chapter leaves that open.
 - **It found two faults in the model.** An early version had read one sentence in a wrong way: when a conversation has something open. Section 3.9 of the chapter says it clearly. And the model let a node start with a credential that cannot be used. Both sides refuse that.
 - **What came out when the programs came into the repository.** Before that they were in temporary folders, and three of the files no longer agreed with them. The C side had given not only the protected bytes in the stories about the transport and in two about OSCORE, as this repository said. It had also given all of the answers in 122 cases of [02-transport.txt](../spec/vectors/02-transport.txt): how a conversation goes, where the last message of a handshake came from, and five whole stories. For these the C side was only compared with itself. The model has worked them out since, and they were right. So no vector has changed.
 
-**Five places where the chapter and both sides do not say the same.** A second reader held the model against the text of [chapter 2](../spec/02-session.md) and found them. The two sides agree with each other in all five, and the model had done the same as they do. So neither the comparison nor the third version had noticed anything, and no vector asks about it. None of them loses a message, a key or a number. They are still to be decided ([open question 57](open-questions.md)).
+**Five places where the chapter and both sides did not say the same.** A second reader held the model against the text of [chapter 2](../spec/02-session.md) and found them. The two sides agreed with each other in all five, and the model did the same as they. So neither the comparison nor the third version had noticed anything, and no vector asked about it. On Nona's two sides, none of them could cost a key or a number, and no message but a call, which comes again anyway. The owner decided on 26 December 2026 how to correct them ([ADR-0033](decisions/0033-how-nona-uses-coap.md), [ADR-0034](decisions/0034-how-nona-uses-edhoc.md)):
 
-| | What happens | The chapter | Both sides |
-|---|---|---|---|
-| a | A follow is over, and the application has not heard of it yet | Does not say whether it still takes a place | It does |
-| b | An answer has an Observe option, the request does not ask to follow, and all places are taken | `bad-content` (2.11, checks 8 and 9) | `no-room` |
-| c | A copy of the last request gets no reply | It shows an address (2.2), or changes nothing (2.11) | It changes nothing |
-| d | A confirmable answer to a handshake has the right token and a critical option | It is acknowledged, by the letter of 3.7 | It is not, as RFC 7252 wants it |
-| e | The next datagram arrives before a call has gone out to all addresses of a node | The call goes to every address (3.10) | The rest of it is lost. But the caller has to let everything go out first |
-
-In (b) and (d) the model follows the chapter now, and in the others it does what both sides do.
-
-**Do the vectors notice a fault?** A program made 3,963 small changes in the model for chapters 0 and 2, one at a time: a number greater or smaller by one, a comparison turned round, or a condition, a line or half of a double assignment left out. The vectors did not notice 208 of them. Nobody can see 120 of these, because the result stays the same. 27 are about the limit of 16,384 messages with a wrong tag. No vector has that many, and each side has a test of its own for it.
-
-**The other 61 are about 37 rules that no vector pins.** One of them is place (b). For each of the others there is a story now, random or written by hand, that tells the right rule from the changed one, and in all of these the model and the C side agree. But somebody else's implementation can get them wrong and still pass every vector, so the next vectors should begin here:
-
-| Section of chapter 2 | What no vector asks |
+| What happens | What is right |
 |---|---|
-| 1.2, 1.7 | The OSCORE option with an ID Context, if the number has two or four bytes. A ciphertext of exactly 4,096 bytes that a node makes, or that comes in an answer |
-| 1.3, 1.7 | The second block of numbers under a key, and how many are left when a node stores it. A number that is reported as stored once more. The last number, if nobody waits for an answer |
-| 1.5 | Which number counts if two answers prove something |
-| 2.1 | The name of the refusal for three bytes with a wrong version, and for a message that ends in the middle of an option number above 65,535 |
-| 2.2, 2.3 | A request without a number or a sender belongs to no conversation. The second address stays if there was no first one. An acknowledgement comes too early, or a second time |
-| 2.5 | How long a request has to carry the value of a challenge. Which follows a challenge ends if one has had news since, or has begun with an answer without a number |
-| 2.6 | Copies: one with the last tag and another number, one of a request with bad content, and a confirmable one of a request that was not |
-| 2.7 | An answer of class 4 or 5 with an Observe option. A follow that is forgotten when it is over already. The last notification, if nobody acknowledges it |
-| 2.8 | A block behind the last one |
-| 2.10, 2.11 | A key that is replaced twice before the application has heard of its lost request. Which check comes first if a node has no number left |
-| 3.2, 3.6 | Keys and credentials that cannot be used. Reports of the storage that come late, or that nobody waits for |
-| 3.7, 3.8, 3.9 | An acknowledgement of message 3 with another message ID. The places of the others when one handshake is given up. How much is added at random to the wait after a failure |
-| 3.10 | What a node with a lost session remembers about the address of another Head. The exact number of handshakes that came to nothing there. Two calls of which one counts more. The message IDs of more than 32,768 calls |
-| 3.12 | Message 3 with bad content, if two nodes have a key with the same name |
+| A follow is over, and the application has not heard of it yet | It keeps its place until then, or until the application forgets it. The chapter had said nothing |
+| A message has an Observe option that section 1.2 does not allow, and all places are taken | `bad-content`, as the chapter says. Both sides had said `no-room` in some of these cases, and they follow the chapter now |
+| A copy of the last request gets no reply | It shows no address. The chapter had said both yes and no |
+| A confirmable answer to a handshake has the right token and a critical option | It is not acknowledged. By its letter, the chapter had wanted that |
+| The next datagram arrives before a call has gone out to all addresses of a node | The rest of that call is lost. The caller has to let everything go out first, and the [README of the vectors](../spec/vectors/README.md) says so now |
 
-For chapter 1 these were 549 changes, and 22 were not noticed. Nobody can see 18 of them. The other four are about three rules. For each of them there is a case by hand, and the model and both sides have it right:
+The first four have stories in the vectors.
 
-| Section of chapter 1 | What no vector asks |
-|---|---|
-| 1.4 | The prime of the curve in the place of the coordinate 0. A signature that lacks the zero in front of one of its numbers, so that it has 63 bytes |
-| 3.3 | What nobody may make, if it is the credential of an Extension or a Client. The vectors ask that for Heads only |
+**Do the vectors notice a fault?** A program makes 3,972 small changes in the model for chapters 0 and 2, one at a time: a number greater or smaller by one, a comparison turned round, or a condition, a line or half of a double assignment left out. At first the vectors missed 61 changes that somebody could have seen. They were about 37 rules. One of them is that in the second row above. In the other 36, the model and both sides agreed. For four of them (sections 2.2, 2.7, 2.8 and 2.10) the chapter had left room for something else, and it says now what is right. Somebody else's implementation could have got any of them wrong and still passed every vector. So there are 1,190 more cases since, most of them in short stories at the end of the files.
+
+Now the vectors do not notice 153 changes. Nobody can see 123 of these, because the result stays the same. 27 are about the limit of 16,384 messages with a wrong tag. No vector has that many, and each side has a test of its own for it. **The last three are about the only rule of chapter 2 that this program found and no vector pins:** the message ID of a call begins again with 0 after 65,536 calls (section 3.10). A story for that would have more than 130,000 lines. By hand, the model and both sides made 65,540 calls each, and gave the same.
+
+For chapter 1 these are 549 changes. Nobody can see the 19 that the vectors do not notice.
 
 ## What this does not show
 
