@@ -202,13 +202,20 @@ A message that is repeated comes out once for each address: first the one to whi
 
 ## Where the expected results come from
 
-From the published documents where they state them. The rest were computed from the chapter's text by separate programs that share no code with either implementation. In the files for chapter 2, every refusal and every accepted content was also stated by hand, and the program had to agree. In those for its sections 2 and 3, that goes for everything but the protected bytes: every time, address, message ID and token. Then the files were read by hand.
+From the published documents where they state them. The rest are computed from the chapter's text by [separate programs](programs/README.md) that share no code with either implementation, and that take nothing from them. Every refusal, every value and every accepted content is also stated by hand, and the program has to agree. In the stories that goes for every time, address, message ID and token as well. What comes from the program alone are the bytes that a cipher, a hash or a key exchange makes, often also what stands in front of them in the same message, such as its code and its OSCORE option, and 37 results that are up to chance. Then the files were read by hand.
 
-There is one exception. The protected bytes in the stories about the transport, and in two later ones about OSCORE, come from the C side, which had passed all the others before. The Rust side has to arrive at the same bytes by itself.
+**Nobody changes these files by hand.** Whoever changes a rule or adds a case changes the program, and that writes the file:
+
+```bash
+python3 spec/vectors/programs/make.py
+```
+
+With `--check` it compares instead. CI does that with every change, so a file and its program cannot drift apart ([ADR-0039](../../docs/decisions/0039-the-programs-behind-the-test-vectors.md)).
 
 ## For the chapters to come
 
 - Plain text where one line per case is enough. The C tests read it without a parser that the firmware does not need. Cases with many named fields get their form when the first one is written.
+- Each file comes with its program. The [README of the programs](programs/README.md) says how to add one.
 - Negative cases sit beside positive ones: a truncated credential, a replayed message, a rule table with an older version. Each names the refusal.
 - Borrowed standards bring their own vectors, and those come first, as in the files for chapter 2. An implementation reproduces them before it runs any Nona vector.
 - Test keys are published here on purpose and must never be used on a real node.

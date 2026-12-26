@@ -1,6 +1,6 @@
 # The Nona specification
 
-**Status (25 December 2026):** an outline, and four written sections: the encoding, in [chapter 0](00-conventions.md), and the protection of messages, their transport and the handshake, in [chapter 2](02-session.md). Protocol version 0 means that nothing is stable.
+**Status (26 December 2026):** an outline, and four written sections: the encoding, in [chapter 0](00-conventions.md), and the protection of messages, their transport and the handshake, in [chapter 2](02-session.md). Protocol version 0 means that nothing is stable.
 
 This folder is the contract between the implementations: the Rust Head in [crates/](../crates/) and the C firmware in [firmware/](../firmware/README.md). Neither is the reference. A change to anything that crosses a wire or is signed starts here, with test vectors, and then reaches both ([ADR-0015](../docs/decisions/0015-rust-head-c-firmware.md)).
 
@@ -31,7 +31,7 @@ A thin layer over IETF standards ([ADR-0014](../docs/decisions/0014-protocol-str
 - **Schemas are CDDL** (RFC 8610), one `.cddl` file beside each chapter. Prose explains; the CDDL and the vectors decide.
 - **Every message body, record and signed structure is CBOR** (RFC 8949) in one strict form, with small integers as map keys. A reader refuses any other form ([chapter 0](00-conventions.md), [ADR-0029](../docs/decisions/0029-one-strict-encoding.md)).
 - **Every key and signature names its algorithm,** no length is fixed, and a signed record has room for more than one signature ([ADR-0028](../docs/decisions/0028-two-signatures-on-long-lived-records.md)).
-- **Every chapter ships with test vectors** in [vectors/](vectors/README.md), negative cases included.
+- **Every chapter ships with test vectors** in [vectors/](vectors/README.md), negative cases included, and with the [programs](vectors/programs/README.md) that make them ([ADR-0039](../docs/decisions/0039-the-programs-behind-the-test-vectors.md)).
 - **Version.** One number, carried where both sides can see it before they commit to anything. It is 0 until the first milestone is demonstrated, and it is declared in exactly two places that a test keeps equal: `PROTOCOL_VERSION` in `crates/nona-proto/src/lib.rs` and `NONA_PROTOCOL_VERSION` in `firmware/core/include/nona/nona.h`.
 - **Words of requirement** (must, must not, should, may) carry the meanings of RFC 2119 and RFC 8174.
 

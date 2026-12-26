@@ -36,6 +36,7 @@ Numbering restarted at 0001 on 12 December 2026. The records 0000 to 0023 of the
 | [0032](0032-proofs-of-the-protocol-code.md) | CBMC and Kani prove the code that runs, and the replay rules hold for every number | Accepted (the tools), Proposed (the method) |
 | [0035](0035-public-key-cryptography.md) | RustCrypto on the Head and Mbed TLS on the node supply P-256 | Accepted (the library on the Head), Proposed (the interface) |
 | [0036](0036-a-fuzzer-for-both-sides.md) | libFuzzer looks for inputs on which one side fails or the two differ | Accepted (the tool), Proposed (the method) |
+| [0039](0039-the-programs-behind-the-test-vectors.md) | The programs behind the test vectors are in the repository, as a third version of the rules. Narrows 0026 for them | Accepted (their own ciphers and P-256), Proposed (the rest) |
 
 ## Proposed architecture
 

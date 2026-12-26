@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# The examples of draft-ietf-cbor-serialization-13, "CBOR Serialization and Determinism",
+# Appendix K.2, 15 November 2026.
+# From https://www.ietf.org/archive/id/draft-ietf-cbor-serialization-13.txt
+#
+# Copyright (c) 2026 IETF Trust and the persons identified as authors of the code. All rights
+# reserved.
+#
+# Redistribution and use in source and binary forms, with or without modification, is permitted
+# pursuant to, and subject to the license terms contained in, the Revised BSD License set forth in
+# Section 4.c of the IETF Trust's Legal Provisions Relating to IETF Documents
+# (https://trustee.ietf.org/license-info). README.md in this folder has the whole text.
+#
+# Changed on 26 December 2026: only the encodings are here, one in a line. An example has the name
+# of its file in the draft, and its deterministic encoding stands before the others. 17 of the 25
+# examples are here. The vectors do not use the others: map, positive_bignum, negative_bignum,
+# date_epoch_tag, date_string_tag, simple111, float_double_subnormal and float_nan_payload.
+#
+#   EXAMPLE deterministic BYTES
+#   EXAMPLE other BYTES
+zero deterministic 00
+zero other 1800
+zero other 190000
+zero other 1a00000000
+zero other 1b0000000000000000
+zero other c2420000
+zero other c240
+three deterministic 03
+three other 1803
+three other 190003
+three other 1a00000003
+three other 1b0000000000000003
+three other c2420003
+minus_twenty_five deterministic 3818
+minus_twenty_five other 390018
+minus_twenty_five other 3a00000018
+minus_twenty_five other 3b0000000000000018
+minus_twenty_five other c3420018
+65_bit_neg deterministic 3bffffffffffffffff
+65_bit_neg other c348ffffffffffffffff
+byte_string deterministic 43010203
+byte_string other 5f4101420203ff
+byte_string other 5f5801015a000000020203ff
+text_string deterministic 686869207468657265
+text_string other 7f686869207468657265ff
+text_string other 7f64686920746468657265ff
+text_string other 7f790004686920747b000000000000000468657265ff
+array deterministic 83010203
+array other 9f010203ff
+map_strings deterministic a3636162630163646566026367686903
+map_strings other a3636162630163676869036364656602
+map_strings other a3636465660263616263016367686903
+map_strings other a3636465660263676869036361626301
+map_strings other a3636768690363616263016364656602
+map_strings other a3636768690363646566026361626301
+map_strings other bf636162630163646566026367686903ff
+map_strings other bf7f6161626263ff017f6264656166ff027f63676869ff03ff
+true deterministic f5
+float_zero deterministic f90000
+float_zero other fa00000000
+float_zero other fb0000000000000000
+float_double deterministic fb7fefffffffffffff
+float_single deterministic facb800000
+float_single other fbc170000000000000
+float_single_subnormal deterministic fa00400000
+float_single_subnormal other fb3800000000000000
+float_half deterministic f97bff
+float_half other fb40effc0000000000
+float_half other fa477fe000
+float_half_subnormal deterministic f90200
+float_half_subnormal other fb3f00000000000000
+float_half_subnormal other fa38000000
+float_neg_infinity deterministic f9fc00
+float_neg_infinity other faff800000
+float_neg_infinity other fbfff0000000000000
+float_quiet_nan deterministic f97e00
+float_quiet_nan other fa7fc00000
+float_quiet_nan other fb7ff8000000000000

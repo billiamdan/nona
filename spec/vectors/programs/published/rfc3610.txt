@@ -1,0 +1,31 @@
+# Test vectors of RFC 3610, "Counter with CBC-MAC (CCM)", section 8, September 2003.
+# From https://www.rfc-editor.org/rfc/rfc3610.txt
+#
+# Copyright (C) The Internet Society (2003).  All Rights Reserved.
+#
+# This document and translations of it may be copied and furnished to others, and derivative works
+# that comment on or otherwise explain it or assist in its implementation may be prepared, copied,
+# published and distributed, in whole or in part, without restriction of any kind, provided that
+# the above copyright notice and this paragraph are included on all such copies and derivative
+# works.  However, this document itself may not be modified in any way, such as by removing the
+# copyright notice or references to the Internet Society or other Internet organizations, except as
+# needed for the purpose of developing Internet standards in which case the procedures for
+# copyrights defined in the Internet Standards process must be followed, or as required to
+# translate it into languages other than English.
+#
+# Changed on 26 December 2026: this is no copy of the document. It has only the packet vectors with
+# a tag of 8 bytes, and of each only its input and its output.
+#
+#   NUMBER KEY NONCE ASSOCIATED_DATA PLAINTEXT CIPHERTEXT
+1 c0c1c2c3c4c5c6c7c8c9cacbcccdcecf 00000003020100a0a1a2a3a4a5 0001020304050607 08090a0b0c0d0e0f101112131415161718191a1b1c1d1e 588c979a61c663d2f066d0c2c0f989806d5f6b61dac38417e8d12cfdf926e0
+2 c0c1c2c3c4c5c6c7c8c9cacbcccdcecf 00000004030201a0a1a2a3a4a5 0001020304050607 08090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f 72c91a36e135f8cf291ca894085c87e3cc15c439c9e43a3ba091d56e10400916
+3 c0c1c2c3c4c5c6c7c8c9cacbcccdcecf 00000005040302a0a1a2a3a4a5 0001020304050607 08090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20 51b1e5f44a197d1da46b0f8e2d282ae871e838bb64da8596574adaa76fbd9fb0c5
+4 c0c1c2c3c4c5c6c7c8c9cacbcccdcecf 00000006050403a0a1a2a3a4a5 000102030405060708090a0b 0c0d0e0f101112131415161718191a1b1c1d1e a28c6865939a9a79faaa5c4c2a9d4a91cdac8c96c861b9c9e61ef1
+5 c0c1c2c3c4c5c6c7c8c9cacbcccdcecf 00000007060504a0a1a2a3a4a5 000102030405060708090a0b 0c0d0e0f101112131415161718191a1b1c1d1e1f dcf1fb7b5d9e23fb9d4e131253658ad86ebdca3e51e83f077d9c2d93
+6 c0c1c2c3c4c5c6c7c8c9cacbcccdcecf 00000008070605a0a1a2a3a4a5 000102030405060708090a0b 0c0d0e0f101112131415161718191a1b1c1d1e1f20 6fc1b011f006568b5171a42d953d469b2570a4bd87405a0443ac91cb94
+13 d7828d13b2b0bdc325a76236df93cc6b 00412b4ea9cdbe3c9696766cfa 0be1a88bace018b1 08e8cf97d820ea258460e96ad9cf5289054d895ceac47c 4cb97f86a2a4689a877947ab8091ef5386a6ffbdd080f8e78cf7cb0cddd7b3
+14 d7828d13b2b0bdc325a76236df93cc6b 0033568ef7b2633c9696766cfa 63018f76dc8a1bcb 9020ea6f91bdd85afa0039ba4baff9bfb79c7028949cd0ec 4ccb1e7ca981befaa0726c55d378061298c85c92814abc33c52ee81d7d77c08a
+15 d7828d13b2b0bdc325a76236df93cc6b 00103fe41336713c9696766cfa aa6cfa36cae86b40 b916e0eacc1c00d7dcec68ec0b3bbb1a02de8a2d1aa346132e b1d23a2220ddc0ac900d9aa03c61fcf4a559a4417767089708a776796edb723506
+16 d7828d13b2b0bdc325a76236df93cc6b 00764c63b8058e3c9696766cfa d0d0735c531e1becf049c244 12daac5630efa5396f770ce1a66b21f7b2101c 14d253c3967b70609b7cbb7c499160283245269a6f49975bcadeaf
+17 d7828d13b2b0bdc325a76236df93cc6b 00f8b678094e3b3c9696766cfa 77b60f011c03e1525899bcae e88b6a46c78d63e52eb8c546efb5de6f75e9cc0d 5545ff1a085ee2efbf52b2e04bee1e2336c73e3f762c0c7744fe7e3c
+18 d7828d13b2b0bdc325a76236df93cc6b 00d560912d3f703c9696766cfa cd9044d2b71fdb8120ea60c0 6435acbafb11a82e2f071d7ca4a5ebd93a803ba87f 009769ecabdf48625594c59251e6035722675e04c847099e5ae0704551

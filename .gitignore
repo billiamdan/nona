@@ -8,6 +8,9 @@ firmware/**/sdkconfig
 firmware/**/sdkconfig.old
 firmware/**/managed_components/
 
+# What Python keeps beside its programs
+__pycache__/
+
 # Keys and credentials never belong in the repository
 *.key
 *.pem

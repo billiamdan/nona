@@ -7,7 +7,7 @@ Software for assembling a secure, lean and extendable smart environment. A few *
 - **Record every decision.** Any choice that shapes the protocol, the stack, the hardware or the way of working gets a record in `docs/decisions/` (next free number, template in `docs/decisions/README.md`) and a row in that index. Change a decision by adding a record that supersedes the old one; do not rewrite the old one (ADR-0001).
 - **Accepted and Proposed.** Accepted records are the owner's decisions: do not change course on one without asking. Proposed records are recommendations that await the owner's review: work proceeds on them, and they can change.
 - **The specification comes first.** Anything that crosses a wire or is signed starts in `spec/` as CDDL with test vectors, then reaches both implementations. Neither implementation is the reference (ADR-0015).
-- **Never invent cryptography.** Ciphers, hashes, key exchange, signatures and random numbers come from maintained libraries, always. Handshakes, message protection and encodings follow published standards exactly, in Nona's own code. No real node relies on that code before it passes the quality bar (ADR-0014, ADR-0026).
+- **Never invent cryptography.** Ciphers, hashes, key exchange, signatures and random numbers come from maintained libraries, always. Handshakes, message protection and encodings follow published standards exactly, in Nona's own code. No real node relies on that code before it passes the quality bar (ADR-0014, ADR-0026). Only the programs that make the test vectors have AES and P-256 of their own, which protect nothing and which nothing outside `spec/vectors/programs` may use (ADR-0039).
 - **Security at the endpoints.** Every node has its own key. No shared network key, and no trust in a LAN, a gateway, a relay or a radio link (ADR-0008).
 - **No vendor cloud to operate.** Nothing may need an outside account, subscription or service in order to run, and every site keeps working with its links to other sites and to the internet down (ADR-0011, ADR-0020).
 - **Hardware-agnostic core.** `firmware/core/` includes no header of a chip vendor, a radio or an operating system. Platform code lives in `firmware/ports/`, board code in `firmware/boards/` (ADR-0016).
@@ -18,9 +18,10 @@ Software for assembling a secure, lean and extendable smart environment. A few *
 
 ## Checks
 
-Run all of these before calling a change done. CI runs the same ones. The last line compares the Rust side with the C side and needs the C core that the line before it builds.
+Run all of these before calling a change done. CI runs the same ones. The first line makes the test vectors once more and compares them with the files. The last line compares the Rust side with the C side and needs the C core that the line before it builds.
 
 ```bash
+python3 spec/vectors/programs/make.py --check
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
@@ -38,6 +39,7 @@ python3 crates/prove.py
 ## Where things are
 
 - `spec/`: the protocol specification and its test vectors (the contract)
+- `spec/vectors/programs`: the programs in Python that make the test vectors, a third version of the rules. No answer of the Rust or the C side goes into a vector, and nothing else may use the ciphers in it (ADR-0039)
 - `crates/nona-cbor`: the strict CBOR encoding in Rust; its C counterpart is `nona/cbor.h` in `firmware/core`
 - `crates/nona-coap`, `crates/nona-oscore`: CoAP messages, datagrams and blocks, and the protection of messages; in C `nona/coap.h`, `nona/block.h` and `nona/oscore.h`
 - `crates/nona-peer`: the conversation with one other node: repeating, asking, following; in C `nona/peer.h`
