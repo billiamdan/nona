@@ -11,6 +11,15 @@ permissions:
 # The repository uses the SHA-256 object format. actions/checkout supports it
 # from v6.0.3 on; earlier versions fail at checkout.
 jobs:
+  vectors:
+    name: Test vectors (Python)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Makes every file once more and compares it with the one here, to the last
+      # byte. The Python of the runner is enough (ADR-0039).
+      - run: python3 spec/vectors/programs/make.py --check
+
   head:
     name: Head (Rust)
     runs-on: ubuntu-latest

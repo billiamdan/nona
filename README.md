@@ -34,7 +34,7 @@ Software for assembling a secure, lean and extendable smart environment. A few *
 
 | Path | What it holds |
 |---|---|
-| [spec/](spec/README.md) | The protocol specification and its test vectors: the contract between the implementations |
+| [spec/](spec/README.md) | The protocol specification and its test vectors: the contract between the implementations. With them are the [programs](spec/vectors/programs/README.md) that make the vectors |
 | [crates/](crates/) | The Rust workspace: `nona-cbor` (the encoding), `nona-coap` (messages), `nona-crypto` (the borrowed cryptography), `nona-oscore` (the protection of messages), `nona-peer` (the conversation with another node), `nona-edhoc` and `nona-handshake` (how two nodes come to a key), `nona-proto` (wire types), `nona-head` (the daemon `nonad`), `nona-cli` (the tool `nona`) |
 | [firmware/](firmware/README.md) | The C firmware: portable `core`, platform `ports`, `boards` |
 | [fuzz/](fuzz/run.py) | A fuzzer that gives the same input to both sides. No part of what a node runs |
@@ -43,9 +43,10 @@ Software for assembling a secure, lean and extendable smart environment. A few *
 
 ## Build and test
 
-You need the Rust toolchain named in `rust-toolchain.toml`, a C compiler and CMake. The ciphers are borrowed: Cargo fetches those of the Rust side from RustCrypto, and CMake fetches those of the C side from Mbed TLS, in the versions pinned here ([ADR-0030](docs/decisions/0030-symmetric-cryptography.md), [ADR-0035](docs/decisions/0035-public-key-cryptography.md)). So the first build needs the internet.
+You need the Rust toolchain named in `rust-toolchain.toml`, a C compiler and CMake, and Python 3.9 or later for the first line. The ciphers are borrowed: Cargo fetches those of the Rust side from RustCrypto, and CMake fetches those of the C side from Mbed TLS, in the versions pinned here ([ADR-0030](docs/decisions/0030-symmetric-cryptography.md), [ADR-0035](docs/decisions/0035-public-key-cryptography.md)). So the first build needs the internet.
 
 ```bash
+python3 spec/vectors/programs/make.py --check
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
@@ -53,7 +54,7 @@ cmake -S firmware/core -B build/firmware-core && cmake --build build/firmware-co
 cargo test --workspace -- --ignored
 ```
 
-The last line gives the same messages to the Rust side and to the C side and compares what they say. Then a node and a Head, each from one of the two sides, talk to each other over UDP, from a shared key to a followed value. It needs the C core, which the line before it builds.
+The first line makes the test vectors once more and compares them with the files ([ADR-0039](docs/decisions/0039-the-programs-behind-the-test-vectors.md)). The last line gives the same messages to the Rust side and to the C side and compares what they say. Then a node and a Head, each from one of the two sides, talk to each other over UDP, from a shared key to a followed value. It needs the C core, which the line before it builds.
 
 Two scripts prove what tests can only try: [firmware/core/proofs/prove.py](firmware/core/proofs/prove.py) for the C code, with CBMC, and [crates/prove.py](crates/prove.py) for the Rust code, with Kani. Nobody needs these tools to build Nona ([ADR-0032](docs/decisions/0032-proofs-of-the-protocol-code.md)). A third script, [fuzz/run.py](fuzz/run.py), looks for inputs on which one side fails or the two differ ([ADR-0036](docs/decisions/0036-a-fuzzer-for-both-sides.md)).
 
@@ -72,4 +73,4 @@ Two scripts prove what tests can only try: [firmware/core/proofs/prove.py](firmw
 
 ## Licence
 
-Code is licensed under either of [Apache License 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option. The specification, the documents and the research are licensed under [CC BY 4.0](LICENSE-DOCS.md). See [ADR-0013](docs/decisions/0013-licence.md).
+Code is licensed under either of [Apache License 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option. The specification, the documents and the research are licensed under [CC BY 4.0](LICENSE-DOCS.md). A few [test cases by other people](spec/vectors/programs/published/README.md) keep licences of their own. See [ADR-0013](docs/decisions/0013-licence.md).

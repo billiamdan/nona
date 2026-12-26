@@ -2,6 +2,8 @@
 
 **Status:** Accepted · **Date:** 2026-12-22, accepted 2026-12-23 · **Decided by:** the owner, on a proposal by the assistant after the owner asked whether Nona can build these libraries better
 
+> **Note, 26 December 2026.** "Borrowed, always" has one exception, which the owner has confirmed. The [programs that make the test vectors](../../spec/vectors/programs/README.md) have AES, AES-CCM and P-256 of their own, and may get the signatures on P-256 as well. They protect nothing, every key in them is published, and nothing outside that folder may use them ([ADR-0039](0039-the-programs-behind-the-test-vectors.md), point 5).
+
 This amends [ADR-0014](0014-protocol-strategy.md): the standards stay, and the libraries that implement them become ours. It also changed one working agreement in `CLAUDE.md`, which had asked for maintained libraries for handshakes and encodings as well as for ciphers.
 
 ## Context

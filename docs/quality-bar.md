@@ -1,6 +1,6 @@
 # The quality bar, and where the code stands
 
-**Status:** 25 December 2026. The encoding, OSCORE, CoAP and the handshake have passed every row but two: sizes checked in CI, and the review from outside.
+**Status:** 26 December 2026. The encoding, OSCORE, CoAP and the handshake have passed every row but two: sizes checked in CI, and the review from outside.
 
 [ADR-0026](decisions/0026-own-protocol-libraries.md) decided that Nona writes its own protocol libraries, and it set the checks they have to pass. Every row but the last has to pass before the first real node relies on the code, which is in Phase 1. The last one has to pass before Phase 7.
 
@@ -21,7 +21,7 @@ This page is the record of that. A row counts as **passed** only if CI repeats i
 
 The strict form of CBOR of [chapter 0](../spec/00-conventions.md), in [crates/nona-cbor](../crates/nona-cbor/src/lib.rs) and [nona/cbor.h](../firmware/core/include/nona/cbor.h) ([ADR-0029](decisions/0029-one-strict-encoding.md)).
 
-**Published vectors.** [00-encoding.txt](../spec/vectors/00-encoding.txt) holds every example of RFC 8949, Appendices A and F, and those of the draft "CBOR Serialization and Determinism", next to Nona's own cases: 406 in all. Both sides read the same file in CI. They have to give the stated value or the stated reason for a refusal, and to write each accepted value back to the same bytes.
+**Published vectors.** [00-encoding.txt](../spec/vectors/00-encoding.txt) holds every example of RFC 8949, Appendices A and F, and 17 of the 25 of the draft "CBOR Serialization and Determinism", next to Nona's own cases: 406 in all. Both sides read the same file in CI. They have to give the stated value or the stated reason for a refusal, and to write each accepted value back to the same bytes.
 
 **Implementations by other people.** [cbor_outside.py](../firmware/core/tests/cbor_outside.py) asks two libraries that know nothing about Nona's rules, and compares the verdict and the value. On 23 December 2026 both agreed with Nona on every message of one to three bytes, which is 16.8 million, and on 300,000 random ones:
 
@@ -111,7 +111,7 @@ All of them are closed, in the specification first, and those that code can clos
 
 **Hostile vectors.** 324 of the 4,113 cases above must be refused, and each names the reason. In many more something hostile arrives and has no effect.
 
-**Fuzzing.** Three tests give both sides the same input and compare every result: [datagrams](../crates/nona-coap/tests/datagrams.rs), [blocks](../crates/nona-coap/tests/blocks.rs) and [conversations](../crates/nona-peer/tests/both_sides.rs). For the conversations these are 822,572 steps in CI, honest ones, hostile ones and calls in a senseless order, and 37 million more by hand on 25 December 2026. The program that computed the test vectors is a third version of the same rules. It gave the same results at 6 million other steps. [The fuzzer](#the-fuzzer) makes the choices in these stories, too.
+**Fuzzing.** Three tests give both sides the same input and compare every result: [datagrams](../crates/nona-coap/tests/datagrams.rs), [blocks](../crates/nona-coap/tests/blocks.rs) and [conversations](../crates/nona-peer/tests/both_sides.rs). For the conversations these are 822,572 steps in CI, honest ones, hostile ones and calls in a senseless order, and 37 million more by hand on 25 December 2026. The [program behind the test vectors](#the-programs-behind-the-vectors) is a third version of the same rules. It gave the same results at 21.8 million other steps, but for two rare cases that are named there. [The fuzzer](#the-fuzzer) makes the choices in these stories, too.
 
 **Bounded proofs.** For the C side it is proved by induction that a conversation keeps its rules, whatever arrives, whatever the application does, whatever time it is, and after any number of events:
 
@@ -173,7 +173,7 @@ All of them are closed, in the specification first, and each has a story, a mode
 
 **Hostile vectors.** 527 of the 5,467 cases must be refused, and each names the reason: points that are not on the curve, wrong sizes, messages that are cut or have a longer form, IDs that are too long or not free, tags under the wrong key, a message for a handshake that is over.
 
-**Fuzzing.** Two tests in CI give both sides the same random stories, honest and hostile, and compare every result: [EDHOC](../crates/nona-edhoc/tests/both_sides.rs) and [the exchange around it](../crates/nona-handshake/tests/both_sides.rs), with up to three nodes at one Head. These are 59,263 steps, and by hand there were 2.57 million more. The program that computed the test vectors is a third version of the same rules, and it gave the same results at 950,364 steps. [The fuzzer](#the-fuzzer) looks for more.
+**Fuzzing.** Two tests in CI give both sides the same random stories, honest and hostile, and compare every result: [EDHOC](../crates/nona-edhoc/tests/both_sides.rs) and [the exchange around it](../crates/nona-handshake/tests/both_sides.rs), with up to three nodes at one Head. These are 59,263 steps, and by hand there were 2.57 million more. The [program behind the test vectors](#the-programs-behind-the-vectors) is a third version of the same rules, and it gave the same results at 1.3 million steps. [The fuzzer](#the-fuzzer) looks for more.
 
 **Bounded proofs.** For the C side it is proved by induction that both ends keep their rules, whatever arrives, whatever the caller does, whatever time it is, and after any number of events. For EDHOC:
 
@@ -347,9 +347,59 @@ The others change something about which the proofs claim nothing: which messages
 - **By hand,** on 23 December 2026, both gave the stated result for all 1,122 cases that NIST and Wycheproof have for AES-CCM with keys of 128 bits, whatever the size of nonce and tag, and for the 83 cases of Wycheproof for HKDF with SHA-256 that Nona's interface can express.
 - **The Rust packages contain calls to a panic,** which Nona's own code does not: for a message of 64 GB or more, for more key material than HKDF can give, and for a state of the wrong size inside the cipher. Reading the code showed that none of them can be reached from outside.
 
+## The programs behind the vectors
+
+The files in [spec/vectors](../spec/vectors/README.md) are the measure for both sides, so it matters where they come from. [Programs in Python](../spec/vectors/programs/README.md) make them ([ADR-0039](decisions/0039-the-programs-behind-the-test-vectors.md)). They state what has to come out, and a model of the rules has to come to the same. The model follows the text of the chapters. It shares no code with the Rust or the C side and takes no answer from them.
+
+- **In CI,** the programs make all nine files once more, with 10,900 cases, and compare them with those in the repository to the last byte. That takes about ten seconds. The check itself was tried by hand: one byte changed at five places or more in each file, a file cut, lengthened or taken away, and one without a program. It noticed all of that.
+- **By hand,** on 26 December 2026, the model was compared with the C side where no vector goes:
+  - 54,000 random conversations with 21.8 million steps, honest and hostile ones. In 20,000 of them somebody also has the key, and says what no node of Nona would say;
+  - 4,000 recorded stories about handshakes, with 950,019 steps;
+  - the stories of all vector files for chapter 2 but the one about the ciphers, with small changes: 2.6 million lines. The changes were another number or byte, or a line that was left out, repeated, moved or taken from another story.
+
+  All results were the same, protected bytes included, apart from place (b) below and two more:
+  - A request with the number of an answer that has proved something (section 1.5 of chapter 2). By the text only a higher number is proven, and both sides let this one pass, too. That makes no difference as long as no node uses a number twice.
+  - Something that is no message, if an application wants to send it. The model says that first, and so does the Rust side, which takes only what has been read already. The C side says it only after checks 1 to 5 of section 2.11. So another answer can come first, for example `busy` or `store-first` if the application asks, `gone` if it answers, and `nobody` or `later` if it notifies. The chapter leaves that open.
+- **It found two faults in the model.** An early version had read one sentence in a wrong way: when a conversation has something open. Section 3.9 of the chapter says it clearly. And the model let a node start with a credential that cannot be used. Both sides refuse that.
+- **What came out when the programs came into the repository.** Before that they were in temporary folders, and three of the files no longer agreed with them. The C side had given not only the protected bytes in the stories about the transport and in two about OSCORE, as this repository said. It had also given all of the answers in 122 cases of [02-transport.txt](../spec/vectors/02-transport.txt): how a conversation goes, where the last message of a handshake came from, and five whole stories. For these the C side was only compared with itself. The model has worked them out since, and they were right. So no vector has changed.
+
+**Five places where the chapter and both sides do not say the same.** A second reader held the model against the text of [chapter 2](../spec/02-session.md) and found them. The two sides agree with each other in all five, and the model had done the same as they do. So neither the comparison nor the third version had noticed anything, and no vector asks about it. None of them loses a message, a key or a number. They are still to be decided ([open question 57](open-questions.md)).
+
+| | What happens | The chapter | Both sides |
+|---|---|---|---|
+| a | A follow is over, and the application has not heard of it yet | Does not say whether it still takes a place | It does |
+| b | An answer has an Observe option, the request does not ask to follow, and all places are taken | `bad-content` (2.11, checks 8 and 9) | `no-room` |
+| c | A copy of the last request gets no reply | It shows an address (2.2), or changes nothing (2.11) | It changes nothing |
+| d | A confirmable answer to a handshake has the right token and a critical option | It is acknowledged, by the letter of 3.7 | It is not, as RFC 7252 wants it |
+| e | The next datagram arrives before a call has gone out to all addresses of a node | The call goes to every address (3.10) | The rest of it is lost. But the caller has to let everything go out first |
+
+In (b) and (d) the model follows the chapter now, and in the others it does what both sides do.
+
+**Do the vectors notice a fault?** A program made 3,963 small changes in the model, one at a time: a number greater or smaller by one, a comparison turned round, or a condition, a line or half of a double assignment left out. The vectors did not notice 208 of them. Nobody can see 120 of these, because the result stays the same. 27 are about the limit of 16,384 messages with a wrong tag. No vector has that many, and each side has a test of its own for it.
+
+**The other 61 are about 37 rules that no vector pins.** One of them is place (b). For each of the others there is a story now, random or written by hand, that tells the right rule from the changed one, and in all of these the model and the C side agree. But somebody else's implementation can get them wrong and still pass every vector, so the next vectors should begin here:
+
+| Section of chapter 2 | What no vector asks |
+|---|---|
+| 1.2, 1.7 | The OSCORE option with an ID Context, if the number has two or four bytes. A ciphertext of exactly 4,096 bytes that a node makes, or that comes in an answer |
+| 1.3, 1.7 | The second block of numbers under a key, and how many are left when a node stores it. A number that is reported as stored once more. The last number, if nobody waits for an answer |
+| 1.5 | Which number counts if two answers prove something |
+| 2.1 | The name of the refusal for three bytes with a wrong version, and for a message that ends in the middle of an option number above 65,535 |
+| 2.2, 2.3 | A request without a number or a sender belongs to no conversation. The second address stays if there was no first one. An acknowledgement comes too early, or a second time |
+| 2.5 | How long a request has to carry the value of a challenge. Which follows a challenge ends if one has had news since, or has begun with an answer without a number |
+| 2.6 | Copies: one with the last tag and another number, one of a request with bad content, and a confirmable one of a request that was not |
+| 2.7 | An answer of class 4 or 5 with an Observe option. A follow that is forgotten when it is over already. The last notification, if nobody acknowledges it |
+| 2.8 | A block behind the last one |
+| 2.10, 2.11 | A key that is replaced twice before the application has heard of its lost request. Which check comes first if a node has no number left |
+| 3.2, 3.6 | Keys and credentials that cannot be used. Reports of the storage that come late, or that nobody waits for |
+| 3.7, 3.8, 3.9 | An acknowledgement of message 3 with another message ID. The places of the others when one handshake is given up. How much is added at random to the wait after a failure |
+| 3.10 | What a node with a lost session remembers about the address of another Head. The exact number of handshakes that came to nothing there. Two calls of which one counts more. The message IDs of more than 32,768 calls |
+| 3.12 | Message 3 with bad content, if two nodes have a key with the same name |
+
 ## What this does not show
 
-- **Both sides were written by the same hands,** with the same assistant, and read by another instance of it. The comparison between them finds slips, not shared misreadings. The published vectors and the libraries by other people are the evidence against those.
+- **Both sides were written by the same hands,** with the same assistant, and read by another instance of it. So was the model behind the vectors. The comparison between them finds slips, not shared misreadings. The published vectors and the libraries by other people are the evidence against those.
 - **Nothing has run on a microcontroller.** The C code was compiled for the ESP32-S3 without a warning, and tested on the development machine only. On the chip the cryptography comes from another build of Mbed TLS, with the chip's hardware behind it.
 - **Nothing was measured about time.** Whether a borrowed cipher takes the same time for every key is a claim of its authors that was not checked.
+- **Some of it others cannot repeat yet.** The programs that planted the faults are not in the repository, and neither are those that compared the model behind the vectors with the C side.
 - **Tests show faults, not their absence, and a proof ends where its claims end.** Nothing proves that the readers accept the right messages. The vectors and the libraries by other people speak for that.

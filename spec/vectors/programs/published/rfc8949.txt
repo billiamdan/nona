@@ -1,0 +1,193 @@
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# The examples of RFC 8949, "Concise Binary Object Representation (CBOR)", December 2020.
+# From https://www.rfc-editor.org/rfc/rfc8949.txt
+#
+# Copyright (c) 2020 IETF Trust and the persons identified as authors of the code. All rights
+# reserved.
+#
+# Redistribution and use in source and binary forms, with or without modification, is permitted
+# pursuant to, and subject to the license terms contained in, the Revised BSD License set forth in
+# Section 4.c of the IETF Trust's Legal Provisions Relating to IETF Documents
+# (https://trustee.ietf.org/license-info). README.md in this folder has the whole text.
+#
+# Changed on 26 December 2026: only the examples are here, one in a line and without the words
+# around them. Bytes have no spaces and no 0x in front.
+#
+#   good BYTES NOTATION     Appendix A, with the value in diagnostic notation
+#   malformed BYTES         Appendix F
+good 00 0
+good 01 1
+good 0a 10
+good 17 23
+good 1818 24
+good 1819 25
+good 1864 100
+good 1903e8 1000
+good 1a000f4240 1000000
+good 1b000000e8d4a51000 1000000000000
+good 1bffffffffffffffff 18446744073709551615
+good c249010000000000000000 18446744073709551616
+good 3bffffffffffffffff -18446744073709551616
+good c349010000000000000000 -18446744073709551617
+good 20 -1
+good 29 -10
+good 3863 -100
+good 3903e7 -1000
+good f90000 0.0
+good f98000 -0.0
+good f93c00 1.0
+good fb3ff199999999999a 1.1
+good f93e00 1.5
+good f97bff 65504.0
+good fa47c35000 100000.0
+good fa7f7fffff 3.4028234663852886e+38
+good fb7e37e43c8800759c 1.0e+300
+good f90001 5.960464477539063e-8
+good f90400 0.00006103515625
+good f9c400 -4.0
+good fbc010666666666666 -4.1
+good f97c00 Infinity
+good f97e00 NaN
+good f9fc00 -Infinity
+good fa7f800000 Infinity
+good fa7fc00000 NaN
+good faff800000 -Infinity
+good fb7ff0000000000000 Infinity
+good fb7ff8000000000000 NaN
+good fbfff0000000000000 -Infinity
+good f4 false
+good f5 true
+good f6 null
+good f7 undefined
+good f0 simple(16)
+good f8ff simple(255)
+good c074323031332d30332d32315432303a30343a30305a 0("2013-03-21T20:04:00Z")
+good c11a514b67b0 1(1363896240)
+good c1fb41d452d9ec200000 1(1363896240.5)
+good d74401020304 23(h'01020304')
+good d818456449455446 24(h'6449455446')
+good d82076687474703a2f2f7777772e6578616d706c652e636f6d 32("http://www.example.com")
+good 40 h''
+good 4401020304 h'01020304'
+good 60 ""
+good 6161 "a"
+good 6449455446 "IETF"
+good 62225c "\"\\"
+good 62c3bc "\u00fc"
+good 63e6b0b4 "\u6c34"
+good 64f0908591 "\ud800\udd51"
+good 80 []
+good 83010203 [1, 2, 3]
+good 8301820203820405 [1, [2, 3], [4, 5]]
+good 98190102030405060708090a0b0c0d0e0f101112131415161718181819 [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+good a0 {}
+good a201020304 {1: 2, 3: 4}
+good a26161016162820203 {"a": 1, "b": [2, 3]}
+good 826161a161626163 ["a", {"b": "c"}]
+good a56161614161626142616361436164614461656145 {"a": "A", "b": "B", "c": "C", "d": "D", "e": "E"}
+good 5f42010243030405ff (_ h'0102', h'030405')
+good 7f657374726561646d696e67ff (_ "strea", "ming")
+good 9fff [_ ]
+good 9f018202039f0405ffff [_ 1, [2, 3], [_ 4, 5]]
+good 9f01820203820405ff [_ 1, [2, 3], [4, 5]]
+good 83018202039f0405ff [1, [2, 3], [_ 4, 5]]
+good 83019f0203ff820405 [1, [_ 2, 3], [4, 5]]
+good 9f0102030405060708090a0b0c0d0e0f101112131415161718181819ff [_ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+good bf61610161629f0203ffff {_ "a": 1, "b": [_ 2, 3]}
+good 826161bf61626163ff ["a", {_ "b": "c"}]
+good bf6346756ef563416d7421ff {_ "Fun": true, "Amt": -2}
+malformed 18
+malformed 19
+malformed 1a
+malformed 1b
+malformed 1901
+malformed 1a0102
+malformed 1b01020304050607
+malformed 38
+malformed 58
+malformed 78
+malformed 98
+malformed 9a01ff00
+malformed b8
+malformed d8
+malformed f8
+malformed f900
+malformed fa0000
+malformed fb000000
+malformed 41
+malformed 61
+malformed 5affffffff00
+malformed 5bffffffffffffffff010203
+malformed 7affffffff00
+malformed 7b7fffffffffffffff010203
+malformed 81
+malformed 818181818181818181
+malformed 8200
+malformed a1
+malformed a20102
+malformed a100
+malformed a2000000
+malformed c0
+malformed 5f4100
+malformed 7f6100
+malformed 9f
+malformed 9f0102
+malformed bf
+malformed bf01020102
+malformed 819f
+malformed 9f8000
+malformed 9f9f9f9f9fffffffff
+malformed 9f819f819f9fffffff
+malformed 1c
+malformed 1d
+malformed 1e
+malformed 3c
+malformed 3d
+malformed 3e
+malformed 5c
+malformed 5d
+malformed 5e
+malformed 7c
+malformed 7d
+malformed 7e
+malformed 9c
+malformed 9d
+malformed 9e
+malformed bc
+malformed bd
+malformed be
+malformed dc
+malformed dd
+malformed de
+malformed fc
+malformed fd
+malformed fe
+malformed f800
+malformed f801
+malformed f818
+malformed f81f
+malformed 5f00ff
+malformed 5f21ff
+malformed 5f6100ff
+malformed 5f80ff
+malformed 5fa0ff
+malformed 5fc000ff
+malformed 5fe0ff
+malformed 7f4100ff
+malformed 5f5f4100ffff
+malformed 7f7f6100ffff
+malformed ff
+malformed 81ff
+malformed 8200ff
+malformed a1ff
+malformed a1ff00
+malformed a100ff
+malformed a20000ff
+malformed 9f81ff
+malformed 9f829f819f9fffffffff
+malformed bf00ff
+malformed bf000000ff
+malformed 1f
+malformed 3f
+malformed df

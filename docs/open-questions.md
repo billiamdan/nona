@@ -1,6 +1,6 @@
 # Open questions
 
-**Date:** 25 December 2026. Questions leave this list when a decision record answers them.
+**Date:** 26 December 2026. Questions leave this list when a decision record answers them.
 
 ## For the owner to decide
 
@@ -18,9 +18,10 @@
 | 10 | **Is the licence applied as intended?** All code, Rust and C, is under "MIT OR Apache-2.0". The owner's answer named Apache-2.0 for code and the dual licence "if Rust". | The C firmware could instead be Apache-2.0 only ([ADR-0013](decisions/0013-licence.md)). | Before the first outside contribution |
 | 11 | **Are the proposed terms right?** Realm, Site, Client, Grant, Carrier, Gate and the others in the [architecture](architecture.md#2-vocabulary). | They will appear in the specification, the code and the app. The section on encoding uses none of them. | Before chapter 1 of the specification, on credentials |
 | 12 | **Is there appetite for the hardened profile on the owned boards?** It burns fuses that cannot be restored. | It decides whether a development board is ever converted. | After spike S6 |
-| 13 | **Review of the Proposed records.** Twelve records are wholly proposed and fifteen more propose the mechanics of an accepted decision ([index](decisions/README.md)). | Work proceeds on them until the owner says otherwise. | Ongoing |
+| 13 | **Review of the Proposed records.** Twelve records are wholly proposed, and sixteen more are proposed in part ([index](decisions/README.md)). | Work proceeds on them until the owner says otherwise. | Ongoing |
 | 28 | **Who reviews the session layer from outside, and may it cost money?** | Both sides are written by the same hands. | Before Phase 7 |
 | 40 | **What brings the nodes back to a Head that was restored from a backup?** Its shared keys are as old as the backup, and every handshake has replaced one since ([ADR-0034](decisions/0034-how-nona-uses-edhoc.md)). Options: connect each node with the cable once; keep a recovery key for each node offline, with which only a person can bring it back; build the handshake with credentials (step 8 of the [session layer](roadmap.md#building-the-session-layer)) before Phase 1 ends; or keep a second Head that always has the present keys. | Until one of these exists, a broken disk in a Head means a walk to every node. | Before a Head has more than a few nodes, in Phase 1 |
+| 57 | **Which is right where chapter 2 and both sides differ?** Five places are known ([quality page](quality-bar.md#the-programs-behind-the-vectors)). The proposal: in (b) the Rust and the C side follow the chapter, and in the others the documents say what the two sides do. | No vector asks about these places. So somebody who implements the chapter does something else there than Nona, and nothing would notice it. | Before chapter 2 changes the next time |
 
 ## To find out
 
