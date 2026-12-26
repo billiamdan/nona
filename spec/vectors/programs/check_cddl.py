@@ -1,10 +1,13 @@
+#!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""Asks the CDDL tool of the author of CDDL about every root, key and credential in 01-credentials.txt.
+"""Asks the CDDL tool of the author of CDDL about the roots, keys and credentials in the vectors.
 
     gem install cddl
-    python3 check_cddl.py [--jobs JOBS]
+    python3 spec/vectors/programs/check_cddl.py [--jobs JOBS]
 
-The file spec/01-credentials.cddl has to allow exactly those that have the right form by model.py.
+It makes no vectors and does not run in CI, because it needs that tool.
+
+The file spec/01-credentials.cddl has to allow exactly those that have the right form by the model.
 Three rules cannot be said in CDDL, so nothing is expected here about them: that no key stands there
 twice, how many tags there can be, and how long something can be. Whatever is not in the strict form
 of chapter 0 is left out, for the same reason.
@@ -19,10 +22,12 @@ import subprocess
 import sys
 import tempfile
 
-import model
-import strict
+sys.dont_write_bytecode = True
 
-SPEC = pathlib.Path(__file__).resolve().parents[3]
+from model import cbor, credential
+from model.refusals import Refused
+
+SPEC = pathlib.Path(__file__).resolve().parents[2]
 KINDS = {"root": "root", "id": "key", "check-head": "credential", "check-admitted": "credential"}
 
 
@@ -40,15 +45,14 @@ def questions():
 def is_strict(kind, data):
     """Whether it is, and also everything that is packed in it."""
     try:
-        item = strict.read(data)
-        parts = item.value
+        parts = cbor.read_item(data)
         if kind == "credential" and type(parts) is list and len(parts) == 4:
-            signatures = parts[3].value if type(parts[3].value) is list else []
-            headers = [s.value[0] for s in signatures if type(s.value) is list and s.value]
+            signatures = parts[3] if type(parts[3]) is list else []
+            headers = [one[0] for one in signatures if type(one) is list and one]
             for packed in (parts[0], parts[2], *headers):
-                if type(packed.value) is bytes:
-                    strict.read(packed.value)
-    except strict.NotStrict:
+                if type(packed) is bytes:
+                    cbor.read_item(packed)
+    except Refused:
         return False
     return True
 
@@ -56,14 +60,14 @@ def is_strict(kind, data):
 def has_form(kind, data):
     try:
         if kind == "root":
-            return model.is_list_of_keys(strict.read(data))
+            return credential.is_list_of_keys(cbor.read_item(data))
         if kind == "key":
-            return model.is_key(strict.read(data))
-        record = model.read_record(data)
-        model.read_claims(record.payload.value)
+            return credential.is_key(cbor.read_item(data))
+        record = credential.read_record(data)
+        credential.read_claims(record.payload)
         algorithms = {algorithm for _, algorithm, _ in record.signatures}
-        return record.kind == model.KIND and algorithms == {-9}
-    except model.Refused:
+        return record.kind == credential.KIND and algorithms == {credential.ESP256}
+    except Refused:
         return False
 
 
@@ -82,10 +86,10 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawTextHelpFormatter
     )
-    parser.add_argument("--jobs", type=int, default=os.cpu_count(), help="how many at the same time")
+    parser.add_argument("--jobs", type=int, default=os.cpu_count(), help="how many at once")
     jobs = parser.parse_args().jobs
-    model.are_all_different = lambda keys: True
-    model.MOST_TAGS = 1024
+    credential.are_all_different = lambda keys: True
+    credential.MOST_TAGS = 1024
 
     asked = [(kind, data) for kind, data in questions() if is_strict(kind, data)]
     expected = [has_form(kind, data) for kind, data in asked]
@@ -102,11 +106,11 @@ def main():
                 range(len(asked)),
             )
             wrong = 0
-            for (kind, data), right, answer in zip(asked, expected, answers):
-                if answer != right:
+            for (kind, data), is_right, answer in zip(asked, expected, answers):
+                if answer != is_right:
                     wrong += 1
-                    print(f"{kind} {data.hex()}\n  has the right form: {right}, allowed by the file: {answer}")
-    print(f"{len(asked)} asked, {sum(expected)} of them have the right form, {wrong} differ")
+                    print(f"{kind} {data.hex()}\n  by the model {is_right}, by the file {answer}")
+    print(f"{len(asked)} asked, {sum(expected)} have the right form, {wrong} differ")
     return wrong > 0
 
 

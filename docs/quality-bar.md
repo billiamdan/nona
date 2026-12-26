@@ -289,7 +289,7 @@ What cannot be closed, such as a stranger who answers message 1 faster than the 
 **Implementations by other people.** Two scripts, both by hand, because none of this is a dependency of Nona:
 
 - [credential_outside.py](../firmware/core/tests/credential_outside.py) lets both sides meet **python-cwt 4.0.0** and **pycose 1.1.0**. Each round has a new realm with one or two root keys, a Head with one or two keys for records, and a node. Both libraries found every signature right that Nona had made, and read the same claims. Both sides of Nona accepted what the libraries had made. Then one bit was changed, and nobody accepted that. On 26 December 2026 these were 600 rounds, and 1,020 more before the rules changed for the last time.
-- [check_cddl.py](../spec/vectors/programs/credentials/check_cddl.py) asks the CDDL tool of the author of CDDL about all 443 roots, keys and credentials in the vectors that are in the strict form. The file with the structures allows exactly the 151 of them that have the right form. The first run found a mistake there: one rule had a name that every CDDL file already contains.
+- [check_cddl.py](../spec/vectors/programs/check_cddl.py) asks the CDDL tool of the author of CDDL about all 443 roots, keys and credentials in the vectors that are in the strict form. The file with the structures allows exactly the 151 of them that have the right form. The first run found a mistake there: one rule had a name that every CDDL file already contains.
 
 **Model tests of all state.** The library keeps nothing between two calls. But whoever uses it has to store the right things at the right time and hand them on. [epochs.rs](../crates/nona-credential/tests/epochs.rs) tries every order of events in two small worlds. In the first one a reader among strangers never takes a withdrawn Head again after it has once relied on the new epoch, wherever the power fails and however often it is started again. In the second one there are two good Heads, of which one can break down, the withdrawn one, a node, and a stranger who shows everybody whatever there is. The node or the Heads may also not find the other side any more. In the end the node always refuses the withdrawn Head. It is back at its home Head, if that is a good one and works, and otherwise it gets to another good one. That takes a key with each of them that nobody else knows. Only a node of the withdrawn Head that no good one can reach never hears of all this. Five of the rules behind that can be left out there, and each of them turns out to be needed. 66 faults were planted into the rules. The tests notice 56 of them. With the other ten no node is lost or cut off either. A larger model, which is not in the repository, has three good Heads, restarts, and handovers or a second raise of the epoch. No node is lost there either, in up to 22.9 million situations. The program of the owner is in none of these. The models of three readers have it. Two of them let every Head answer with the last epoch, and nothing went wrong. The third did not, and showed that the program could use an epoch twice after it had come back from a backup. With the rule of today that cannot happen in any order of its events, as long as the clock of its computer is right.
 
@@ -409,11 +409,12 @@ The others change something about which the proofs claim nothing: which messages
 
 The files in [spec/vectors](../spec/vectors/README.md) are the measure for both sides, so it matters where they come from. [Programs in Python](../spec/vectors/programs/README.md) make them ([ADR-0039](decisions/0039-the-programs-behind-the-test-vectors.md)). They state what has to come out, and a model of the rules has to come to the same. The model follows the text of the chapters. It shares no code with the Rust or the C side and takes no answer from them.
 
-- **In CI,** the programs make all nine files once more, with 10,900 cases, and compare them with those in the repository to the last byte. That takes about ten seconds. The check itself was tried by hand: one byte changed at five places or more in each file, a file cut, lengthened or taken away, and one without a program. It noticed all of that.
+- **In CI,** the programs make all twelve files once more, with 11,872 cases, and compare them with those in the repository to the last byte. That takes about ten seconds. The check itself was tried by hand: one byte changed at five places or more in each file, a file cut, lengthened or taken away, and one without a program. It noticed all of that.
 - **By hand,** on 26 December 2026, the model was compared with the C side where no vector goes:
   - 54,000 random conversations with 21.8 million steps, honest and hostile ones. In 20,000 of them somebody also has the key, and says what no node of Nona would say;
   - 4,000 recorded stories about handshakes, with 950,019 steps;
-  - the stories of all vector files for chapter 2 but the one about the ciphers, with small changes: 2.6 million lines. The changes were another number or byte, or a line that was left out, repeated, moved or taken from another story.
+  - the stories of all vector files for chapter 2 but the one about the ciphers, with small changes: 2.6 million lines. The changes were another number or byte, or a line that was left out, repeated, moved or taken from another story;
+  - 18,000 random questions about roots, keys and credentials, which the Rust side answered as well. About half of the credentials were changed first and signed after that.
 
   All results were the same, protected bytes included, apart from place (b) below and two more:
   - A request with the number of an answer that has proved something (section 1.5 of chapter 2). By the text only a higher number is proven, and both sides let this one pass, too. That makes no difference as long as no node uses a number twice.
@@ -433,7 +434,7 @@ The files in [spec/vectors](../spec/vectors/README.md) are the measure for both 
 
 In (b) and (d) the model follows the chapter now, and in the others it does what both sides do.
 
-**Do the vectors notice a fault?** A program made 3,963 small changes in the model, one at a time: a number greater or smaller by one, a comparison turned round, or a condition, a line or half of a double assignment left out. The vectors did not notice 208 of them. Nobody can see 120 of these, because the result stays the same. 27 are about the limit of 16,384 messages with a wrong tag. No vector has that many, and each side has a test of its own for it.
+**Do the vectors notice a fault?** A program made 3,963 small changes in the model for chapters 0 and 2, one at a time: a number greater or smaller by one, a comparison turned round, or a condition, a line or half of a double assignment left out. The vectors did not notice 208 of them. Nobody can see 120 of these, because the result stays the same. 27 are about the limit of 16,384 messages with a wrong tag. No vector has that many, and each side has a test of its own for it.
 
 **The other 61 are about 37 rules that no vector pins.** One of them is place (b). For each of the others there is a story now, random or written by hand, that tells the right rule from the changed one, and in all of these the model and the C side agree. But somebody else's implementation can get them wrong and still pass every vector, so the next vectors should begin here:
 
@@ -453,6 +454,13 @@ In (b) and (d) the model follows the chapter now, and in the others it does what
 | 3.7, 3.8, 3.9 | An acknowledgement of message 3 with another message ID. The places of the others when one handshake is given up. How much is added at random to the wait after a failure |
 | 3.10 | What a node with a lost session remembers about the address of another Head. The exact number of handshakes that came to nothing there. Two calls of which one counts more. The message IDs of more than 32,768 calls |
 | 3.12 | Message 3 with bad content, if two nodes have a key with the same name |
+
+For chapter 1 these were 549 changes, and 22 were not noticed. Nobody can see 18 of them. The other four are about three rules. For each of them there is a case by hand, and the model and both sides have it right:
+
+| Section of chapter 1 | What no vector asks |
+|---|---|
+| 1.4 | The prime of the curve in the place of the coordinate 0. A signature that lacks the zero in front of one of its numbers, so that it has 63 bytes |
+| 3.3 | What nobody may make, if it is the credential of an Extension or a Client. The vectors ask that for Heads only |
 
 ## What this does not show
 

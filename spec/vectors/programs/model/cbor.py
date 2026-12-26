@@ -15,29 +15,33 @@ DEEPEST = 16
 
 def write(value):
     """The only encoding that a value has (section 1.2)."""
-    data = _encoded(value)
+    data = encoded(value)
     read_item(data)  # nobody hands out what a reader would refuse
     return data
 
 
-def _encoded(value):
+def encoded(value):
+    """The same without that check. The cases also make what is wrong on purpose. For that they have
+    values with a method of their own (cases/forged.py)."""
+    if hasattr(value, "encoded"):
+        return value.encoded()
     if value is None or isinstance(value, bool):
         return bytes(first for first, other in OTHERS.items() if other is value)
     if isinstance(value, int):
-        return _head(UNSIGNED, value) if value >= 0 else _head(NEGATIVE, -1 - value)
+        return head(UNSIGNED, value) if value >= 0 else head(NEGATIVE, -1 - value)
     if isinstance(value, bytes):
-        return _head(BYTES, len(value)) + value
+        return head(BYTES, len(value)) + value
     if isinstance(value, str):
-        return _head(TEXT, len(value.encode())) + value.encode()
+        return head(TEXT, len(value.encode())) + value.encode()
     if isinstance(value, list):
-        return _head(ARRAY, len(value)) + b"".join(map(_encoded, value))
+        return head(ARRAY, len(value)) + b"".join(map(encoded, value))
     if isinstance(value, dict):
-        entries = sorted((_encoded(key), _encoded(entry)) for key, entry in value.items())
-        return _head(MAP, len(value)) + b"".join(key + entry for key, entry in entries)
+        entries = sorted((encoded(key), encoded(entry)) for key, entry in value.items())
+        return head(MAP, len(value)) + b"".join(key + entry for key, entry in entries)
     raise TypeError(value)
 
 
-def _head(major, number):
+def head(major, number):
     """The first byte of an item and the bytes that extend it, in the shortest form."""
     if number < 24:
         return bytes([major << 5 | number])

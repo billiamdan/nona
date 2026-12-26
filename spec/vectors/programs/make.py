@@ -31,6 +31,9 @@ VECTORS = pathlib.Path(__file__).resolve().parents[1]
 # Every file and its module in the folder cases.
 FILES = {
     "00-encoding.txt": "encoding",
+    "01-signatures.txt": "signatures",
+    "01-credentials.txt": "credentials",
+    "01-making.txt": "making",
     "02-cryptography.txt": "cryptography",
     "02-coap.txt": "coap",
     "02-oscore.txt": "oscore",

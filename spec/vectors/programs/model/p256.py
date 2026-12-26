@@ -6,6 +6,8 @@ in 32 bytes, and a private key a number in 32 bytes. The published cases in case
 show that this is right.
 """
 
+import functools
+
 SIZE = 32
 PRIME = 2**256 - 2**224 + 2**192 + 2**96 - 1
 B = 0x5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B  # y^2 = x^3 - 3x + b
@@ -30,13 +32,20 @@ def add(a, b):
     return x, (slope * (a[0] - x) - a[1]) % PRIME
 
 
+@functools.lru_cache(maxsize=16)  # the cases need a few points again and again
+def doublings(point):
+    """The point times 1, 2, 4, 8 and so on, one for each bit of a number."""
+    points = [point]
+    while len(points) < 8 * SIZE:
+        points.append(add(points[-1], points[-1]))
+    return points
+
+
 def multiply(number, point):
     result = None
-    while number:
-        if number & 1:
-            result = add(result, point)
-        point = add(point, point)
-        number >>= 1
+    for place, multiple in enumerate(doublings(point)):
+        if number >> place & 1:
+            result = add(result, multiple)
     return result
 
 

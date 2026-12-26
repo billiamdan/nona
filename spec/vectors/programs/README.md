@@ -22,10 +22,11 @@ writes nothing. It compares every file with what its program makes, to the last 
 | [cases/](cases/) | One module for each file: what is asked, and what has to come out. Next to them are the parts that several of them use |
 | [model/](model/) | The rules of the chapters, one module for each subject. A comment such as `# 4` behind a refusal is the number of the check in the chapter's table |
 | [published/](published/README.md) | Test cases by other people, each with its source and its licence |
+| [check_cddl.py](check_cddl.py) | Makes no vectors. It asks the CDDL tool of the author of CDDL whether [01-credentials.cddl](../../01-credentials.cddl) allows what the model allows. Only this one needs something from elsewhere, so it runs by hand |
 
-The model is there to be read next to the chapter. It is slow, it takes its random numbers from whoever calls it, and nobody has looked at how long it takes for which key. It has AES, AES-CCM and P-256 of its own, because the standard library of Python has none of them. **None of this may ever protect anything.**
+The model is there to be read next to the chapter. It is slow, it takes its random numbers from whoever calls it, and nobody has looked at how long it takes for which key. It has AES, AES-CCM and P-256 of its own, and with P-256 the key exchange and the signatures, because the standard library of Python has none of them. **None of this may ever protect anything.**
 
-It has what the vectors ask about, and not every rule of the chapters. Among those that are missing are: what a node does if its library fails while it protects a challenge (section 2.6 of chapter 2), what it answers to a request with a wrong block (2.8), what it does with a critical option that it does not know (2.9), and the form of the request in which a Head asks for a handshake (3.9).
+It has what the vectors ask about, and not every rule of the chapters. Among those that are missing are: what a node stores of the credentials of Heads, and how a Head is withdrawn (sections 4.3 and 5 of chapter 1), what a node does if its library fails while it protects a challenge (section 2.6 of chapter 2), what it answers to a request with a wrong block (2.8), what it does with a critical option that it does not know (2.9), and the form of the request in which a Head asks for a handshake (3.9).
 
 ## How a case comes about
 
@@ -33,9 +34,9 @@ It has what the vectors ask about, and not every rule of the chapters. Among tho
 2. The model works out the answer from the rules.
 3. If the two differ, the program stops and shows both. One of them is wrong, and the chapter says which one.
 
-**What is stated is what a person can work out:** every refusal, every value and every accepted content, and in the stories every time, address, message ID and token, and the options of a datagram where they matter. In the stories about the handshake a `Witness` in [cases/handshake.py](cases/handshake.py) states the header and the options of each one.
+**What is stated is what a person can work out:** every refusal, every value and every accepted content, and in the stories every time, address, message ID and token, and the options of a datagram where they matter. In the stories about the handshake a `Witness` in [cases/handshake.py](cases/handshake.py) states the header and the options of each one. What a reader learns from an accepted credential is stated with the names of the key pairs in [cases/forged.py](cases/forged.py).
 
-**What comes from the model alone** are the bytes that a cipher, a hash or a key exchange makes, and often also what stands in front of them in the same message, such as its code and its OSCORE option. The published cases speak for these, and after that Rust and C have to come to the same bytes. And in 37 cases it is chance whether random bytes are a key, or whether a garbled message still has the right form. There the model decides alone, too.
+**What comes from the model alone** are the bytes that a cipher, a hash, a key exchange or a signature makes, and often also what stands in front of them in the same message, such as its code and its OSCORE option. The published cases speak for these, and after that Rust and C have to come to the same bytes. And in 37 cases it is chance whether random bytes are a key, or whether a garbled message still has the right form. There the model decides alone, too.
 
 **No answer of an implementation goes into a file.** Whoever fills in what one side says only tests the other side against it, and both can be wrong. Before the programs came here, the protected bytes of `02-transport.txt` and of two stories in `02-oscore.txt` came from the C side, and in 122 cases the whole answer. The model has worked out all of them since, and they were right.
 

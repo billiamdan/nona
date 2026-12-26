@@ -6,7 +6,7 @@
 >
 > **Note, 24 December 2026.** The crate `nona-peer` joined them, and `firmware/ports/posix` ([ADR-0033](0033-how-nona-uses-coap.md)). So did the crates `nona-edhoc` and `nona-handshake` ([ADR-0034](0034-how-nona-uses-edhoc.md)), and the folder `fuzz/`, a workspace of its own that nothing else needs ([ADR-0036](0036-a-fuzzer-for-both-sides.md)).
 >
-> **Note, 26 December 2026.** The folder `spec/vectors/programs` joined the layout, with the programs in Python that make the test vectors. With it came a sixth check, `python3 spec/vectors/programs/make.py --check`, and a CI job of its own ([ADR-0039](0039-the-programs-behind-the-test-vectors.md)).
+> **Note, 26 December 2026.** The crate `nona-credential` joined them ([ADR-0037](0037-how-nona-uses-credentials.md)). The folder `spec/vectors/programs` joined the layout, with the programs in Python that make the test vectors. With it came a sixth check, `python3 spec/vectors/programs/make.py --check`, and a CI job of its own ([ADR-0039](0039-the-programs-behind-the-test-vectors.md)).
 
 ## Context
 
