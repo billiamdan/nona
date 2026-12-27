@@ -59,6 +59,7 @@ Numbering restarted at 0001 on 12 December 2026. The records 0000 to 0023 of the
 | [0034](0034-how-nona-uses-edhoc.md) | Only the node begins a handshake, the old key goes last, and a Head stores no session | Proposed |
 | [0041](0041-how-a-node-is-asked.md) | Every request names the descriptor for which it was made, and a consequential command proves that it is new | Proposed |
 | [0042](0042-errors-and-the-version.md) | An error is a number, and a node states its version in its descriptor | Proposed |
+| [0043](0043-limits-of-the-session-profiles.md) | The IETF route holds, and both session profiles get limits from measurements, in place of the provisional ones in 0027 | Proposed |
 
 ## Adding a record
 

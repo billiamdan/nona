@@ -1,6 +1,6 @@
 # Roadmap
 
-**Status (26 December 2026):** the owner accepted the plan for the session layer; the rest is proposed. Phase 0 has begun. The order is lean: one thin end-to-end slice at a time, each phase ending in a demo that either works or does not. Nothing is installed or bought ahead of the phase that needs it. Phases 0 to 3 are planned in detail; later phases are outlines that will be sharpened when they come up.
+**Status (27 December 2026):** the owner accepted the plan for the session layer; the rest is proposed. Phase 0 has begun. The order is lean: one thin end-to-end slice at a time, each phase ending in a demo that either works or does not. Nothing is installed or bought ahead of the phase that needs it. Phases 0 to 3 are planned in detail; later phases are outlines that will be sharpened when they come up.
 
 ## Spikes
 
@@ -8,12 +8,12 @@ A spike is a short experiment that tests a choice the research could not confirm
 
 | Spike | Question | What it decides | Runs with |
 |---|---|---|---|
-| S1 | How long do P-256 and ML-KEM-768 take on the StickS3, and how much memory at the peak? Do lakers and libedhoc complete the pre-shared-key handshake with each other? Does the session layer fit? | The sizes and limits of both session profiles, and whether the IETF route holds or the Noise fallback is taken ([ADR-0027](decisions/0027-post-quantum-sessions.md)) | Phase 0 |
+| S1 | **Done on 27 December 2026.** How long do P-256 and ML-KEM-768 take on the StickS3, and how much memory at the peak? Do lakers and libedhoc complete the pre-shared-key handshake with each other? Does the session layer fit? | The IETF route holds, and limits for both session profiles are proposed ([ADR-0043](decisions/0043-limits-of-the-session-profiles.md)) | Phase 0 |
 | S2 | Retired. It asked whether a Rust core builds for the Xtensa chips. The firmware is C ([ADR-0015](decisions/0015-rust-head-c-firmware.md)), so the question no longer arises. | | |
 | S3 | Does a session hold through a gateway on ESP-NOW, with a fragmented message and a node that sleeps and resumes without a new handshake? What fits in a LoRa frame? | The link contract ([ADR-0009](decisions/0009-links.md)) | Phase 3 |
 | S4 | Can two Heads behind home routers reach each other directly, through a relay the owner hosts, and through an onion service, including when only the relay path works? | The carrier implementations ([ADR-0020](decisions/0020-inter-site-connectivity.md)) | Phase 7 |
 | S5 | What does a Cedar decision cost in process, and can its schema be generated from a real descriptor? | The policy engine ([ADR-0019](decisions/0019-policy-engine.md)) | Phase 5 |
-| S6 | In what state are the security fuses of each owned M5Stack board? Read only, nothing is burnt. | The plan for the hardened profile ([ADR-0022](decisions/0022-node-key-protection.md)) | Phase 1 |
+| S6 | In what state are the security fuses of each owned M5Stack board? Read only, nothing is burnt. Those of the StickS3 are as from the factory ([notes](../research_notes/Session%20layer%20on%20the%20ESP32-S3/measurements.md)), the Cardputer-Adv is left. | The plan for the hardened profile ([ADR-0022](decisions/0022-node-key-protection.md)) | Phase 1 |
 
 ## Building the session layer
 
@@ -21,7 +21,7 @@ The session layer is Nona's own code in Rust and in C ([ADR-0026](decisions/0026
 
 | Step | What is built | It is done when | Phase |
 |---|---|---|---|
-| 1 | Spike S1: measurements on the StickS3, and the test partners against each other. It runs beside the steps below; only step 7 waits for its numbers | Its three questions are answered | 0 |
+| 1 | Spike S1: measurements on the StickS3, and the test partners against each other | Its three questions are answered | 0 |
 | 2 | The interface to the borrowed cryptography, and the strict CBOR subset | Both sides get the same bytes from their ciphers, and accept and refuse the same CBOR | 0 |
 | 3 | OSCORE, with a key set by hand | It reproduces the vectors of RFC 8613, two other implementations understand it, and the replay state passes its model test and its proof, restarts included | 0 |
 | 4 | The CoAP subset over UDP | libcoap's tools can read a property and follow it | 0 |
@@ -31,8 +31,9 @@ The session layer is Nona's own code in Rust and in C ([ADR-0026](decisions/0026
 | 8 | A node meets a Head it does not know: full handshake with credentials | A node accepts a second Head of its realm and refuses a stranger | 6 |
 | 9 | Review by an outside specialist | Its findings are closed | Before 7 |
 
-**Where it stands (26 December 2026).**
+**Where it stands (27 December 2026).**
 
+- **Step 1 is done:** a node computes for 0.26 seconds in a handshake of `nona-0`, or for 0.12 with better settings, and for `nona-1` the parts add up to 0.01 more. On top of firmware with Wi-Fi, the core and its cryptography take 51 KB of flash. lakers and libedhoc complete the handshake with each other. The provisional limits are kept, counted on top of Wi-Fi and without the stack, and [ADR-0043](decisions/0043-limits-of-the-session-profiles.md) proposes better ones.
 - **Step 2 is done:** the encoding ([ADR-0029](decisions/0029-one-strict-encoding.md)) and the interface to the borrowed ciphers ([ADR-0030](decisions/0030-symmetric-cryptography.md)). Public keys joined that interface with step 5, and with them the check for hostile keys.
 - **Step 3 is done:** OSCORE reproduces the vectors of RFC 8613, aiocoap and libcoap understand it, and its state passes the model test and its proof, restarts included ([ADR-0031](decisions/0031-how-nona-uses-oscore.md), [ADR-0032](decisions/0032-proofs-of-the-protocol-code.md)).
 - **Step 4 is done:** libcoap's client reads and follows a property of a Nona node over UDP, and a Nona node does the same with libcoap's server, on both sides and with losses on the way ([ADR-0033](decisions/0033-how-nona-uses-coap.md)). The seven duties that the OSCORE library leaves to its caller are rules of the [specification](../spec/02-session.md#2-transport) now: one request at a time, the same bytes when something is repeated, a limit for challenges, patience for an answer, the value of a challenge in every request until one gets through, no harmful request twice, and an end to everything under a key that is replaced.
@@ -40,7 +41,7 @@ The session layer is Nona's own code in Rust and in C ([ADR-0026](decisions/0026
 - **Step 6 is next:** code size, stack and "no allocation" have to be measured in CI. It can wait until Phase 1, and Phase 0 goes on with its exit demo.
 - **The node interface and the descriptor are done** ([chapters 3](../spec/03-node-interface.md) [and 4](../spec/04-descriptor.md) of the specification, [ADR-0040](decisions/0040-how-a-node-describes-itself.md), [ADR-0041](decisions/0041-how-a-node-is-asked.md), [ADR-0042](decisions/0042-errors-and-the-version.md)). A node has a table of what it offers, writes its descriptor from that, and checks every request by it before a function of its board is called. A Head reads the descriptor, turns a typed request into a message, and an answer into values. The parts of chapter 0 that were missing are written as well. No program uses any of this yet: `nonad`, `nona` and the simulated node are next. Some duties are left to them. The two that are easy to get wrong are in section 1.3 of chapter 3: a Head begins anew with a node at the right moments, and a node asks until it gets an answer. [A test](../crates/nona-capability/tests/anew.rs) shows what goes wrong without them. The others are up to the Head: a wish is good for ten seconds (section 4.3), a Head stops after the third proof that a node does not accept (4.2), a node with another offer is set aside (chapter 4, section 5), and no text of a node gets to a model, nor to a terminal with its control characters (chapter 3, section 5.3).
 - **Credentials are done, too.** They are no step of the session layer, but Phase 0 needs them: [chapter 1](../spec/01-credentials.md) of the specification, on both sides ([ADR-0037](decisions/0037-how-nona-uses-credentials.md), [ADR-0038](decisions/0038-signatures-on-the-head.md)). A Head makes them, both sides check them, and the vectors of a third version agree. The second signature is prepared and not built. It needs ML-DSA-65 on both sides **before the first realm that is to last**, because a realm cannot get a second root key later.
-- **Waiting for the owner's go-ahead:** ESP-IDF, for step 1. CBMC and Kani were installed on 23 December 2026. The [quality bar](quality-bar.md) lists what is still missing for each part.
+- **Installed on the development machine:** CBMC and Kani since 23 December 2026, and ESP-IDF v6.1.1 since 27 December. The [quality bar](quality-bar.md) lists what is still missing for each part.
 
 ## Phase 0: a walking skeleton on the development machine
 
@@ -54,7 +55,7 @@ The session layer is Nona's own code in Rust and in C ([ADR-0026](decisions/0026
 
 **Exit demo:** `nona` reads a simulated temperature and toggles a simulated relay; the traffic on the loopback interface is unreadable; withdrawing the node's credential makes the next request fail; CI runs both implementations against the same vectors.
 
-**Needs:** the owner's go-ahead to install ESP-IDF, for S1. Nothing to buy.
+**Needs:** nothing to install and nothing to buy.
 
 ## Phase 1: the first real node
 
@@ -63,12 +64,12 @@ The session layer is Nona's own code in Rust and in C ([ADR-0026](decisions/0026
 - The ESP-IDF port and the `m5stack-sticks3` board: button, display, motion sensor, infrared, battery level.
 - Onboarding over the USB cable ([ADR-0021](decisions/0021-onboarding.md)).
 - The UDP link over Wi-Fi.
-- Spike S6 on both boards.
+- Spike S6 on the Cardputer-Adv. The StickS3 is done.
 - The quality bar for the session layer, step 6 above.
 
 **Exit demo:** a blank stick is admitted over the cable, then controlled over Wi-Fi from `nona`; a second laptop on the same network can neither read nor replay the traffic; a reset returns the stick to the unadmitted state.
 
-**Needs:** ESP-IDF installed. Nothing to buy. The realm of this phase is one for trying things out: it has a single root key and is thrown away. A realm that is to last needs the second one, with ML-DSA-65 on both sides ([ADR-0028](decisions/0028-two-signatures-on-long-lived-records.md)), and a home for the root key ([open question 1](open-questions.md#for-the-owner-to-decide)).
+**Needs:** nothing to buy. The realm of this phase is one for trying things out: it has a single root key and is thrown away. A realm that is to last needs the second one, with ML-DSA-65 on both sides ([ADR-0028](decisions/0028-two-signatures-on-long-lived-records.md)), and a home for the root key ([open question 1](open-questions.md#for-the-owner-to-decide)).
 
 ## Phase 2: autonomy and update
 

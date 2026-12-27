@@ -2,7 +2,7 @@
 
 Software for assembling a secure, lean and extendable smart environment. A few **Head** nodes run local AI, hold context and policy and hand out tasks. Many **Extension** nodes on cheap controllers operate sensors, actuators and radio channels. One **secure perimeter** spans them, and it is made of keys, not of networks: two households with their own networks can share one perimeter, or a scoped part of one.
 
-**Status (26 December 2026):** designed, and Phase 0 of the [roadmap](docs/roadmap.md) has begun. The first pieces exist, each specified once and written twice, in Rust and in C: one strict form of CBOR; OSCORE, which protects every message from end to end; CoAP over UDP, with which two nodes ask each other, answer, and follow what changes; EDHOC, the handshake in which two nodes make a fresh key out of one that they share; the signed credentials that say what a node is; and the descriptor in which a node says what it offers, with the requests that a Head makes from it. Nothing runs on a device yet. The [quality bar](docs/quality-bar.md) says how far each piece has been checked.
+**Status (27 December 2026):** designed, and Phase 0 of the [roadmap](docs/roadmap.md) has begun. The first pieces exist, each specified once and written twice, in Rust and in C: one strict form of CBOR; OSCORE, which protects every message from end to end; CoAP over UDP, with which two nodes ask each other, answer, and follow what changes; EDHOC, the handshake in which two nodes make a fresh key out of one that they share; the signed credentials that say what a node is; and the descriptor in which a node says what it offers, with the requests that a Head makes from it. There is no firmware for a device yet, but the C side has run on an ESP32-S3 to be [measured](docs/decisions/0043-limits-of-the-session-profiles.md). The [quality bar](docs/quality-bar.md) says how far each piece has been checked.
 
 ## Principles
 
@@ -20,7 +20,7 @@ Software for assembling a secure, lean and extendable smart environment. A few *
 | Layer | Choice | Status |
 |---|---|---|
 | Node interface | CoAP with Observe and block-wise transfer; CBOR payloads specified in CDDL | Accepted strategy |
-| Session | EDHOC handshake, OSCORE message protection, end to end between a node and its Head | Accepted strategy; a spike on the ESP32-S3 must confirm it |
+| Session | EDHOC handshake, OSCORE message protection, end to end between a node and its Head | Accepted strategy; a spike on the ESP32-S3 has shown that it fits |
 | Credentials | Signed CBOR claims (CWT, COSE) under a root key per household | Proposed |
 | Links | Wi-Fi and IP first; ESP-NOW or Bluetooth, LoRa, serial, RS-485 and CAN behind one link contract; gateways relay what they cannot read | Accepted set |
 | Capabilities | One compact descriptor per node (properties, actions, events) without any text in it, compiled by the Head into model tools, policy schema and rule vocabulary | Proposed |
@@ -36,7 +36,7 @@ Software for assembling a secure, lean and extendable smart environment. A few *
 |---|---|
 | [spec/](spec/README.md) | The protocol specification and its test vectors: the contract between the implementations. With them are the [programs](spec/vectors/programs/README.md) that make the vectors |
 | [crates/](crates/) | The Rust workspace: `nona-cbor` (the encoding), `nona-coap` (messages), `nona-crypto` (the borrowed cryptography), `nona-oscore` (the protection of messages), `nona-peer` (the conversation with another node), `nona-edhoc` and `nona-handshake` (how two nodes come to a key), `nona-credential` (signed records and what a node is), `nona-capability` (what a node offers, and how a Head asks for it), `nona-proto` (wire types), `nona-head` (the daemon `nonad`), `nona-cli` (the tool `nona`) |
-| [firmware/](firmware/README.md) | The C firmware: portable `core`, platform `ports`, `boards` |
+| [firmware/](firmware/README.md) | The C firmware: portable `core`, platform `ports`, `boards`, and `measure`, a program that measures the core on a chip |
 | [fuzz/](fuzz/run.py) | A fuzzer that gives the same input to both sides. No part of what a node runs |
 | [docs/](docs/) | Brief, architecture, threat model, roadmap, decision records, open questions |
 | [reports/](reports/), [research_notes/](research_notes/README.md) | The research behind the decisions |

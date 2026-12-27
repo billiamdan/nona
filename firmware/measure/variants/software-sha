@@ -1,0 +1,2 @@
+# SHA-256 by the processor.
+CONFIG_MBEDTLS_HARDWARE_SHA=n

@@ -2,6 +2,8 @@
 
 **Status:** Proposed · **Date:** 2026-12-12 · **Decided by:** proposed by the assistant from the research; awaits the owner's review
 
+> **Note, 27 December 2026.** ESP-IDF v6.1.1 is installed, and spike S1 has run the core on an ESP32-S3 without a change. Its cryptography is reached through the PSA interface, as this record hoped ([ADR-0043](0043-limits-of-the-session-profiles.md)).
+
 ## Context
 
 An Extension is not tied to one hardware architecture, and work starts on ESP32 boards from M5Stack. The firmware decision is easier once the node's protocol logic is treated as a library and not as a firmware: session, credentials, descriptor, lease, rule interpreter and link contract are portable code, and a firmware is whatever hosts that library on a given chip.

@@ -2,6 +2,8 @@
 
 **Status:** Accepted (the libraries), Proposed (the interface and the upkeep) · **Date:** 2026-12-23 · **Decided by:** the owner ("Add them"), on a proposal by the assistant
 
+> **Note, 27 December 2026.** Spike S1 has measured the cipher and the hash on an ESP32-S3 ([ADR-0043](0043-limits-of-the-session-profiles.md)). To protect a short message takes about a quarter of a millisecond there. Before a node gets a real key, it has to be clear that AES takes the same time for every key on its chip ([open question 64](../open-questions.md#to-find-out)).
+
 This fills in one row of [ADR-0026](0026-own-protocol-libraries.md), which borrows every cryptographic primitive and left the Rust library open. The libraries for P-256, ML-KEM and signatures are still to be chosen in spike S1.
 
 ## Context

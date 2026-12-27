@@ -1,0 +1,18 @@
+# The conditions of the measurement. What is not named here is as ESP-IDF comes.
+
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
+
+# The fastest clock, and one core, so that nothing else runs beside the measurement.
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_FREERTOS_UNICORE=y
+
+# For size. ESP-IDF does that by itself only for Mbed TLS, and builds the rest for debugging.
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+
+# The program itself: ML-KEM with its arrays on the stack, and long calculations without a pause.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=40960
+CONFIG_ESP_TASK_WDT_EN=n
+CONFIG_ESP_INT_WDT=n
