@@ -19,6 +19,7 @@ doctest = false
 
 [dependencies]
 libfuzzer-sys = "=0.4.13"
+nona-capability = { path = "../crates/nona-capability" }
 nona-cbor = { path = "../crates/nona-cbor" }
 nona-coap = { path = "../crates/nona-coap" }
 nona-credential = { path = "../crates/nona-credential" }
@@ -27,7 +28,14 @@ nona-edhoc = { path = "../crates/nona-edhoc" }
 nona-handshake = { path = "../crates/nona-handshake" }
 nona-oscore = { path = "../crates/nona-oscore" }
 nona-peer = { path = "../crates/nona-peer" }
+nona-proto = { path = "../crates/nona-proto" }
 nona-testkit = { path = "../crates/nona-testkit" }
+
+[[bin]]
+name = "capabilities"
+path = "targets/capabilities.rs"
+test = false
+doc = false
 
 [[bin]]
 name = "credentials"

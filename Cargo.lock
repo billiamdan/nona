@@ -269,6 +269,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
+name = "nona-capability"
+version = "0.0.0"
+dependencies = [
+ "nona-cbor",
+ "nona-coap",
+ "nona-crypto",
+ "nona-proto",
+ "nona-testkit",
+]
+
+[[package]]
 name = "nona-cbor"
 version = "0.0.0"
 dependencies = [

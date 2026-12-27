@@ -22,11 +22,11 @@ writes nothing. It compares every file with what its program makes, to the last 
 | [cases/](cases/) | One module for each file: what is asked, and what has to come out. Next to them are the parts that several of them use |
 | [model/](model/) | The rules of the chapters, one module for each subject. A comment such as `# 4` behind a refusal is the number of the check in the chapter's table |
 | [published/](published/README.md) | Test cases by other people, each with its source and its licence |
-| [check_cddl.py](check_cddl.py) | Makes no vectors. It asks the CDDL tool of the author of CDDL whether [01-credentials.cddl](../../01-credentials.cddl) allows what the model allows. Only this one needs something from elsewhere, so it runs by hand |
+| [check_cddl.py](check_cddl.py) | Makes no vectors. It asks the CDDL tool of the author of CDDL whether the CDDL files of chapters 1, 3 and 4 allow what the model allows. Only this one needs something from elsewhere, so it runs by hand |
 
 The model is there to be read next to the chapter. It is slow, it takes its random numbers from whoever calls it, and nobody has looked at how long it takes for which key. It has AES, AES-CCM and P-256 of its own, and with P-256 the key exchange and the signatures, because the standard library of Python has none of them. **None of this may ever protect anything.**
 
-It has what the vectors ask about, and not every rule of the chapters. Among those that are missing are: what a node stores of the credentials of Heads, and how a Head is withdrawn (sections 4.3 and 5 of chapter 1), what a node does if its library fails while it protects a challenge (section 2.6 of chapter 2), what it answers to a request with a wrong block (2.8), what it does with a critical option that it does not know (2.9), and the form of the request in which a Head asks for a handshake (3.9).
+It has what the vectors ask about, and not every rule of the chapters. Among those that are missing are: what a node stores of the credentials of Heads, and how a Head is withdrawn (sections 4.3 and 5 of chapter 1), what a node does if its library fails while it protects a challenge (section 2.6 of chapter 2), what it answers to a request with a wrong Block1 option (2.8), the form of the request in which a Head asks for a handshake (3.9), and when a Head begins anew with a node (section 1.3 of chapter 3).
 
 ## How a case comes about
 

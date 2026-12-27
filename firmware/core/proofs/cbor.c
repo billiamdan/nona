@@ -85,7 +85,7 @@ nona_cbor_status model_read_head(const uint8_t *data, size_t size, size_t *at,
 void step_is_utf8(void)
 {
     const nona_bytes text = any_bytes();
-    if (is_utf8(text.data, text.size)) {
+    if (nona_cbor_is_text((const char *)text.data, text.size)) {
         REACHED("a text");
     }
 }

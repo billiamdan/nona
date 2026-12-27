@@ -49,6 +49,8 @@ mod read;
 mod write;
 
 #[cfg(kani)]
-pub use read::proofs::{any_item, any_next, any_sequence, entries_of, item_of, items_of};
+pub use read::proofs::{
+    any_item, any_next, any_sequence, entries_of, item_of, items_of, next_byte,
+};
 pub use read::{Entries, Item, Items, MAX_LEVELS, Refusal, Value};
 pub use write::{WriteError, Writer};

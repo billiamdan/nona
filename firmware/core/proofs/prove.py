@@ -129,6 +129,20 @@ def about_an_exchange(name: str, more_turns: str = "", solver: str = "minisat2")
     )
 
 
+def about_a_node(name: str, solver: str = "cadical") -> Step:
+    """One call of a node that is asked something, or that has something to report."""
+    of_coap = ("find", "unknown_critical")
+    return Step(
+        name,
+        models=(
+            *("path_of", "number_in", "read_command", "finish_with", "give_descriptor", "time_since"),
+            *(f"nona_coap_{f}" for f in of_coap),
+        ),
+        other_turns="is_new.0:9,demand_proof.0:9",
+        solver=solver,
+    )
+
+
 def about_places(name: str, more_turns: str) -> Step:
     """A part of a node that looks at all six places at which its Head may be."""
     return Step(
@@ -406,6 +420,62 @@ PROOFS = (
                 changes="keys, item, is_one_the_same, items_left",
                 shrinks="keys.size",
                 names={"keys": "keys", "item": "1::item"},
+            ),
+        },
+    ),
+    Proof(
+        name="descriptor",
+        turns=5,
+        steps=(
+            Step("is_data"),
+            Step("look_at"),
+            Step("is_capability"),
+            Step("is_table", models=("is_capability",)),
+            Step("is_right_table", models=("is_capability",)),
+            Step("put_capability"),
+            Step("write", models=("is_table", "put_capability")),
+        ),
+    ),
+    Proof(
+        name="node",
+        sources=("src/coap.c", "src/reason.c", "src/block.c"),
+        turns=5,
+        steps=(
+            Step("start", other_turns="nona_crypto_digest.0:33"),
+            about_a_node("serve_get", solver="minisat2"),
+            about_a_node("serve_command"),
+            about_a_node("poll", solver="minisat2"),
+            about_a_node("report"),
+            about_a_node("happened"),
+            about_a_node("report_at"),
+            about_a_node("unfollow"),
+            Step("is_allowed"),
+            Step("time_since"),
+            Step("read_command", other_turns="count_items.0:6"),
+            Step("finish_with"),
+            Step("path_of", models=("nona_coap_next",), loops=True),
+            Step("number_in"),
+            Step("shortest"),
+            about_a_node("proof"),
+            Step(
+                "give_descriptor",
+                models=("nona_coap_find", "nona_block_read", "nona_block_cut"),
+                other_turns="nona_block_write.0:8",
+            ),
+        ),
+        loops={
+            "path_of.0": Loop(
+                always=(
+                    "path.count == (found.count < 3 ? found.count : 3)",
+                    "(found.count < 1 || (path.segments[0].data == found.segments[0].data"
+                    " && path.segments[0].size == found.segments[0].size))",
+                    "(found.count < 2 || (path.segments[1].data == found.segments[1].data"
+                    " && path.segments[1].size == found.segments[1].size))",
+                    *is_the_end_of("options.left"),
+                ),
+                changes="options, option, path, found",
+                shrinks="options.left.size",
+                names={"options": "options", "option": "1::option", "path": "1::path"},
             ),
         },
     ),

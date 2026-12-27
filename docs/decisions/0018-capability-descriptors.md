@@ -2,6 +2,8 @@
 
 **Status:** Proposed · **Date:** 2026-12-12 · **Decided by:** proposed by the assistant from the research; awaits the owner's review
 
+> **Note, 26 December 2026.** [ADR-0040](0040-how-a-node-describes-itself.md) says how the descriptor is built, and amends this record: a node is set aside only if its offer has changed. Other firmware with the same offer needs no approval. The owner decided that.
+
 ## Context
 
 Self-description is the best-proven idea in the field. Zigbee2MQTT describes thousands of devices through one document each, and Home Assistant's discovery format is emitted by dozens of tools. The earlier Nona design already relied on it, and that decision carries over.

@@ -461,6 +461,7 @@ void forget_nodes(void)
     memset(bodies, 0, sizeof bodies);
     forget_peers();
     forget_edhoc();
+    forget_offerings();
     forget_handshakes();
 }
 
@@ -1002,8 +1003,9 @@ void answer(const char *text, struct text *answer)
             text_add(answer, name_of_bad_block(status));
         }
     } else if (line.count >= 2 &&
-               (answer_credential(&line, answer) || answer_handshake(&line, answer) ||
-                answer_edhoc(&line, answer) || answer_transport(&line, answer))) {
+               (answer_credential(&line, answer) || answer_offering(&line, answer) ||
+                answer_handshake(&line, answer) || answer_edhoc(&line, answer) ||
+                answer_transport(&line, answer))) {
         /* It is done. */
     } else if (strcmp(command, "context") == 0 && line.count == 8) {
         answer_context(&line, answer);

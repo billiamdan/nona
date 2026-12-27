@@ -1,0 +1,29 @@
+; SPDX-License-Identifier: CC-BY-4.0
+;
+; Chapter 3: the payloads of the node interface (RFC 8610). Each is one item in the
+; strict form of chapter 0. Which values can stand there, and how many, says the
+; descriptor of the node (chapter 4).
+
+; Section 2.2. A command: the values that a property gets, or the arguments of an
+; action. An action without arguments has no payload.
+command = [1*4 value]
+
+; What a property says, or the results of an action. An action without results has no
+; payload in its answer. null: the node has no value there at the moment.
+answer = [1*4 (value / null)]
+
+; Section 2.3. How often the event has happened since the node was started, how many
+; seconds ago the last one was, and what it had to say.
+event-state = [0] / [
+  count: 1..9223372036854775807,
+  seconds: 0..9223372036854775807,
+  *4 (value / null),
+]
+
+value = bool / int64 / tstr / bstr
+
+; Section 2.5. Why a node does not do what it was asked: a number from the table in
+; chapter 0, section 2.
+reason = 1..65535
+
+int64 = -9223372036854775808 .. 9223372036854775807

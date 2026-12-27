@@ -15,11 +15,11 @@ set(CMAKE_C_EXTENSIONS OFF)
 option(NONA_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" ON)
 option(NONA_FUZZ "Let a fuzzer see which parts of the core it reaches (fuzz/run.py)" OFF)
 
-# src/credential.c, src/edhoc.c, src/oscore.c and src/record.c need the functions that
-# nona/crypto.h asks a port for.
+# src/credential.c, src/edhoc.c, src/node.c, src/oscore.c and src/record.c need the functions
+# that nona/crypto.h asks a port for.
 add_library(nona_core STATIC
-  src/block.c src/cbor.c src/coap.c src/credential.c src/crypto.c src/edhoc.c src/handshake.c
-  src/nona.c src/oscore.c src/peer.c src/record.c)
+  src/block.c src/cbor.c src/coap.c src/credential.c src/crypto.c src/descriptor.c src/edhoc.c
+  src/handshake.c src/node.c src/nona.c src/oscore.c src/peer.c src/reason.c src/record.c)
 target_include_directories(nona_core PUBLIC include)
 target_compile_options(nona_core PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wimplicit-fallthrough -Werror)
 
@@ -102,6 +102,10 @@ if(BUILD_TESTING)
   endforeach()
   target_link_libraries(test_credential PRIVATE tfpsacrypto)
   add_test(NAME credential COMMAND test_credential ${vectors}/01-credentials.txt)
+  nona_test_program(test_node
+    tests/test_node.c tests/failing.c tests/line.c tests/support.c ${behind})
+  target_link_libraries(test_node PRIVATE tfpsacrypto)
+  add_test(NAME node COMMAND test_node ${vectors}/04-descriptors.txt)
 
   # And once more, over functions in the place of the library's own, which can fail.
   add_library(nona_port_psa_above OBJECT ../ports/psa/crypto.c)
@@ -116,7 +120,8 @@ if(BUILD_TESTING)
   add_test(NAME port_failures COMMAND test_port_failures)
 
   set(answer tests/answer.c tests/answer_credential.c tests/answer_edhoc.c
-    tests/answer_handshake.c tests/line.c tests/support.c ../ports/psa/test_import_key.c)
+    tests/answer_handshake.c tests/answer_offering.c tests/line.c tests/read_table.c tests/support.c
+    ../ports/psa/test_import_key.c)
   nona_session_test_program(test_session_vectors tests/test_session_vectors.c ${answer})
   target_include_directories(test_session_vectors PRIVATE tests)
   foreach(name signatures credentials)
@@ -125,6 +130,8 @@ if(BUILD_TESTING)
   foreach(name cryptography coap oscore datagrams blocks transport edhoc handshake)
     add_test(NAME ${name}_vectors COMMAND test_session_vectors ${vectors}/02-${name}.txt)
   endforeach()
+  add_test(NAME node_vectors COMMAND test_session_vectors ${vectors}/03-node.txt)
+  add_test(NAME descriptors_vectors COMMAND test_session_vectors ${vectors}/04-descriptors.txt)
 
   # The same answers for fuzz/run.py, which asks in the same process.
   add_library(nona_answers STATIC EXCLUDE_FROM_ALL ${answer} tests/cbor_support.c)

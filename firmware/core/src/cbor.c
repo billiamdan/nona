@@ -182,6 +182,11 @@ static bool is_utf8(const uint8_t *text, size_t size)
     return true;
 }
 
+bool nona_cbor_is_text(const char *text, size_t size)
+{
+    return is_utf8((const uint8_t *)text, size);
+}
+
 /* Whether the bytes of key b come after those of key a. */
 static bool is_after(const uint8_t *a, size_t a_size, const uint8_t *b, size_t b_size)
 {

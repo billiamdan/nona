@@ -1,8 +1,10 @@
 # ADR-0003: Node roles and vocabulary: Head, Extension, Client, realm, site, perimeter
 
-**Status:** Accepted (Head, Extension, secure perimeter, and the nine terms in the note) · Proposed (the other nine) · **Date:** 2026-12-12, the nine terms accepted 2026-12-26 · **Decided by:** the owner: Head, Extension and secure perimeter in the restart request, and the nine terms before the chapter on credentials was written. The assistant has proposed them and the other nine
+**Status:** Accepted (Head, Extension, secure perimeter, and the eleven terms in the notes) · Proposed (the other seven) · **Date:** 2026-12-12, the eleven terms accepted 2026-12-26 · **Decided by:** the owner: Head, Extension and secure perimeter in the restart request, and eleven terms before the chapters that need them were written. The assistant has proposed these and the other seven
 
 > **Note, 26 December 2026.** The owner was shown realm, site, Client, credential, epoch, tag, grant, carrier and gate with one line for each, and decided to keep them all. That answers open question 11 for these. They are in the [specification](../../spec/01-credentials.md) and in the code from now on. Capability, descriptor, home Head, lease, rule table, link, gateway, bridge and egress gate were not shown, and are still proposed.
+
+> **Another note, 26 December 2026.** Before the chapters on the node interface and the descriptor were written, the owner was asked about capability and descriptor, and decided to keep both. Property, action and event are the words of SDF (RFC 9880) for the three kinds of capability ([ADR-0040](0040-how-a-node-describes-itself.md)).
 
 ## Context
 

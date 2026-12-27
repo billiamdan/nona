@@ -42,6 +42,9 @@ FILES = {
     "02-transport.txt": "transport",
     "02-edhoc.txt": "edhoc",
     "02-handshake.txt": "handshake",
+    "03-node.txt": "node",
+    "03-head.txt": "head",
+    "04-descriptors.txt": "descriptors",
 }
 
 # What else belongs in the folder of the vectors.

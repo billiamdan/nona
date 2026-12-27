@@ -1,6 +1,6 @@
 # Boards
 
-One folder per board: its pin map, the drivers for what is soldered on it, and the capability descriptor the node announces ([ADR-0018](../../docs/decisions/0018-capability-descriptors.md)). A board folder picks a port; it holds no protocol logic.
+One folder per board: its pin map, the drivers for what is soldered on it, the table of what it offers ([nona/descriptor.h](../core/include/nona/descriptor.h), [ADR-0040](../../docs/decisions/0040-how-a-node-describes-itself.md)), and three functions that read a value, write one and do an action ([nona/node.h](../core/include/nona/node.h)). A board folder picks a port; it holds no protocol logic.
 
 | Board | Chip | What makes it useful first | Arrives in |
 |---|---|---|---|

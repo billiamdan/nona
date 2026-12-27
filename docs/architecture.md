@@ -1,6 +1,6 @@
 # Architecture
 
-**Status (26 December 2026):** a first design. The session layer up to the handshake with a shared key is built, and so are the credentials. Nothing else is. Statements that rest on the owner's decisions are settled. Statements marked *proposed* are recommendations under review, and the spikes in the [roadmap](roadmap.md) test the risky ones. Section 22 says which is which. The reasoning is in the [decision records](decisions/README.md).
+**Status (26 December 2026):** a first design. The session layer up to the handshake with a shared key is built, and so are the credentials, the descriptor and the interface of a node. No program uses them yet, and nothing else is built. Statements that rest on the owner's decisions are settled. Statements marked *proposed* are recommendations under review, and the spikes in the [roadmap](roadmap.md) test the risky ones. Section 22 says which is which. The reasoning is in the [decision records](decisions/README.md).
 
 ## 1. The idea
 
@@ -8,7 +8,7 @@ Nona's perimeter is made of keys, not of networks. Every node holds its own key 
 
 ## 2. Vocabulary
 
-"Head", "Extension" and "secure perimeter" are the owner's own terms. The owner has also accepted realm, site, Client, credential, epoch, tag, grant, carrier and gate. The others are proposed ([ADR-0003](decisions/0003-node-roles-and-vocabulary.md)).
+"Head", "Extension" and "secure perimeter" are the owner's own terms. The owner has also accepted realm, site, Client, credential, epoch, tag, grant, carrier, gate, capability and descriptor. The others are proposed ([ADR-0003](decisions/0003-node-roles-and-vocabulary.md)).
 
 | Term | Meaning |
 |---|---|
@@ -77,8 +77,8 @@ The owner chose IETF building blocks with a thin Nona layer on top ([ADR-0014](d
 
 | Layer | Standard | What Nona adds |
 |---|---|---|
-| Capability model | The vocabulary of SDF (RFC 9880): properties, actions, events | The descriptor: one compact CBOR record per node, with a risk tier on every action |
-| Node interface | CoAP (RFC 7252), Observe (RFC 7641), block-wise transfer (RFC 7959) | A fixed set of resources: descriptor, properties, actions, events, lease, rules, update |
+| Capability model | The vocabulary of SDF (RFC 9880): properties, actions, events | The descriptor: one compact CBOR record per node without any text in it, with a risk tier on every command ([ADR-0040](decisions/0040-how-a-node-describes-itself.md), *proposed* for the most part) |
+| Node interface | CoAP (RFC 7252), Observe (RFC 7641), block-wise transfer (RFC 7959), Echo (RFC 9175) | A fixed set of resources: descriptor, capabilities, lease, rules, update. Every request to a capability names the descriptor for which it was made ([ADR-0041](decisions/0041-how-a-node-is-asked.md), *proposed*) |
 | Payloads | CBOR (RFC 8949), specified in CDDL (RFC 8610) | One strict form of it, which every reader enforces ([ADR-0029](decisions/0029-one-strict-encoding.md), *proposed*), and the message schemas |
 | Message protection | OSCORE (RFC 8613) | A profile: the algorithms, rising numbers, and what a node does after a restart ([ADR-0031](decisions/0031-how-nona-uses-oscore.md), *proposed*) |
 | Key establishment | EDHOC (RFC 9528) with its pre-shared-key method (a finished draft), over CoAP as in the RFC's Appendix A.2 | Two profiles: method, cipher suite, credential type. When a node begins, how the shared key is replaced, and how a Head calls its nodes ([ADR-0034](decisions/0034-how-nona-uses-edhoc.md), *proposed*) |
@@ -135,7 +135,7 @@ A session is an OSCORE security context between an Extension and its home Head, 
 - **The session ends at the Head.** A gateway in between relays ciphertext. OSCORE is built to pass through intermediaries.
 - **A session outlives sleep and a loss of power.** Its key is in flash, and with it a number above all that the node has used. So the node goes on from there without a new handshake. It has forgotten which requests it has carried out, and acts on nothing until the other side has proved that a request is new. That costs one extra round trip, two writes to the flash, and one more for each Head whose credential it has stored ([ADR-0031](decisions/0031-how-nona-uses-oscore.md), [ADR-0034](decisions/0034-how-nona-uses-edhoc.md) and [ADR-0037](decisions/0037-how-nona-uses-credentials.md), *proposed*). It has also forgotten whatever else is not in the flash, such as whether it doubted its session and how long it wanted to wait before the next handshake. A battery node will have to keep more than that through a deep sleep, and how is an [open question](open-questions.md#to-find-out) for Phase 3. The keys that are in use are in the memory of the cryptographic library, which does not survive.
 - **One request at a time.** Each node waits for the answer to its request before it sends the next one, so the other one has to remember a single request and a single answer. A message that is lost goes out again, the same byte for byte, and five times in all at most. An application can give up a request when something else is more urgent. Both can ask at the same time ([ADR-0033](decisions/0033-how-nona-uses-coap.md), *proposed*).
-- **Whoever follows a value gets its latest state, not every state in between.** When nothing comes for longer than the last state holds, the follow is over, and whoever still wants it asks again. A restart of the other node, a lost message and a forged end of a follow all come down to that.
+- **Whoever follows a value gets its latest state, not every state in between.** When nothing comes for longer than the last state holds, the follow is over, and whoever still wants it asks again. A restart of the other node, a lost message and a forged end of a follow all come down to that. In most cases a Head need not wait so long: a node that may have lost its followers asks its Head something, and then the Head follows everything anew ([ADR-0041](decisions/0041-how-a-node-is-asked.md), *proposed*).
 - **A Head has one conversation with each node,** and each has a key of its own. What outside the protection tells them apart is the name that the Head has in each of them: a request from there states its sender, and an answer brings back a token that begins with that name.
 - **It starts from a key that only the two share,** created at onboarding and replaced after every handshake. The Head keeps the old one until the node has shown that it has the new one, so a loss of power at any moment leaves them with a key in common. One stolen node exposes its own pair and nothing else. A node meets a further Head through a full handshake with credentials ([ADR-0027](decisions/0027-post-quantum-sessions.md)). Its home Head does not introduce it by making the first key of the two, because then it would know that key ([ADR-0037](decisions/0037-how-nona-uses-credentials.md)).
 - **What a node may do is not part of the handshake.** The realm credential crosses the link at onboarding, and may change later. Both sides put only who they are into a handshake with a shared key: a small credential with the name of the node, which follows from its key, and that of the first shared key. It is never sent. A shared key is worth no more than the credentials behind it: when one of them is withdrawn or ends, so does the session.
@@ -158,19 +158,27 @@ A gateway is a node with a relay capability. It forwards frames between its link
 
 ## 10. What a node offers
 
-An Extension describes itself in one CBOR record, the descriptor: its properties (readable, writable, observable values), actions (things it can do, with typed and ranged arguments and a risk tier) and events, plus facts about the instance (board, firmware hash, links, sleep pattern). The Head compiles each descriptor into four things: tools for a model, the schema the gate checks requests against, the vocabulary of that node's rule table, and the controls in the app. The hash of a descriptor is pinned when the node is admitted. A node that later presents a different descriptor is set aside until the owner approves it.
+An Extension describes itself in one CBOR record, the descriptor ([chapter 4](../spec/04-descriptor.md), [ADR-0040](decisions/0040-how-a-node-describes-itself.md)): its properties (values that can be read, written or followed), actions (things it can do, with typed and ranged arguments) and events, each with a number, and a risk tier for every command. To that come facts about the node: the board, the digest of its firmware, its links, and how long it sleeps. What something is, a temperature or a switch, is a number from a table in the specification. The Head compiles each descriptor into four things: tools for a model, the schema the gate checks requests against, the vocabulary of that node's rule table, and the controls in the app.
 
-A node exposes a small, fixed set of CoAP resources. The exact paths belong to the specification; the shape is:
+The Head stores the descriptor when the node is admitted. If a node later shows another one, it depends on what is different. If it is only the digest of the firmware, the Head notes that and goes on. The owner decided this, because a node only claims which firmware it runs. If anything else is different, the node is set aside until the owner approves it, or until it shows the old one again.
+
+A node exposes a small, fixed set of CoAP resources. The first four are specified in [chapter 3](../spec/03-node-interface.md); the others come with their chapters:
 
 | Resource | Methods | Purpose |
 |---|---|---|
 | Descriptor | GET | The node's capabilities |
-| Property | GET, PUT, Observe | Read, write or follow one value |
+| Property | GET, PUT, Observe | Read, write or follow what belongs to one property |
 | Action | POST | Invoke one action with arguments |
-| Events | Observe | The node's event stream |
+| Event | GET, Observe | How often one event has happened, how long ago the last one was, and what it had to say |
 | Lease | GET, PUT | Read or renew the home Head's lease |
 | Rules | GET, PUT | Read or replace the rule table |
 | Update | PUT with block-wise transfer | Receive a firmware image and its manifest |
+
+- **Every request to a capability names the descriptor for which it was made,** with the beginning of its hash in the path. So capability 3 of the old firmware is never taken for capability 3 of the new one.
+- **A consequential command proves that it is new.** The node gives out a value, the Head brings it back, and after ten seconds it is worthless. So nobody can hold back "unlock" on its way from the Head to the node and deliver it at night. That costs one more way there and back. A light goes without it.
+- **What nobody wants any more is not done.** A Head sends a command only within ten seconds after somebody has wanted it, and acts by itself only on a press of a button that is younger than that.
+- **The node decides when it reports,** with three numbers from its descriptor: a pause between two reports, a time after which there is one in any case, and a step below which a change does not count.
+- **Both ends check every value by the descriptor.** An error is a number from a table, never text ([ADR-0042](decisions/0042-errors-and-the-version.md)).
 
 A model never sees text that a node wrote. The Head generates tool names and descriptions from the descriptor's typed fields and from names the owner gave.
 
@@ -195,7 +203,7 @@ Every request to a node passes one gate, whoever makes it: a person through a Cl
 
 - **A model is one more principal, with the narrowest rights.** It runs as a separate process and holds no key. Its only output is a typed request built from the descriptors.
 - **Confirmation comes from a person, on a separate channel.** The gate asks an authenticated Client and shows what will happen in words the Head generated. A model cannot assert its own approval.
-- **Every action carries a risk tier.** The proposed default: a model may read and may do routine things, needs confirmation for consequential things, and can never do critical ones.
+- **Every command carries a risk tier,** which the descriptor of the node states. A policy can be stricter than that. The proposed default: a model may read and may do routine things, needs confirmation for consequential things, and can never do critical ones.
 - **What a model writes for later is a proposal with its origin attached.** It never widens a permission.
 
 ## 14. Egress
@@ -257,7 +265,7 @@ The same core, built for a development machine with the POSIX port, is the simul
 1. The person's Client authenticates to a Head with its credential and sends the request.
 2. The gate evaluates it: this person, this action, this node. Permit.
 3. If this Head is the node's home, it sends the action over the session. If not, it passes the request to the home Head, whose gate decides again.
-4. The node checks that the session is valid and the lease is current, acts, and replies. A change of state reaches observers.
+4. The node checks that the session is valid, the lease is current and the request was made for its present descriptor, acts, and replies. A change of state reaches observers.
 5. The Head records the request, the decision and the outcome in the event log.
 
 **A model proposes.**
@@ -315,8 +323,8 @@ The same core, built for a development machine with the POSIX port, is the simul
 
 ## 22. What is settled and what is proposed
 
-**Settled by the owner:** the node roles; twelve terms of the vocabulary; one root per household with grants between households; one home Head per Extension; local rules first; the AI proposes and policy decides; the four attackers in scope; the set of links; control and files before media; the four kinds of egress; Zigbee as the first bought-device family; a permissive licence; IETF building blocks with a thin Nona layer; Nona's own protocol libraries over borrowed cryptography; the session profiles `nona-0` and `nona-1`; the full handshake with credentials, and no introduction, between a node and a further Head; two signatures on long-lived records; a Rust Head and C firmware; the three carriers; a command-line tool, then a web app.
+**Settled by the owner:** the node roles; fourteen terms of the vocabulary; that a node is set aside only if its offer has changed, and not because of other firmware; that a node cannot describe a microphone or a camera until live media are designed; one root per household with grants between households; one home Head per Extension; local rules first; the AI proposes and policy decides; the four attackers in scope; the set of links; control and files before media; the four kinds of egress; Zigbee as the first bought-device family; a permissive licence; IETF building blocks with a thin Nona layer; Nona's own protocol libraries over borrowed cryptography; the session profiles `nona-0` and `nona-1`; the full handshake with credentials, and no introduction, between a node and a further Head; two signatures on long-lived records; a Rust Head and C firmware; the three carriers; a command-line tool, then a web app.
 
-**Proposed, awaiting review:** the other nine terms of the vocabulary; the strict form of CBOR; how Nona uses OSCORE, CoAP and EDHOC; the credential format and the epoch scheme; the mechanics of leases, rule tables, grants and onboarding; the descriptor's shape; Cedar as the policy engine; the risk tiers and their defaults; ESP-IDF and Zephyr as hosts; the key-protection profiles; the update flow; the repository layout.
+**Proposed, awaiting review:** the other seven terms of the vocabulary; the strict form of CBOR; how Nona uses OSCORE, CoAP and EDHOC; the credential format and the epoch scheme; the mechanics of leases, rule tables, grants and onboarding; the descriptor's shape and the interface of a node; Cedar as the policy engine; the risk tiers and their defaults; ESP-IDF and Zephyr as hosts; the key-protection profiles; the update flow; the repository layout.
 
 **Still to be tested:** what a classical and a post-quantum handshake cost on an ESP32-S3 in time and memory (spike S1); a session through a gateway with fragmentation and sleep (S3); the carriers behind real home routers (S4); Cedar's cost in process (S5); the fuse state of the owned boards (S6).

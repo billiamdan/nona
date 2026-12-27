@@ -16,6 +16,8 @@
 > - A follow goes on if news arrives after its time, but before the application has heard of the end (section 2.7).
 > - Nothing follows the last block of a body (section 2.8).
 > - If a request ends with its key, the application can ask nothing else until it has heard of that or gives the request up (section 2.10).
+>
+> **Note, 26 December 2026.** The interface of a node ([ADR-0041](0041-how-a-node-is-asked.md)) answers more of them. A command that can do harm proves that it is new (32), the descriptor says which actions can be repeated (a part of 36), and also how often something is reported (38).
 
 [ADR-0026](0026-own-protocol-libraries.md) decided that Nona writes its own CoAP, and only the features that it uses. This record says which ones, and how. The rules themselves are in [chapter 2 of the specification](../../spec/02-session.md), section 2.
 
