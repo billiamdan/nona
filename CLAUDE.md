@@ -29,7 +29,7 @@ cmake -S firmware/core -B build/firmware-core && cmake --build build/firmware-co
 cargo test --workspace -- --ignored
 ```
 
-After a change in the encoding, CoAP, OSCORE, the handshake, the credentials or the interface to the cryptography, run the proofs as well (ADR-0032). CI does not run them. They need CBMC 6.11 and Kani 0.69. Six at a time (`--jobs 6`) take about half an hour and more than 30 GB of memory. What a proof claims has to change together with the code.
+After a change in the encoding, CoAP, OSCORE, the handshake, the credentials, the descriptor, the interface of a node or the interface to the cryptography, run the proofs as well (ADR-0032). CI does not run them. They need CBMC 6.11 and Kani 0.69. Six at a time (`--jobs 6`) take about half an hour and more than 30 GB of memory. What a proof claims has to change together with the code.
 
 ```bash
 python3 firmware/core/proofs/prove.py
@@ -46,11 +46,12 @@ python3 crates/prove.py
 - `crates/nona-edhoc`: the four messages of a handshake with a shared key; in C `nona/edhoc.h`
 - `crates/nona-handshake`: how they travel, when a node begins, and how the shared key is replaced; in C `nona/handshake.h`
 - `crates/nona-credential`: signed records and credentials: who signs what, and what a reader checks; in C `nona/record.h` and `nona/credential.h`
+- `crates/nona-capability`: what a node offers and how a Head asks for it: descriptors, requests, answers, what is new about an event; in C `nona/descriptor.h`, `nona/node.h` and `nona/reason.h` for the other side
 - `crates/nona-crypto`: the only crate that names a cryptographic library; in C that is `firmware/ports/psa`, behind `nona/crypto.h`
 - `crates/nona-testkit`: helpers that only tests use, among them the comparison with the C side
 - `firmware/core/proofs`, `proofs.rs` in the crates: the proofs for CBMC and Kani
 - `fuzz/`: a fuzzer that watches both sides, a workspace of its own (ADR-0036)
-- `crates/nona-proto`: wire types and constants shared by the Rust side
+- `crates/nona-proto`: wire types and constants shared by the Rust side, and the reasons for a refusal
 - `crates/nona-head`: the Head daemon, `nonad`
 - `crates/nona-cli`: the command-line tool, `nona`
 - `firmware/core`: the portable node core in C; `firmware/ports`, `firmware/boards`: platform and board code. `firmware/ports/posix` is for a development machine
