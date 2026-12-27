@@ -119,6 +119,14 @@ def no_head(stated, tags="-", keys=(RECORDS,), signers=(ROOT,), realm=REALM):
     case("make-head", words, stated)
 
 
+def nobody_admitted(stated, tags, signers=(RECORDS,), end=None):
+    """An Extension that nobody may make, or a Client if there is an end."""
+    command, pair = ("make-extension", NODE) if end is None else ("make-client", PHONE)
+    randoms = bytes(32 * len(signers))
+    words = [private_keys_of(signers), randoms, REALM, pair.public, tags, HEAD.name]
+    case(command, words if end is None else [*words, str(end)], stated)
+
+
 # The cases
 
 
@@ -203,6 +211,13 @@ def what_nobody_may_make():
         (REALM, ROOT, ROOT),
     ):
         no_head("refused other-realm", signers=signers, realm=realm)
+
+    FILE.comment("The tags of an Extension and of a Client follow the same rules.")
+    for tags in ("Kitchen", "a,a", nine):
+        nobody_admitted(WRONG, tags)
+        nobody_admitted(WRONG, tags, end=END)
+    eight = ",".join(f"{number}" + "b" * 31 for number in range(8))
+    nobody_admitted("refused too-long", eight, signers=many(10))
 
 
 def make():

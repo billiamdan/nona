@@ -2,6 +2,10 @@
 
 **Status:** Proposed · **Date:** 2026-12-25 · **Decided by:** the assistant, for the owner's review
 
+> **Note, 26 December 2026.** The owner decided to correct two places where [chapter 2](../../spec/02-session.md) and the two sides did not say the same. By its letter, the chapter wanted a node to acknowledge every confirmable answer to its handshake that has the right token. Now it leaves out those with a critical option, as both sides had done from the beginning: by RFC 7252, section 5.4.1, such an answer has to be rejected. And the chapter lets a call go to every address of a node, but the rest of it is lost if the caller takes the next datagram too early. The interfaces had always said so, and the [README of the vectors](../../spec/vectors/README.md) does now.
+>
+> The assistant also made clear that a node acknowledges an answer only as long as its request is open, and the owner decided to keep that. So a copy of message 2 or 4 that comes later gets no acknowledgement. Both sides had done so from the beginning, too.
+
 [ADR-0026](0026-own-protocol-libraries.md) decided that Nona writes its own handshake, and [ADR-0027](0027-post-quantum-sessions.md) chose EDHOC with a shared key and the replacement of that key after every handshake. This record says how. The rules themselves are in [chapter 2 of the specification](../../spec/02-session.md), section 3. It answers the open questions 22, 33, 34 and 37. What is left of 37, a snapshot of a machine with its memory, is question 41 now.
 
 ## Context

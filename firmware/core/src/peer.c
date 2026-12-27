@@ -376,6 +376,16 @@ static bool goes_on(nona_coap_message answer)
     return find(answer, NONA_COAP_OBSERVE, &ignored) && answer.code >> 5 == 2;
 }
 
+/*
+ * Whether a follow can begin with this request, or with this answer to such a request: the Observe
+ * option is empty and there once. Any other one begins none, so it needs no room (section 2.7).
+ */
+static bool can_begin_follow(nona_coap_message message)
+{
+    nona_bytes observe = {NULL, 0};
+    return nona_coap_find(message.options, NONA_COAP_OBSERVE, &observe) == 1 && observe.size == 0;
+}
+
 /* The beginning and the end */
 
 /* Makes a conversation in which nothing has happened yet, without a key. */
@@ -558,9 +568,7 @@ nona_peer_status nona_peer_ask(nona_peer *peer, nona_bytes request)
     if (status != NONA_PEER_OK) {
         return status;
     }
-    nona_bytes observe;
-    if (find(message, NONA_COAP_OBSERVE, &observe) && observe.size == 0 &&
-        find_follow(peer, NULL) == NULL) {
+    if (can_begin_follow(message) && find_follow(peer, NULL) == NULL) {
         return NONA_PEER_NO_ROOM;
     }
     const nona_buffer memory = peer->memory.content;
@@ -620,10 +628,10 @@ nona_peer_status nona_peer_answer(nona_peer *peer, uint64_t ticket, uint32_t top
         return status;
     }
     nona_bytes ignored;
-    const bool begins = find(message, NONA_COAP_OBSERVE, &ignored);
-    if (begins && !goes_on(message)) {
+    if (find(message, NONA_COAP_OBSERVE, &ignored) && !goes_on(message)) {
         return status_of(NONA_OSCORE_BAD_CONTENT);
     }
+    const bool begins = peer->asked.origin.follows && can_begin_follow(message);
     if (begins && !has_room(peer, topic)) {
         return NONA_PEER_NO_ROOM;
     }

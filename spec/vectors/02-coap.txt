@@ -97,6 +97,10 @@ message 01edffff = unreadable number
 message 0112aaf0 = is 0.01 1:aaf0
 message 0113aaf0 = unreadable truncated
 message 01f0ff = unreadable reserved
+# This number would be too large, but the message ends before all of it is there.
+message 01e0fef2d0 = unreadable truncated
+message 01e0fef2e0 = unreadable truncated
+message 01e0fef2e0ff = unreadable truncated
 
 # The number of cases above.
-cases 72
+cases 75

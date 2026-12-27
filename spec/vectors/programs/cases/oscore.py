@@ -1076,6 +1076,57 @@ answer a request, so it accepts none.
     does_not_ask("head", 1, GET, "worn-out")
 
 
+def numbers_with_an_id_context():
+    story(
+        "An ID Context, and a number of two, three or four bytes",
+        "The first byte of the option counts the bytes of the number. Its other bits say that "
+        "there is an ID Context (10) and a sender (08).",
+    )
+    starts("head", f"{KEY} aabb 02 01", 300)
+    starts("node", f"{KEY} aabb 01 02")
+    is_ready("head", 308)
+    is_ready("node", 8)
+    accepts("node", 1, asks("head", 1, GET, stated="02971a012c02aabb02ff..."), GET)
+    starts("head", f"{KEY} aabb 02 01", 70000)
+    is_ready("head", 70008)
+    accepts("node", 2, asks("head", 2, GET, stated="02981b01117002aabb02ff..."), GET)
+    FILE.comment("Only another implementation counts that far.")
+    request = crafted_request("head", 2**24, GET, option="1c0100000002aabb02")
+    accepts("node", 3, request, GET)
+
+
+def two_answers_after_a_restart():
+    story("After a restart: of two answers the one with the lower number proves more")
+    both_start()
+    starts("node", f"{KEY} none 01 02", 8)
+    is_ready("node", 16)
+    asks("node", 1, GET, stated="0293090801ff...")
+    asks("node", 2, GET, stated="0293090901ff...")
+    FILE.comment(
+        "The head has protected both after it had got something from this start. The one that "
+        "arrives first has the higher number."
+    )
+    hears("node", 1, crafted_answer("head", 8, TEMPERATURE, 50), TEMPERATURE)
+    hears("node", 2, crafted_answer("head", 9, TEMPERATURE, 40), TEMPERATURE)
+    has_no_proof("node", 3, crafted_request("head", 39, ON))
+    accepts("node", 4, crafted_request("head", 41, ON), ON)
+
+
+def the_longest_messages():
+    story(
+        "The longest messages",
+        "With its tag of 8 bytes the ciphertext has 4,096 bytes, so the message has 4,088. One "
+        "more is too much.",
+    )
+    both_start()
+    longest_request = message(coap.POST, payload=b"a" * 4086)
+    longest_answer = message(coap.CONTENT, payload=b"a" * 4086)
+    accepts("node", 1, asks("head", 1, longest_request, stated="0293090002ff..."), longest_request)
+    does_not_answer("node", 1, message(coap.CONTENT, payload=b"a" * 4087), "too-long")
+    answer = answers("node", 1, longest_answer, stated="44920100ff...")
+    hears("head", 1, answer, longest_answer)
+
+
 def make():
     FILE.clear()
     of_rfc_8613()
@@ -1089,5 +1140,8 @@ def make():
     values_of_a_challenge()
     questions_after_a_restart()
     limits()
+    numbers_with_an_id_context()
+    two_answers_after_a_restart()
+    the_longest_messages()
     FILE.section("The number of cases above.")
     return FILE.text()

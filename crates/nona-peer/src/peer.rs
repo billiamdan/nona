@@ -460,6 +460,13 @@ fn goes_on(answer: &Message<'_>) -> Result<bool, Refusal> {
     }
 }
 
+/// Whether a follow can begin with this request, or with this answer to such a request: the Observe
+/// option is empty and there once. Any other one begins none, so it needs no room (section 2.7).
+fn can_begin_follow(message: &Message<'_>) -> bool {
+    let mut observes = message.options().filter(|o| o.number == option::OBSERVE);
+    observes.next().is_some_and(|o| o.value.is_empty()) && observes.next().is_none()
+}
+
 /// Whether a request asks to end a follow (section 1.6 says how the option is read).
 fn asks_to_stop(request: &Message<'_>) -> bool {
     match request.option(option::OBSERVE) {
@@ -608,7 +615,7 @@ impl<A: Copy + PartialEq> Peer<A> {
         }
         self.has_number()?;
         check_size(request)?;
-        if request.option(option::OBSERVE) == Some(&[]) && self.follows.len() >= self.places {
+        if can_begin_follow(request) && self.follows.len() >= self.places {
             return Err(Refusal::NoRoom);
         }
         self.send_request(request, false)
@@ -681,7 +688,8 @@ impl<A: Copy + PartialEq> Peer<A> {
         }
         check_size(answer)?;
         let token = asked.first.token;
-        let (begins, asks_to_follow) = (goes_on(answer)?, origin.follows());
+        let asks_to_follow = origin.follows();
+        let begins = goes_on(answer)? && asks_to_follow && can_begin_follow(answer);
         // Other implementations renew a follow with a request that has its token.
         let takes_place_of =
             |f: &Follower| (asks_to_follow && f.token == token) || (begins && f.topic == topic);

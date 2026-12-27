@@ -446,6 +446,7 @@ void step_protect_request(void)
         CLAIM(seen.message.is_request, "it is a request");
         CLAIM(nona_oscore_is_open(&exchange) && exchange.number == seen.message.number,
               "the answer has to belong to it");
+        CLAIM(seen.contents[0].observes <= 1, "it says at most once whether it wants to follow");
     } else {
         CLAIM(!nona_oscore_is_open(&exchange), "there is nothing to wait for");
     }
@@ -474,6 +475,10 @@ void step_protect_response(void)
         CLAIM(!seen.message.is_request && seen.message.asked == origin.number && origin.accepted,
               "it belongs to a request that was accepted");
         CLAIM(!seen.message.echo.is_short, "no application can prove a start");
+        const struct content *content = &seen.contents[0];
+        CLAIM(content->observes == 0 ||
+                  (origin.follows && content->observes == 1 && content->observe.size == 0),
+              "a notification is for whoever has asked to follow, and says so once");
     }
     sent(status, &before);
 }

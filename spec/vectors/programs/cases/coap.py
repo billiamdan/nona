@@ -128,6 +128,8 @@ def broken_messages():
     reads("0112aaf0", "is 0.01 1:aaf0")
     is_none("truncated", "0113aaf0")
     is_none("reserved", "01f0ff")
+    FILE.comment("This number would be too large, but the message ends before all of it is there.")
+    is_none("truncated", "01e0fef2d0", "01e0fef2e0", "01e0fef2e0ff")
 
 
 def make():

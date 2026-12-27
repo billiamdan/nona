@@ -36,9 +36,9 @@ The nine files in [spec/vectors](../../spec/vectors/README.md) decide what the R
 ## Consequences
 
 - **A change of a rule has one more place.** That is what it is for: whoever writes a rule a third time from the text finds out whether the text says enough.
-- **It finds only what somebody looks for.** The same assistant wrote all three versions, and it knew both sides when it wrote the model. In five places the model did what both sides do, although the chapter says something else or nothing, and only a second reader noticed ([quality bar](../quality-bar.md#the-programs-behind-the-vectors)).
-- **It shows what the vectors do not ask.** Whoever changes a rule in the model on purpose sees whether a vector notices. 37 rules came out that no vector pins ([quality bar](../quality-bar.md#the-programs-behind-the-vectors)). They should come with the next new vectors.
-- **There are 13,000 lines of Python to look after.** Three quarters of them are the cases, which are about as many as the lines in the files.
+- **It finds only what somebody looks for.** The same assistant wrote all three versions, and it knew both sides when it wrote the model. In five places the model did what both sides did, although the chapter said something else or nothing, and only a second reader noticed ([quality bar](../quality-bar.md#the-programs-behind-the-vectors)).
+- **It shows what the vectors do not ask.** Whoever changes a rule in the model on purpose sees whether a vector notices. 37 rules of chapter 2 came out that no vector pinned, and two of chapter 1. All but one have vectors since ([quality bar](../quality-bar.md#the-programs-behind-the-vectors)).
+- **There are nearly 16,000 lines of Python to look after,** about 700 of them for the rules that had no vector before. Three quarters of them all are the cases, which are about as many as the lines in the files.
 - **A new story goes to the end of its file,** or gets random bytes of its own. The [README of the programs](../../spec/vectors/programs/README.md) says why.
 - **A new version of Python may bring other random numbers.** Then the check fails, although nothing is wrong. That has not happened from 3.9 to 3.15.
 - **The programs that plant faults are still outside,** and so are those that compare the model with the C side. What the [quality bar](../quality-bar.md) says about both cannot be repeated by others yet.

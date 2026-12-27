@@ -239,7 +239,9 @@ static void test_no_places(void)
     CHECK(nona_peer_ask(&head.peer, FOLLOW) == NONA_PEER_NO_ROOM);
     CHECK(nona_peer_ask(&head.peer, GET) == NONA_PEER_OK);
     const nona_peer_received request = received(&node, START, sent(&head, START));
-    CHECK(nona_peer_answer(&node.peer, request.number, 1, NEWS) == NONA_PEER_NO_ROOM);
+    /* Nobody has asked to follow, so this is a mistake and no want of room. */
+    CHECK(nona_peer_answer(&node.peer, request.number, 1, NEWS) ==
+          NONA_PEER_OSCORE + NONA_OSCORE_BAD_CONTENT);
     CHECK(nona_peer_answer(&node.peer, request.number, 1, CONTENT) == NONA_PEER_OK);
     CHECK(says(received(&head, START, sent(&node, START)), NONA_PEER_ANSWER, CONTENT));
     CHECK(nona_peer_tell(&node.peer, 1, NEWS) == NONA_PEER_NOBODY);

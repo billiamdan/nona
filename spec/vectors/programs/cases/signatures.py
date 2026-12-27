@@ -184,11 +184,21 @@ def private_keys():
         signing_key(wrong_size, "refused not-a-key")
 
 
+def a_zero_in_front():
+    FILE.section("A signature has 64 bytes, also if one of its numbers begins with a zero.")
+    message = b"message 1535"
+    signature = ecdsa.sign(PRIVATE_KEY, message)
+    assert signature[32] == 0
+    verify(PUBLIC, message, signature)
+    verify(PUBLIC, message, signature[:32] + signature[33:], NOT_AUTHENTIC)
+
+
 def make():
     FILE.clear()
     of_other_standards()
     messages_and_signatures()
     public_keys()
     private_keys()
+    a_zero_in_front()
     FILE.blank()
     return FILE.text()

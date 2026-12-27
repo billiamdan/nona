@@ -3,6 +3,19 @@
 **Status:** Proposed · **Date:** 2026-12-24 · **Decided by:** the assistant, for the owner's review
 
 > **Note, 24 December 2026.** The handshake ([ADR-0034](0034-how-nona-uses-edhoc.md)) hands out the names of the nodes now. It also answers two of the questions that are left open below. A Head that gets a request for a session that it does not have calls the node, and the node finds out by itself what that is worth (33). And a key is replaced when half of what it can bear is used up (34).
+>
+> **Note, 26 December 2026.** In three places [chapter 2](../../spec/02-session.md) and the two sides did not say the same. The owner decided to correct them like this:
+>
+> - An answer with an Observe option to a request that did not ask to follow is `bad-content` on both sides now, also if there is no room for another follow. That is what the chapter says. They had said `no-room` then, and that hid a mistake of the application. The same mistake turned up after that for other Observe options that section 1.2 does not allow, in answers and in requests, and the assistant corrected it there in the same way.
+> - The chapter says now that a follow which is over keeps its place at the follower until the application has heard of that or forgets it. Both sides had done so, and the chapter had said nothing.
+> - The chapter says now that a copy of the last request shows an address only if it gets a reply. It had contradicted itself, and both sides had done the safer of the two: otherwise somebody who has recorded that request could bring in a wrong address hours later.
+>
+> The assistant also made the chapter clearer in four more places, and the owner decided to keep that. Both sides had done from the beginning what it says there now, but the text had left room for something else:
+>
+> - The second address of a node stays if there was no first one (section 2.2).
+> - A follow goes on if news arrives after its time, but before the application has heard of the end (section 2.7).
+> - Nothing follows the last block of a body (section 2.8).
+> - If a request ends with its key, the application can ask nothing else until it has heard of that or gives the request up (section 2.10).
 
 [ADR-0026](0026-own-protocol-libraries.md) decided that Nona writes its own CoAP, and only the features that it uses. This record says which ones, and how. The rules themselves are in [chapter 2 of the specification](../../spec/02-session.md), section 2.
 
