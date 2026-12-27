@@ -4,7 +4,8 @@ One folder per board: its pin map, the drivers for what is soldered on it, the t
 
 | Board | Chip | What makes it useful first | Arrives in |
 |---|---|---|---|
+| [simulated](simulated/) | None: a program on a computer | Costs nothing, and is always at hand. A temperature that changes slowly, a relay, and three firmwares to try out what a Head makes of them | Exists |
 | `m5stack-sticks3` | ESP32-S3 (8 MB flash, 8 MB PSRAM) | Display, button, microphone, speaker, motion sensor, infrared in and out, battery | Phase 1 |
 | `m5stack-cardputer-adv` | ESP32-S3 (8 MB flash) | Keyboard, display, and the LoRa cap (SX1262) for the first long-range link | Phase 3 |
 
-None exists yet. The hardware details are in the [radio and controller notes](../../research_notes/Local%20smart%20home%20stack%20options/radio_mcu_sensors.md), section 4.
+None with a chip exists yet. The hardware details are in the [radio and controller notes](../../research_notes/Local%20smart%20home%20stack%20options/radio_mcu_sensors.md), section 4.

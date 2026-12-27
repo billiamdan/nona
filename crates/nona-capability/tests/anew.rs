@@ -6,8 +6,10 @@
 //! In it are a Head, the owner, and a node with two capabilities that the Head wants to follow. The
 //! node and the Head can be started again, the node also with other firmware. Messages get lost or
 //! come too late, somebody forges a reset, or holds back a report while the node gets other
-//! firmware. Somebody gives a command in the middle of a beginning. And the first capability can
-//! have a fault for a while. All of this can happen at any moment and any number of times.
+//! firmware. Somebody gives a command for the second capability, also in the middle of a beginning,
+//! or the Head gives up its own request for somebody. The answer about the descriptor can be one that
+//! the Head has to refuse. And the first capability can have a fault for a while. All of this can
+//! happen at any moment and any number of times.
 //!
 //! From every state that can be reached the test then tries peace: nothing goes wrong any more.
 //!
@@ -102,6 +104,13 @@ struct Rules {
     goes_on_after_a_refusal: bool,
     /// If the Head gets no answer to such a request, that is a reason as soon as it hears anything.
     needs_an_answer: bool,
+    /// If the descriptor cannot be read to the end, the Head tries that again after a while.
+    tries_again_to_read: bool,
+    /// If the Head gives up reading the descriptor because somebody wants something, that is a
+    /// reason, too.
+    comes_back_to_the_descriptor: bool,
+    /// If that was a request for a follow, the Head makes it once more at once.
+    comes_back_to_a_follow: bool,
     /// What the Head wants to follow and does not, it asks for again after a while.
     asks_again_for_a_follow: bool,
     /// An answer that the Head has to refuse has begun the follow all the same.
@@ -124,6 +133,9 @@ const ALL: Rules = Rules {
     has_no_reason_in_its_own_requests: true,
     goes_on_after_a_refusal: true,
     needs_an_answer: true,
+    tries_again_to_read: true,
+    comes_back_to_the_descriptor: true,
+    comes_back_to_a_follow: true,
     asks_again_for_a_follow: true,
     keeps_the_follow_of_a_wrong_answer: true,
     runs_to_its_end: true,
@@ -190,6 +202,9 @@ struct World {
     follows_there: [bool; 2],
     /// The node has refused it, or it has run out. The Head asks for it again after a while.
     is_for_later: [bool; 2],
+    /// The Head asks for it at once, because somebody has given a command for it, or because it has
+    /// given up a single request for it before.
+    is_for_now: [bool; 2],
     has_reason: bool,
     is_waiting: bool,
     /// It has accepted nothing from the node since the session is new or a message was given up.
@@ -216,6 +231,7 @@ const START: World = World {
     question: None,
     follows_there: [false; 2],
     is_for_later: [false; 2],
+    is_for_now: [false; 2],
     has_reason: false,
     is_waiting: false,
     is_in_doubt: true,
@@ -267,6 +283,7 @@ impl World {
     fn asks_to_follow(&mut self, place: u8) {
         self.forgets(place);
         self.is_for_later[usize::from(place)] = false;
+        self.is_for_now[usize::from(place)] = false;
         self.comes_next = None;
         self.way = Way::AsksToFollow(place, self.stored);
     }
@@ -284,16 +301,27 @@ impl World {
         self.way == Way::Nothing && self.comes_next.is_none()
     }
 
+    /// The place of the capability for which a request is open.
+    fn asks_for(&self) -> Option<u8> {
+        match self.way {
+            Way::AsksToFollow(place, _) | Way::Follows(place, _) | Way::Refuses(place) => {
+                Some(place)
+            }
+            _ => None,
+        }
+    }
+
     fn asks_already_for(&self, place: usize) -> bool {
         matches!(self.way, Way::AsksToFollow(it, _) if usize::from(it) == place)
     }
 
     fn can_ask_again(&self, place: u8, rules: Rules) -> bool {
+        let place = usize::from(place);
         rules.asks_again_for_a_follow
             && !self.is_in_doubt
             && self.is_idle()
             && !self.is_set_aside
-            && !self.follows_there[usize::from(place)]
+            && (!self.follows_there[place] || self.is_for_now[place])
     }
 
     fn asks_again(&mut self, place: u8) {
@@ -316,6 +344,8 @@ impl World {
                 } else if rules.forgets_what_it_sets_aside {
                     (0..2).for_each(|place| self.forgets(place));
                 }
+                // It follows all of it now, or nothing.
+                self.is_for_now = [false; 2];
             }
             Way::Follows(place, is_right) => {
                 if is_right || rules.keeps_the_follow_of_a_wrong_answer {
@@ -448,6 +478,7 @@ impl World {
             // Somebody gives a command for the second capability, perhaps in the middle of a
             // beginning. The node carries it out, or it refuses it because it has another descriptor.
             is_possible(&|it| {
+                it.is_for_now[1] = true;
                 it.accepts_something(rules);
                 if it.shows != it.stored {
                     it.has_reason(rules);
@@ -466,7 +497,7 @@ impl World {
             }
         }
         let is_free = self.is_idle() || !rules.runs_to_its_end;
-        if self.has_reason && !self.is_waiting && is_free {
+        if self.has_reason && !self.is_waiting && !self.is_in_doubt && is_free {
             let mut next = *self;
             next.begins();
             found(next, true);
@@ -490,13 +521,41 @@ impl World {
                     is_in_doubt,
                     ..*self
                 };
+                next.is_for_now[1] = true;
                 if !rules.goes_on_after_a_lost_command {
                     next.comes_next = None;
                 }
                 found(next);
             }
         }
+        if let Way::Shows(_) = self.way {
+            // The answer is one that the Head has to refuse.
+            let mut next = *self;
+            next.accepts_something(rules);
+            next.way = Way::Nothing;
+            if rules.tries_again_to_read {
+                next.has_reason(rules);
+            }
+            found(next);
+        }
         if self.way != Way::Nothing {
+            // The Head gives up its request, because somebody wants something. That is no doubt.
+            let mut next = *self;
+            next.gives_up();
+            if let Some(place) = self.asks_for() {
+                // The next step of a beginning is the same once more.
+                if self.is_single {
+                    next.is_for_now[usize::from(place)] = rules.comes_back_to_a_follow;
+                } else if rules.comes_back_to_a_follow {
+                    next.comes_next = Some(place);
+                }
+            } else {
+                next.has_no_answer = true;
+                if rules.comes_back_to_the_descriptor {
+                    next.has_reason(rules);
+                }
+            }
+            found(next);
             // The request or its answer gets lost, however often it is repeated.
             let mut next = *self;
             next.gives_up();
@@ -569,6 +628,7 @@ impl World {
             wants_to_ask: true,
             follows_there: [false; 2],
             is_for_later: [false; 2],
+            is_for_now: [false; 2],
             has_reason: false,
             is_waiting: false,
             is_in_doubt: true,
@@ -606,8 +666,14 @@ impl World {
                 self.approves(rules);
             }
             self.is_waiting = false;
-            if self.has_reason {
+            if self.has_reason && !self.is_in_doubt {
                 self.begins();
+            }
+            for place in 0..2 {
+                if self.is_for_now[usize::from(place)] && self.can_ask_again(place, rules) {
+                    self.asks_again(place);
+                    self.settles(judge, rules);
+                }
             }
         }
         self.way == Way::Nothing && !self.has_reason
@@ -637,7 +703,9 @@ impl World {
         match judge.compare(self.stored, self.shows) {
             Some(Difference::None) => {
                 let is_followed = |place: usize| {
-                    self.follows_there[place] && self.follows[place] == Follow::Present
+                    self.follows_there[place]
+                        && self.follows[place] == Follow::Present
+                        && !self.is_for_now[place]
                 };
                 !self.is_set_aside
                     && self.question.is_none()
@@ -723,7 +791,7 @@ fn a_head_finds_back_to_a_node_whatever_has_happened() {
 #[test]
 fn each_of_the_rules_is_needed() {
     type Change = fn(&mut Rules);
-    let changes: [(&str, Change); 12] = [
+    let changes: [(&str, Change); 15] = [
         ("a node need not ask", |it| {
             it.asks_if_nobody_follows = false
         }),
@@ -737,6 +805,15 @@ fn each_of_the_rules_is_needed() {
             it.goes_on_after_a_refusal = false
         }),
         ("no answer is no reason", |it| it.needs_an_answer = false),
+        ("a descriptor that cannot be read is no reason", |it| {
+            it.tries_again_to_read = false
+        }),
+        ("the Head forgets the descriptor", |it| {
+            it.comes_back_to_the_descriptor = false
+        }),
+        ("the Head forgets a follow", |it| {
+            it.comes_back_to_a_follow = false
+        }),
         ("nobody asks for a follow again", |it| {
             it.asks_again_for_a_follow = false
         }),

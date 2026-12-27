@@ -15,8 +15,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/random.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -124,11 +126,19 @@ bool nona_posix_next_line(nona_posix_input *input)
     return false;
 }
 
+#ifdef CLOCK_BOOTTIME
+static const clockid_t CLOCK = CLOCK_BOOTTIME; /* on Linux the other one stands still in between */
+#else
+static const clockid_t CLOCK = CLOCK_MONOTONIC_RAW; /* the other one follows the time of day */
+#endif
+
 nona_moment nona_posix_moment(void)
 {
     struct timespec time = {0};
     nona_moment moment = {0};
-    clock_gettime(CLOCK_MONOTONIC, &time);
+    if (clock_gettime(CLOCK, &time) != 0) {
+        abort(); /* nobody can say then whether a command is too old */
+    }
     /* Rounded up, so that a wait that has just ended is over. */
     moment.now = (uint64_t)time.tv_sec * 1000 + ((uint64_t)time.tv_nsec + 999999) / 1000000;
     nona_posix_random((uint8_t *)&moment.random, sizeof moment.random);
@@ -142,19 +152,32 @@ void nona_posix_random(uint8_t *bytes, size_t size)
     }
 }
 
-bool nona_posix_load(const char *path, char *text, size_t room)
+bool nona_posix_load_bytes(const char *path, nona_buffer space, nona_bytes *content)
 {
-    text[0] = '\0';
+    *content = (nona_bytes){NULL, 0};
     FILE *file = fopen(path, "r");
     if (file == NULL) {
         return errno == ENOENT;
     }
-    const size_t size = fread(text, 1, room, file);
-    const bool is_whole = size < room && !ferror(file);
+    setvbuf(file, NULL, _IONBF, 0); /* or a copy of it stays somewhere, and it can be a key */
+    const size_t size = fread(space.data, 1, space.size, file);
+    /* There has to be something, and nothing behind it. */
+    const bool is_whole = size > 0 && fgetc(file) == EOF && !ferror(file);
     fclose(file);
-    text[is_whole ? size : 0] = '\0';
+    if (is_whole) {
+        *content = (nona_bytes){space.data, size};
+    }
+    return is_whole;
+}
+
+bool nona_posix_load(const char *path, char *text, size_t room)
+{
+    nona_bytes content;
+    const nona_buffer space = {(uint8_t *)text, room - 1};
+    const bool is_read = nona_posix_load_bytes(path, space, &content);
+    text[content.size] = '\0';
     /* With a zero inside, the caller would take the beginning for all of it. */
-    return size > 0 && strlen(text) == size;
+    return is_read && strlen(text) == content.size;
 }
 
 /* Waits until a file or a folder is on the disk, and not only on its way there. */
@@ -170,7 +193,7 @@ static bool reaches_the_disk(int file)
 }
 
 /* Writes a new file and lets it take the place of the old one. One of the two is always whole. */
-bool nona_posix_store(const char *path, const char *text)
+bool nona_posix_store_bytes(const char *path, nona_bytes content)
 {
     char new_path[PATH_MAX], folder[PATH_MAX];
     if ((size_t)snprintf(new_path, sizeof new_path, "%s.new", path) >= sizeof new_path) {
@@ -181,8 +204,9 @@ bool nona_posix_store(const char *path, const char *text)
     if (file == NULL) {
         return false;
     }
-    const bool is_written =
-        fputs(text, file) >= 0 && fflush(file) == 0 && reaches_the_disk(fileno(file));
+    setvbuf(file, NULL, _IONBF, 0);
+    const bool is_written = fwrite(content.data, 1, content.size, file) == content.size &&
+                            fflush(file) == 0 && reaches_the_disk(fileno(file));
     if (fclose(file) != 0 || !is_written || rename(new_path, path) != 0) {
         return false;
     }
@@ -192,5 +216,28 @@ bool nona_posix_store(const char *path, const char *text)
     if (directory >= 0) {
         close(directory);
     }
-    return is_there;
+    if (!is_there) {
+        /* It has the name, and nobody knows whether it still has that after a loss of power. A
+         * write that has failed must not arrive later, so this one has neither worked nor failed. */
+        fprintf(stderr, "%s may not be on the disk. So this ends. Please start it again\n", path);
+        exit(1);
+    }
+    return true;
+}
+
+bool nona_posix_store(const char *path, const char *text)
+{
+    return nona_posix_store_bytes(path, (nona_bytes){(const uint8_t *)text, strlen(text)});
+}
+
+bool nona_posix_take_folder(const char *path)
+{
+    struct stat about;
+    if ((mkdir(path, S_IRWXU) != 0 && errno != EEXIST) || chdir(path) != 0 ||
+        stat(".", &about) != 0 || (about.st_mode & (S_IRWXG | S_IRWXO)) != 0) {
+        return false;
+    }
+    /* It stays open. The system closes it when the program ends, however that happens. */
+    const int file = open("lock", O_WRONLY | O_CREAT | O_CLOEXEC, S_IRUSR | S_IWUSR);
+    return file >= 0 && flock(file, LOCK_EX | LOCK_NB) == 0;
 }

@@ -6,7 +6,7 @@
 # firmware/ports/.
 
 cmake_minimum_required(VERSION 3.20)
-project(nona_core VERSION 0.0.0 LANGUAGES C)
+project(nona_core VERSION 0.1.0 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -144,9 +144,16 @@ if(BUILD_TESTING)
   nona_test_program(cbor_judge tests/cbor_judge.c ${cbor_support})
   nona_session_test_program(session_judge tests/session_judge.c ${answer})
   target_include_directories(session_judge PRIVATE tests)
+  add_subdirectory(../extension extension)
   if(UNIX)
     add_subdirectory(../ports/posix port-posix)
     nona_session_test_program(coap_node tests/coap_node.c)
     target_link_libraries(coap_node PRIVATE nona_port_posix)
+    # The simulated node, for the demo and for the tests that play it.
+    add_subdirectory(../boards/simulated simulated)
+    set_target_properties(simulated-node PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+    # The same node without a computer around it, for crates/nona-head/tests.
+    nona_session_test_program(node_judge ../extension/judge.c ../boards/simulated/board.c)
+    target_link_libraries(node_judge PRIVATE nona_extension nona_port_posix)
   endif()
 endif()

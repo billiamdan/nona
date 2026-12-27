@@ -325,7 +325,7 @@ dependencies = [
 
 [[package]]
 name = "nona-capability"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "nona-cbor",
  "nona-coap",
@@ -335,15 +335,15 @@ dependencies = [
 
 [[package]]
 name = "nona-cbor"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "nona-coap"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "nona-credential"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "nona-cbor",
  "nona-crypto",
@@ -352,7 +352,7 @@ dependencies = [
 
 [[package]]
 name = "nona-crypto"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "aes",
  "ccm",
@@ -365,7 +365,7 @@ dependencies = [
 
 [[package]]
 name = "nona-edhoc"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "nona-cbor",
  "nona-crypto",
@@ -373,7 +373,7 @@ dependencies = [
 
 [[package]]
 name = "nona-fuzz"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "libfuzzer-sys",
  "nona-capability",
@@ -391,7 +391,7 @@ dependencies = [
 
 [[package]]
 name = "nona-handshake"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "nona-cbor",
  "nona-coap",
@@ -403,7 +403,7 @@ dependencies = [
 
 [[package]]
 name = "nona-oscore"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "nona-cbor",
  "nona-coap",
@@ -412,7 +412,7 @@ dependencies = [
 
 [[package]]
 name = "nona-peer"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "nona-coap",
  "nona-oscore",
@@ -420,11 +420,11 @@ dependencies = [
 
 [[package]]
 name = "nona-proto"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "nona-testkit"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "num-traits"

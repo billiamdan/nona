@@ -105,6 +105,67 @@ fn a_head_has_two_places_at_least() {
     }
 }
 
+/// As long as a Head doubts that a node has a session with it, it begins nothing new by itself. So
+/// the program around this has to know that.
+#[test]
+fn a_head_says_whether_it_doubts() {
+    let mut head = Head::new(2);
+    head.add(7, pair(), None, key(), Addresses::given(NODE))
+        .unwrap();
+    let mut node = Node::new(pair(), Addresses::given(HEAD), Settings::default());
+    assert_eq!(node.poll(NOW, None), Due::Begin);
+    node.begin(key(), b"\x0b", &mut [1; 44]).unwrap();
+    let mut ticket = None;
+    for random in [2, 3] {
+        let Due::Send(_, datagram) = node.poll(NOW, None) else {
+            panic!("the node has something to send");
+        };
+        if let Ok(head::Received::Store(store)) = head.receive(0, NODE, datagram, &mut [random; 40])
+        {
+            ticket = Some(store.ticket);
+            break;
+        }
+        while let head::Due::Send(_, datagram) = head.poll(0) {
+            _ = node.receive(0, HEAD, datagram);
+        }
+    }
+    let session = head.stored(0, 7, ticket.expect("a new key"), true);
+    let session = session.expect("a session");
+    let id = session.parameters().recipient_id.to_vec();
+    // Nothing was accepted in this session yet.
+    assert!(head.doubts(7) && !head.doubts(8));
+
+    let health = |accepted, given_up, is_worn_out| Health {
+        recipient_id: &id,
+        accepted,
+        given_up,
+        is_half_worn: is_worn_out,
+        is_worn_out,
+        is_open: false,
+        is_asking: false,
+        is_promised: false,
+        seen: Some(NODE),
+        other: None,
+    };
+    head.look_at(1, 7, &health(1, 0, false));
+    assert!(!head.doubts(7));
+    head.look_at(2, 7, &health(1, 1, false));
+    assert!(head.doubts(7));
+    head.look_at(3, 7, &health(2, 1, false));
+    assert!(!head.doubts(7));
+    // Something protected comes from there, and belongs to no session.
+    let stray = b"\x40\x02\x00\x01\x93\x09\x01\xaa\xff\x00\x00\x00\x00\x00\x00\x00\x00\x00";
+    assert!(head.receive(4, NODE, stray, &mut [4; 40]).is_err());
+    assert!(head.doubts(7));
+    head.look_at(5, 7, &health(3, 1, false));
+    assert!(!head.doubts(7));
+    // The key is used up, so whatever the node says does not help any more.
+    head.look_at(6, 7, &health(4, 1, true));
+    assert!(head.doubts(7));
+    head.look_at(7, 7, &health(5, 1, true));
+    assert!(head.doubts(7));
+}
+
 /// What is not set has a value that is good for most.
 #[test]
 fn a_node_does_what_the_specification_recommends() {

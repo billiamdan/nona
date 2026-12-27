@@ -236,6 +236,7 @@ impl fmt::Debug for Keys<'_> {
 /// that does not go back to them.
 #[derive(Clone, Debug)]
 pub struct Root<'a> {
+    encoded: &'a [u8],
     keys: Keys<'a>,
     realm: Id,
 }
@@ -253,7 +254,11 @@ impl<'a> Root<'a> {
         let keys = Keys::find(&item).ok_or(Refusal::Malformed)?;
         keys.check()?;
         let realm = Id::of(encoded);
-        Ok(Root { keys, realm })
+        Ok(Root {
+            encoded,
+            keys,
+            realm,
+        })
     }
 
     /// Makes the root of a new realm. The order of the keys is a part of it.
@@ -264,6 +269,11 @@ impl<'a> Root<'a> {
         let root = writer.finish();
         let root = root.map_err(|error| Refusal::limited(error, Self::MAX_SIZE))?;
         Root::read(root.encoded())
+    }
+
+    /// Its bytes, as everybody in the realm stores them.
+    pub fn encoded(&self) -> &'a [u8] {
+        self.encoded
     }
 
     /// The name of the realm. It covers all of the keys, so another key makes another realm.

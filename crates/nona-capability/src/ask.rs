@@ -52,7 +52,7 @@ impl Request<'_> {
 /// What a node has given out, so that the next command can prove that it is new (section 4.2). To a
 /// Head it is just some bytes. They go back at once, only to this node, and only for the command
 /// that was refused.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Proof {
     bytes: [u8; Self::LONGEST],
     size: usize,

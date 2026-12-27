@@ -183,7 +183,7 @@ fn show_values(values: &Few<Value<'_>>) -> String {
 #[derive(Default)]
 pub struct Heads {
     descriptors: BTreeMap<String, Vec<u8>>,
-    fetches: BTreeMap<String, Fetch<'static>>,
+    fetches: BTreeMap<String, Fetch<Vec<u8>>>,
     events: BTreeMap<String, LastEvent>,
 }
 
@@ -212,8 +212,7 @@ impl Heads {
                 })
             }
             ["fetch", head] => {
-                // It stays for as long as the test runs.
-                let space = Box::leak(Box::new([0xa5; Descriptor::MAX_SIZE]));
+                let space = vec![0xa5; Descriptor::MAX_SIZE];
                 self.fetches.insert(head.into(), Fetch::new(space));
                 Ok(self.next_question(head))
             }

@@ -71,6 +71,17 @@ Before the chapters on the node interface and the descriptor were written, the o
 
 The owner was asked about microphones and cameras. [ADR-0010](decisions/0010-control-and-files-first.md) had said that a node can describe them now, to be used later, but nobody has decided yet what such a stream has to state. The owner decided that its number is only reserved ([ADR-0040](decisions/0040-how-a-node-describes-itself.md)). Until live audio and video are designed, a node cannot tell its Head that it has a microphone, and the format changes when they come.
 
+Before the programs were written, the owner was asked four things, and chose this:
+
+- A Head takes its time from a small crate of our own, with one line of `unsafe` code, and not from another package ([ADR-0044](decisions/0044-the-clock-of-a-head.md)).
+- `nona` talks to `nonad` over a socket file that only the owner can open ([ADR-0045](decisions/0045-how-nona-talks-to-nonad.md)).
+- A Head stores what it knows in small files, and not in a database ([ADR-0046](decisions/0046-the-files-of-a-head.md)).
+- In the demo the node joins through a pipe, as a stand-in for the ceremony over the cable ([ADR-0047](decisions/0047-the-simulated-node-joins-through-a-pipe.md)).
+
+When the demo worked, the owner was asked which version numbers Nona should have from then on, and chose "Only the programs" ([ADR-0025](decisions/0025-repository-layout.md)). These become 0.1.0. The protocol stays at version 0, which means that nothing is promised yet. It goes up with the first real device.
+
 ## The first milestone
 
 One simulated Extension node and one Head on a development machine. The command-line tool creates a household's root key, admits the node, reads one property and invokes one action through the policy gate, over an authenticated and encrypted session. The Rust and C sides pass the same test vectors. Details: Phase 0 of the [roadmap](roadmap.md).
+
+This has worked since 27 December 2026. [The demo](demo.md) says how to try it.

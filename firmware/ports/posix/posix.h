@@ -2,9 +2,9 @@
 
 /*
  * What a node needs from a computer with POSIX: a UDP socket, a clock, random numbers,
- * and a place for a few lines that survive a loss of power. And the lines of the standard
- * input, for a node that is told there what to do. So far this is as much as the tests
- * with other nodes need, over IPv4.
+ * and a place for small records that survive a loss of power. And the lines of the standard
+ * input, for a node that is told there what to do. So far this is as much as the simulated
+ * node and the tests with other nodes need, over IPv4 on this computer.
  */
 
 #ifndef NONA_PORT_POSIX_H
@@ -57,7 +57,10 @@ typedef struct nona_posix_input {
  */
 bool nona_posix_next_line(nona_posix_input *input);
 
-/* The time since the computer was started, and a random number. */
+/*
+ * The time since the computer was started, and a random number. The clock goes on while the
+ * computer sleeps, and nobody can set it.
+ */
 nona_moment nona_posix_moment(void);
 
 /* Random bytes that nobody can predict. */
@@ -72,11 +75,27 @@ void nona_posix_random(uint8_t *bytes, size_t size);
 bool nona_posix_load(const char *path, char *text, size_t room);
 
 /*
- * Puts a text that is not empty into a file, in the place of the one before. Returns true only when
- * it is on the disk, and would be after a loss of power. Until then either of the two may be there,
- * but always a whole one. That is also so after false. Then nona_posix_load can give the new one
- * out of the memory of the system, although a loss of power would bring the old one back.
+ * Puts a text that is not empty into a file, in the place of the one before. Returns true when it is
+ * on the disk, and would be there after a loss of power, and false if nothing has changed. If
+ * nobody can say which of the two is so, the program ends here. At any moment there is a whole one,
+ * this or the one before.
  */
 bool nona_posix_store(const char *path, const char *text);
+
+/*
+ * The same for bytes, which can be anything. *content is empty if there is no such file, and an
+ * empty one counts as one that cannot be read.
+ */
+bool nona_posix_load_bytes(const char *path, nona_buffer space, nona_bytes *content);
+bool nona_posix_store_bytes(const char *path, nona_bytes content);
+
+/*
+ * Keeps this folder for one program alone, until that ends. It makes the folder if it is not there,
+ * and works in it from then on: the name of a file is enough. If somebody erases the folder
+ * meanwhile and makes another one in its place, this program never gets into that. Returns false if
+ * the mode of the folder lets other users in, or if another program has it. Two programs with the
+ * same session would use the same numbers.
+ */
+bool nona_posix_take_folder(const char *path);
 
 #endif /* NONA_PORT_POSIX_H */

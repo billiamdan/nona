@@ -80,6 +80,7 @@ pub(crate) fn some_id(encoded: &[u8]) -> Id {
 
 pub(crate) fn root_of<'a>(encoded: &'a [u8], realm: Id) -> Root<'a> {
     Root {
+        encoded,
         keys: any_keys(encoded),
         realm,
     }

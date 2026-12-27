@@ -6,7 +6,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT OR Apache-2.0"
@@ -16,11 +16,13 @@ publish = false
 [workspace.dependencies]
 nona-capability = { path = "crates/nona-capability" }
 nona-cbor = { path = "crates/nona-cbor" }
+nona-clock = { path = "crates/nona-clock" }
 nona-coap = { path = "crates/nona-coap" }
 nona-credential = { path = "crates/nona-credential" }
 nona-crypto = { path = "crates/nona-crypto" }
 nona-edhoc = { path = "crates/nona-edhoc" }
 nona-handshake = { path = "crates/nona-handshake" }
+nona-local = { path = "crates/nona-local" }
 nona-oscore = { path = "crates/nona-oscore" }
 nona-peer = { path = "crates/nona-peer" }
 nona-proto = { path = "crates/nona-proto" }
@@ -34,6 +36,9 @@ hkdf = { version = "0.13.0", default-features = false }
 p256 = { version = "0.14.0", default-features = false, features = ["ecdh", "ecdsa"] }
 sha2 = { version = "0.11.3", default-features = false, features = ["zeroize"] }
 zeroize = { version = "1.9.2", default-features = false }
+
+# The declarations of the system's own functions. Only nona-clock may use it (ADR-0044).
+libc = { version = "0.2.192", default-features = false }
 
 # The tests go through millions of messages and orders of events. This makes
 # them several times faster and leaves the checks for overflow on.

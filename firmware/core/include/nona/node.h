@@ -51,7 +51,7 @@
  *     if (status == NONA_PEER_NOBODY) {
  *         nona_node_unfollow(&node, due.number);
  *         ... ask the Head something until it answers, and then it begins anew (section 1.3) ...
- *     } else if (status != NONA_PEER_OK && status != NONA_PEER_LATER) {
+ *     } else if (status != NONA_PEER_OK) {
  *         nona_node_report_at(&node, due.number, time + 1000);
  *     }
  *
@@ -231,7 +231,7 @@ void nona_node_report(nona_node *node, uint64_t now, uint8_t number, nona_buffer
 
 /*
  * The next report of this is due at that time in any case, or sooner if it was. This is for one that
- * has not gone out because the library has failed.
+ * has not gone out, because the library has failed or its turn has not come.
  */
 void nona_node_report_at(nona_node *node, uint8_t number, uint64_t at);
 

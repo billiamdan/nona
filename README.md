@@ -2,7 +2,7 @@
 
 Software for assembling a secure, lean and extendable smart environment. A few **Head** nodes run local AI, hold context and policy and hand out tasks. Many **Extension** nodes on cheap controllers operate sensors, actuators and radio channels. One **secure perimeter** spans them, and it is made of keys, not of networks: two households with their own networks can share one perimeter, or a scoped part of one.
 
-**Status (27 December 2026):** designed, and Phase 0 of the [roadmap](docs/roadmap.md) has begun. The first pieces exist, each specified once and written twice, in Rust and in C: one strict form of CBOR; OSCORE, which protects every message from end to end; CoAP over UDP, with which two nodes ask each other, answer, and follow what changes; EDHOC, the handshake in which two nodes make a fresh key out of one that they share; the signed credentials that say what a node is; and the descriptor in which a node says what it offers, with the requests that a Head makes from it. There is no firmware for a device yet, but the C side has run on an ESP32-S3 to be [measured](docs/decisions/0043-limits-of-the-session-profiles.md). The [quality bar](docs/quality-bar.md) says how far each piece has been checked.
+**Status (27 December 2026):** designed, and Phase 0 of the [roadmap](docs/roadmap.md) has shown its demo: a Head, a simulated node and a command-line tool work together on one computer. [Try it](docs/demo.md), it takes ten minutes. Below the programs are these pieces, each specified once and written twice, in Rust and in C: one strict form of CBOR; OSCORE, which protects every message from end to end; CoAP over UDP, with which two nodes ask each other, answer, and follow what changes; EDHOC, the handshake in which two nodes make a fresh key out of one that they share; the signed credentials that say what a node is; and the descriptor in which a node says what it offers, with the requests that a Head makes from it. There is no firmware for a device yet, but the C side has run on an ESP32-S3 to be [measured](docs/decisions/0043-limits-of-the-session-profiles.md). The [quality bar](docs/quality-bar.md) says how far each piece has been checked.
 
 ## Principles
 
@@ -35,8 +35,8 @@ Software for assembling a secure, lean and extendable smart environment. A few *
 | Path | What it holds |
 |---|---|
 | [spec/](spec/README.md) | The protocol specification and its test vectors: the contract between the implementations. With them are the [programs](spec/vectors/programs/README.md) that make the vectors |
-| [crates/](crates/) | The Rust workspace: `nona-cbor` (the encoding), `nona-coap` (messages), `nona-crypto` (the borrowed cryptography), `nona-oscore` (the protection of messages), `nona-peer` (the conversation with another node), `nona-edhoc` and `nona-handshake` (how two nodes come to a key), `nona-credential` (signed records and what a node is), `nona-capability` (what a node offers, and how a Head asks for it), `nona-proto` (wire types), `nona-head` (the daemon `nonad`), `nona-cli` (the tool `nona`) |
-| [firmware/](firmware/README.md) | The C firmware: portable `core`, platform `ports`, `boards`, and `measure`, a program that measures the core on a chip |
+| [crates/](crates/) | The Rust workspace: `nona-cbor` (the encoding), `nona-coap` (messages), `nona-crypto` (the borrowed cryptography), `nona-oscore` (the protection of messages), `nona-peer` (the conversation with another node), `nona-edhoc` and `nona-handshake` (how two nodes come to a key), `nona-credential` (signed records and what a node is), `nona-capability` (what a node offers, and how a Head asks for it), `nona-proto` (wire types), `nona-head` (the daemon `nonad`), `nona-cli` (the tool `nona`), and what those two need of the computer: `nona-local` and `nona-clock` |
+| [firmware/](firmware/README.md) | The C firmware: portable `core`, the program around it in `extension`, platform `ports`, `boards`, and `measure`, a program that measures the core on a chip |
 | [fuzz/](fuzz/run.py) | A fuzzer that gives the same input to both sides. No part of what a node runs |
 | [docs/](docs/) | Brief, architecture, threat model, roadmap, decision records, open questions |
 | [reports/](reports/), [research_notes/](research_notes/README.md) | The research behind the decisions |
@@ -54,7 +54,7 @@ cmake -S firmware/core -B build/firmware-core && cmake --build build/firmware-co
 cargo test --workspace -- --ignored
 ```
 
-The first line makes the test vectors once more and compares them with the files ([ADR-0039](docs/decisions/0039-the-programs-behind-the-test-vectors.md)). The last line gives the same messages to the Rust side and to the C side and compares what they say. Then a node and a Head, each from one of the two sides, talk to each other over UDP, from a shared key to a followed value. It needs the C core, which the line before it builds.
+The first line makes the test vectors once more and compares them with the files ([ADR-0039](docs/decisions/0039-the-programs-behind-the-test-vectors.md)). The last line gives the same messages to the Rust side and to the C side and compares what they say. Then a node and a Head, each from one of the two sides, talk to each other over UDP, from a shared key to a followed value. And it plays [the demo](docs/demo.md) with the real programs. It needs the C core, which the line before it builds.
 
 Two scripts prove what tests can only try: [firmware/core/proofs/prove.py](firmware/core/proofs/prove.py) for the C code, with CBMC, and [crates/prove.py](crates/prove.py) for the Rust code, with Kani. Nobody needs these tools to build Nona ([ADR-0032](docs/decisions/0032-proofs-of-the-protocol-code.md)). A third script, [fuzz/run.py](fuzz/run.py), looks for inputs on which one side fails or the two differ ([ADR-0036](docs/decisions/0036-a-fuzzer-for-both-sides.md)).
 
@@ -62,6 +62,7 @@ Two scripts prove what tests can only try: [firmware/core/proofs/prove.py](firmw
 
 | Document | What it answers |
 |---|---|
+| [docs/demo.md](docs/demo.md) | How to see all of it work on one computer |
 | [docs/project-brief.md](docs/project-brief.md) | What is being built, and what the owner decided up front |
 | [docs/architecture.md](docs/architecture.md) | Vocabulary, protocol stack, trust model, flows, failure behaviour |
 | [docs/threat-model.md](docs/threat-model.md) | Who attacks, what is protected, which control answers which threat |

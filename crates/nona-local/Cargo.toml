@@ -1,0 +1,19 @@
+[package]
+name = "nona-local"
+description = "What the programs nona and nonad share on one computer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+nona-capability.workspace = true
+nona-cbor.workspace = true
+nona-credential.workspace = true
+nona-crypto.workspace = true
+nona-proto.workspace = true

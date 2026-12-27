@@ -151,24 +151,36 @@ impl<'a> Descriptor<'a> {
         Ok(descriptor)
     }
 
+    /// Reads one that has passed [`Descriptor::read`] before, without its rules. With many
+    /// capabilities these take most of the time, and a Head needs the descriptor of a node for
+    /// every message of that node.
+    ///
+    /// `None` if there is no such record at all. **If it has not passed before, whatever comes out
+    /// of it can be against the rules.**
+    pub fn read_again(encoded: &'a [u8]) -> Option<Self> {
+        Self::parts(encoded, &Item::read(encoded).ok()?)
+    }
+
+    fn parts(encoded: &'a [u8], record: &Item<'a>) -> Option<Self> {
+        Some(Descriptor {
+            encoded,
+            facts: Facts::read(&get(record, FACTS)?)?,
+            capabilities: entries(&get(record, CAPABILITIES)?)?,
+            hash: Hash::Sha256.of(&[encoded]).as_slice().try_into().ok()?,
+        })
+    }
+
     fn find(encoded: &'a [u8], record: &Item<'a>) -> Option<Self> {
-        let facts = Facts::read(&get(record, FACTS)?)?;
-        let capabilities = entries(&get(record, CAPABILITIES)?)?;
+        let descriptor = Self::parts(encoded, record)?;
         // As with the facts, nothing else can be there.
         if entries(record)?.count() != 3
-            || !capabilities.clone().all(|(key, value)| {
+            || !descriptor.capabilities.clone().all(|(key, value)| {
                 number::<u8>(&key).is_some_and(|number| number > 0)
                     && Capability::read(&value).is_some()
             })
         {
             return None;
         }
-        let descriptor = Descriptor {
-            encoded,
-            facts,
-            capabilities,
-            hash: Hash::Sha256.of(&[encoded]).as_slice().try_into().ok()?,
-        };
         let can_be_read = |number| {
             let found = descriptor.capability(number);
             found.is_some_and(|it| it.is_readable() && matches!(it.kind, Kind::Property(_)))
@@ -229,8 +241,9 @@ impl<'a> Descriptor<'a> {
 
     /// The capability with this number, if there is one.
     pub fn capability(&self, number: u8) -> Option<Capability> {
-        self.capabilities()
-            .find_map(|(other, capability)| (other == number).then_some(capability))
+        let is_this = |(key, _): &(Item<'_>, Item<'_>)| crate::form::number(key) == Some(number);
+        let (_, value) = self.capabilities.clone().find(is_this)?;
+        Capability::read(&value)
     }
 
     /// What is different in another descriptor of the same node. This one is the one that the owner
@@ -258,8 +271,8 @@ impl<'a> Descriptor<'a> {
     }
 
     /// Whether this number has the same meaning in another descriptor of the same node (section 5).
-    /// **Whatever a Head has stored about any other number, such as a name, a policy or a rule, ends
-    /// when that descriptor takes the place of this one.**
+    /// **Whatever a Head has stored about any other number, such as a name, a policy or a rule,
+    /// ends when that descriptor takes the place of this one.**
     pub fn keeps_its_meaning(&self, new: &Descriptor<'_>, number: u8) -> bool {
         let is_same = |number| match (self.capability(number), new.capability(number)) {
             (Some(before), Some(after)) => before.means_the_same_as(&after),

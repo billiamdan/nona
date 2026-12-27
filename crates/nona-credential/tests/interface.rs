@@ -163,7 +163,13 @@ fn the_epoch_behind_a_node_is_that_of_its_head() {
 fn a_root_can_have_as_many_keys_as_fit() {
     let keys: Vec<Key<'_>> = (10..24).map(|number| key(&pair(number).1)).collect();
     let mut buffer = [0; 4096];
-    assert!(Root::write(&keys[..13], &mut buffer).is_ok());
+    let root = Root::write(&keys[..13], &mut buffer).unwrap();
+    // Whoever has stored its bytes has the same root again.
+    let again = Root::read(root.encoded()).unwrap();
+    assert_eq!(
+        (again.realm(), again.encoded()),
+        (root.realm(), root.encoded())
+    );
     let refusal = Root::write(&keys, &mut buffer).unwrap_err();
     assert_eq!(refusal, Refusal::TooLong);
     let refusal = Root::write(&keys, &mut buffer[..Root::MAX_SIZE]).unwrap_err();
