@@ -1,0 +1,4 @@
+# Tables for the base points of all curves that are switched on. With the one for P-256 a key pair
+# takes about a third of the time. ESP-IDF switches on seven such curves, which takes 22 KB more in
+# the flash. With P-256 alone (one-curve) it is 1.4 KB.
+CONFIG_MBEDTLS_ECP_FIXED_POINT_OPTIM=y

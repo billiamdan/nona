@@ -1,0 +1,53 @@
+# 6-recommended-80-mhz, 2026-12-27 15:20
+== Conditions ==
+chip                  esp32s3, revision 0.2, one core in use
+processor clock       80 MHz
+ESP-IDF               v6.1.1, GCC 15.2.0
+Mbed TLS              4.1.1
+compiled for          size (-Os)
+Mbed TLS for          speed (-O2)
+flash                 over four lines (QIO), 80m
+caches                16 KB for instructions, 32 KB for data
+SHA-256               by the hardware of the chip
+large numbers         by the processor
+base point of P-256   with a table in the flash
+free heap             280668 bytes
+
+== P-256 ==
+25 rounds; times in microseconds, memory in bytes
+                                           median   shortest    longest       cold   stack    heap   stays
+make a key pair                           83641.4    83285.6    83919.3    83625.9    1520     816      40
+check a key of somebody else              21871.6    21869.3    21875.2    21986.3    2080     984      40
+refuse one that is none                   21120.3    21116.9    21122.1    21422.0    1920     984      40
+compute the shared secret                229989.0   229617.8   230240.2   230302.8    2464    3080      76
+check a key, then the secret             251891.1   251590.2   252195.6   252099.0    2640    3080      76
+
+== ES256 ==
+25 rounds; times in microseconds, memory in bytes
+                                           median   shortest    longest       cold   stack    heap   stays
+sign                                     106216.2   105942.6   106575.1   106632.2    1760    1084      40
+check a signature                        356528.1   356506.9   356541.2   356771.8    1824    3496       0
+
+== ML-KEM-768, large arrays on the stack ==
+100 rounds; times in microseconds, memory in bytes
+                                           median   shortest    longest       cold   stack    heap   stays
+make a key pair                           13779.0    13779.0    13779.2    14062.0   13920       0       0
+answer a public key                       16070.2    16070.2    16070.2    16390.8   17072       0       0
+take the answer                           19599.2    19599.2    19599.2    19929.1   18192       0       0
+
+== The handshake as a node does it, nona/handshake.h ==
+25 rounds; times in microseconds, memory in bytes
+                                           median   shortest    longest       cold   stack    heap   stays
+begin, and send message 1                 84070.6    83778.3    84236.5    84181.5    2000     816      40
+message 2 arrives, send message 3        256740.9   256320.1   257066.1   256922.1    3360    3080      36
+message 4 arrives, begin the session       6298.4     6296.9     6301.0     6701.0    2784     356      40
+the node, all steps together             347102.2   346654.6   347382.4   347869.9
+
+== What a node does every day, nona/peer.h and nona/node.h ==
+200 rounds; times in microseconds, memory in bytes
+                                           median   shortest    longest       cold   stack    heap   stays
+answer a question                          1289.3     1284.0     1317.2     1675.7    2240     292       0
+report a value                              767.8      750.6      787.6     1126.9    2080     292       0
+hear that it has arrived                     58.8       57.7       61.2      101.7     752       0       0
+
+That was all.

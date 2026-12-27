@@ -1,0 +1,2 @@
+# The flash is read over four lines and not over two. Only what is not in the caches gets faster.
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y

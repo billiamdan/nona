@@ -1,0 +1,131 @@
+# 2-software-numbers, 2026-12-27 14:49
+== Conditions ==
+chip                  esp32s3, revision 0.2, one core in use
+processor clock       240 MHz
+ESP-IDF               v6.1.1, GCC 15.2.0
+Mbed TLS              4.1.1
+compiled for          size (-Os)
+Mbed TLS for          size (-Os)
+flash                 over two lines (DIO), 80m
+caches                16 KB for instructions, 32 KB for data
+SHA-256               by the hardware of the chip
+large numbers         by the processor
+base point of P-256   without a table
+free heap             280668 bytes
+
+== The first handshake after a start, nona/handshake.h ==
+a single time; time in microseconds, memory in bytes
+                                             time   stack    heap   stays
+start the cryptographic library             134.1     336    1412    1432
+begin, and send message 1                115383.7    2032    3708    2368
+message 2 arrives, send message 3        129772.7    3408    3080    2368
+message 4 arrives, begin the session       4796.9    2832     352    2372
+all of these together                    250087.4
+hash 1,184 bytes, for nona-1                536.9     848     564    2688
+
+== P-256 ==
+25 rounds; times in microseconds, memory in bytes
+                                           median   shortest    longest       cold   stack    heap   stays
+make a key pair                          114613.4   114346.2   114858.0   114745.4    1552    2912      40
+check a key of somebody else              10966.2    10960.6    10971.1    11198.5    2112     984      40
+refuse one that is none                   10270.2    10265.9    10272.5    10759.2    1888     984      40
+compute the shared secret                114506.8   114371.2   114665.8   114950.7    2512    3080      76
+check a key, then the secret             125605.2   125412.5   125868.7   125804.6    2688    3080      76
+
+== ES256 ==
+25 rounds; times in microseconds, memory in bytes
+                                           median   shortest    longest       cold   stack    heap   stays
+sign                                     126247.4   125950.7   126413.8   126542.9    1728    2908      40
+check a signature                        250762.4   250748.3   250782.9   251164.1    1792    3488       0
+
+== ML-KEM-768, large arrays on the stack ==
+100 rounds; times in microseconds, memory in bytes
+                                           median   shortest    longest       cold   stack    heap   stays
+make a key pair                            4589.4     4589.4     4589.5     5084.6   13920       0       0
+answer a public key                        5352.5     5352.5     5352.5     5895.3   17072       0       0
+take the answer                            6529.3     6529.3     6529.3     7084.4   18192       0       0
+
+== ML-KEM-768, large arrays from the heap ==
+100 rounds; times in microseconds, memory in bytes
+                                           median   shortest    longest       cold   stack    heap   stays
+make a key pair                            4635.9     4635.9     4635.9     5128.6    3808   10140       0
+answer a public key                        5449.6     5449.6     5449.6     5999.2    3824   13264       0
+take the answer                            6655.6     6655.6     6655.6     7227.7    3824   14388       0
+
+== What ML-KEM-768 needs besides, in bytes ==
+the private key                             2400
+the public key, in message 1                1184
+the ciphertext, in message 2                1088
+
+== AES-CCM-16-64-128 and SHA-256 ==
+200 rounds; times in microseconds, memory in bytes
+                                           median   shortest    longest       cold   stack    heap   stays
+derive a key                                600.7      592.9      616.7      911.9    1584     300      20
+derive 32 bytes                             242.5      238.9      243.6      855.8    1312     288      40
+protect 16 bytes                             77.5       75.7       77.7      854.6    1264     292      40
+open 16 bytes                                65.4       65.4       65.4      868.5    1264     292      40
+protect 64 bytes                            108.6      108.6      108.6      887.5    1264     292      40
+open 64 bytes                                99.8       99.8       99.8      902.1    1264     292      40
+protect 256 bytes                           244.7      244.7      244.7     1025.1    1264     292      40
+open 256 bytes                              237.6      237.6      237.6     1039.8    1264     292      40
+protect 1,024 bytes                         789.1      789.1      789.1     1570.6    1264     292      40
+open 1,024 bytes                            788.8      788.8      788.8     1591.2    1264     292      40
+hash 64 bytes                                28.8       28.8       32.1      263.7     624     120      40
+hash 256 bytes                               32.2       32.2       32.2      265.7     624     120      40
+hash 1,024 bytes                             43.2       41.2       46.8      419.5     624     120      40
+hash 1,184 bytes                             42.2       42.2       42.2      418.3     624     120      40
+hash 1,088 bytes                             41.7       41.7       41.7      419.8     624     120      40
+
+== The four messages of nona-0, nona/edhoc.h ==
+25 rounds; times in microseconds, memory in bytes
+                                           median   shortest    longest       cold   stack    heap   stays
+make message 1                           114953.2   114732.6   115097.2   115151.4    1712    2912      40
+take message 2                           127056.3   126817.8   127139.6   127182.2    3024    3080      36
+make message 3                             2114.8     2114.6     2117.1     3037.0    2480     348      36
+take message 4                             1758.4     1755.9     1760.4     2596.1    2448     344      48
+take out the four results                   666.1      664.1      666.1     1188.7    1488     268      48
+the node, all steps together             246497.3   246304.5   246698.0   249126.8
+
+== The handshake as a node does it, nona/handshake.h ==
+25 rounds; times in microseconds, memory in bytes
+                                           median   shortest    longest       cold   stack    heap   stays
+begin, and send message 1                115240.7   115059.0   115356.7   115401.9    2032    2912      40
+message 2 arrives, send message 3        129393.6   129127.0   129711.4   129762.6    3408    3080      36
+message 4 arrives, begin the session       4223.6     4223.5     4223.6     4787.8    2832     356      40
+the node, all steps together             248801.4   248552.5   249074.7   249928.4
+
+== A session from the storage, nona/oscore.h ==
+200 rounds; times in microseconds, memory in bytes
+                                           median   shortest    longest       cold   stack    heap   stays
+begin with a stored session                1108.0     1108.0     1108.1     1673.6    1904     312      40
+end it                                       36.9       36.9       36.9      173.1     352       0       0
+
+== Messages, nona/oscore.h ==
+200 rounds; times in microseconds, memory in bytes
+                                           median   shortest    longest       cold   stack    heap   stays
+protect a request with 8 bytes              279.8      275.7      289.0     1168.7    1776     292       0
+check it                                    316.7      314.7      318.8     1139.3    1712     292       0
+protect an answer with 8 bytes              229.3      229.3      234.0     1161.6    1856     292       0
+check it                                    291.8      279.7      291.8     1126.0    1680     292       0
+protect a request with 1,024 bytes          967.9      967.9      968.1     1894.2    1776     292       0
+check it                                   1008.9     1000.7     1009.5     1870.8    1712     292       0
+
+== What a node does every day, nona/peer.h and nona/node.h ==
+200 rounds; times in microseconds, memory in bytes
+                                           median   shortest    longest       cold   stack    heap   stays
+answer a question                          1322.0     1305.6     1336.8     1954.9    2240     292       0
+report a value                              820.2      794.0      857.4     1427.2    2080     292       0
+hear that it has arrived                     79.4       77.3       79.4      165.6     752       0       0
+
+== What a node keeps for one Head, in bytes ==
+the conversation, nona_peer                  680
+  of which the security context              144
+its four buffers, at their largest          4560
+each thing followed, in both directions      104
+the handshake, nona_node_handshake           936
+what it offers, nona_node                     40
+  for each capability                         80
+a buffer for what arrives                   1152
+a buffer for an answer                      1088
+
+That was all.

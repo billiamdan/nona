@@ -2,11 +2,12 @@
 
 The Extension node firmware, written in C ([ADR-0015](../docs/decisions/0015-rust-head-c-firmware.md)). It is a portable core library plus a thin layer for each platform and each board ([ADR-0016](../docs/decisions/0016-firmware-foundation.md)).
 
-| Folder | What it holds | State on 26 December 2026 |
+| Folder | What it holds | State on 27 December 2026 |
 |---|---|---|
 | [core/](core/) | The node core: session, credentials, descriptor, lease, rule interpreter, link contract. C11, no platform headers. Builds and runs its tests on the host. | The encoding, [nona/cbor.h](core/include/nona/cbor.h); CoAP messages and datagrams, [nona/coap.h](core/include/nona/coap.h); large bodies in blocks, [nona/block.h](core/include/nona/block.h); the protection of messages with OSCORE, [nona/oscore.h](core/include/nona/oscore.h); the conversation with one other node, [nona/peer.h](core/include/nona/peer.h); the handshake, [nona/edhoc.h](core/include/nona/edhoc.h), and what is around it, [nona/handshake.h](core/include/nona/handshake.h); signed records, [nona/record.h](core/include/nona/record.h), and the credentials that say what a node is, [nona/credential.h](core/include/nona/credential.h); what a node offers, [nona/descriptor.h](core/include/nona/descriptor.h), how it answers requests and when it reports something, [nona/node.h](core/include/nona/node.h), and why it refuses something, [nona/reason.h](core/include/nona/reason.h); what the core asks of a cryptographic library, [nona/crypto.h](core/include/nona/crypto.h). The protocol version constant |
 | [ports/](ports/README.md) | One folder per host platform: `posix` (the simulated node), `esp-idf`, later `zephyr`. And `psa`, which they share | `psa`: the cryptography, borrowed from Mbed TLS. `posix`: UDP, time, random numbers and small files that survive a loss of power, on a development machine, and the input of a node for the tests |
 | [boards/](boards/README.md) | One folder per board: pins, drivers and the board's descriptor | Empty |
+| [measure/](measure/README.md) | No part of the firmware: a program that measures what a session costs on an ESP32-S3 ([ADR-0043](../docs/decisions/0043-limits-of-the-session-profiles.md)) | Used once, for spike S1 |
 
 ## Rules for the core
 
@@ -42,4 +43,4 @@ How far each part has been checked is in [docs/quality-bar.md](../docs/quality-b
 
 ## What is not here yet
 
-Nothing in this folder runs on a microcontroller. ESP-IDF is not installed on the development machine; installing it is the first step of spike S1 and of Phase 1 in the [roadmap](../docs/roadmap.md).
+There is no firmware for a microcontroller yet. The core and its cryptography have run on an ESP32-S3, in the program that [measures](measure/README.md) them. The ESP-IDF port and the first board come with Phase 1 of the [roadmap](../docs/roadmap.md).

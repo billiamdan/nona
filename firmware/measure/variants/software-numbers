@@ -1,0 +1,2 @@
+# Large numbers, and with them P-256, by the processor alone.
+CONFIG_MBEDTLS_HARDWARE_MPI=n

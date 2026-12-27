@@ -11,6 +11,9 @@ Every handshake has other keys, names, credentials and IDs. Both ends have to ge
 out of it. Then somebody changes a message on the way, or the two do not share the same key
 after all, and no handshake may succeed.
 
+If both folders are named, the two also shake hands with each other, without Nona. That shows
+whether they are fit to judge Nona: two partners that do not agree could not both be right.
+
 This runs by hand, not in CI, because neither is a dependency of Nona. Build the C core first:
 
     cmake -S firmware/core -B build/firmware-core && cmake --build build/firmware-core
@@ -145,6 +148,8 @@ class Refused(Exception):
 class Nona:
     """A node of Nona, C or Rust, behind the notation of 02-edhoc.txt."""
 
+    name = "Nona"
+
     def __init__(self, program, rnd):
         self.program, self.rnd = program, rnd
 
@@ -183,13 +188,13 @@ class Nona:
 class Other:
     """A node by someone else, behind the lines described above."""
 
-    def __init__(self, program, exports):
-        self.program, self.exports = program, exports
+    def __init__(self, name, program):
+        self.name, self.program = name, program
 
     def ask(self, *words):
         answer = self.program.ask(*words)
         if answer.startswith("no"):
-            raise Refused(f"the other one, {words[0]}: {answer}")
+            raise Refused(f"{self.name}, {words[0]}: {answer}")
         return answer
 
     def share(self, *shared):
@@ -274,31 +279,31 @@ def changed(rnd, message, places):
     return bytes(message)
 
 
-def check(name, nona, other, rnd, rounds):
+def check(title, one, other, exports, rnd, rounds):
     """Returns what to say about the two, and whether everything went as it has to."""
     began, good, refused, wrong = time.monotonic(), 0, 0, []
     for number in range(rounds):
-        pair = (nona, other) if number % 2 == 0 else (other, nona)
-        role = "begins" if number % 2 == 0 else "answers"
+        pair = (one, other) if number % 2 == 0 else (other, one)
+        who = f"{pair[0].name} begins"
         try:
-            keys = shake_hands(rnd, *pair, other.exports)
+            keys = shake_hands(rnd, *pair, exports)
         except Refused as refusal:
-            wrong.append(f"Nona {role}, and somebody refuses: {refusal}")
+            wrong.append(f"{who}, and somebody refuses: {refusal}")
             continue
-        if all(one == other for one, other in keys):
+        if all(first == second for first, second in keys):
             good += 1
         else:
-            wrong.append(f"Nona {role}, and the keys differ: {keys}")
+            wrong.append(f"{who}, and the keys differ: {keys}")
         # Now with something wrong. Nobody may end up with a finished handshake.
         change = number // 2 % 5
         try:
             shake_hands(rnd, *pair, (), change=change, wrong=change == 0)
             what = f"message {change} was changed" if change else "the two share something else"
-            wrong.append(f"Nona {role}, {what}, and nobody has noticed")
+            wrong.append(f"{who}, {what}, and nobody has noticed")
         except Refused:
             refused += 1
     said = (
-        f"{name}: {good} of {rounds} handshakes, {refused} of {rounds} bad ones refused "
+        f"{title}: {good} of {rounds} handshakes, {refused} of {rounds} bad ones refused "
         f"({time.monotonic() - began:.0f} s)"
     )
     return "\n    ".join([said, *wrong[:5]]), not wrong
@@ -328,10 +333,14 @@ def main():
         for language, nona_program in nonas.items():
             for name, program in others.items():
                 rnd = random.Random(f"{wanted.seed} {language} {name}")
-                nona = Nona(Program(nona_program), rnd)
-                other = Other(Program(str(program)), (*EXPORTS, ONE_MORE[name]))
-                title = f"Nona in {language} and {name}"
-                checks.append(pool.submit(check, title, nona, other, rnd, wanted.rounds))
+                nona, other = Nona(Program(nona_program), rnd), Other(name, Program(str(program)))
+                title, exports = f"Nona in {language} and {name}", (*EXPORTS, ONE_MORE[name])
+                checks.append(pool.submit(check, title, nona, other, exports, rnd, wanted.rounds))
+        if len(others) == 2:
+            rnd = random.Random(f"{wanted.seed} without Nona")
+            pair = [Other(name, Program(str(program))) for name, program in others.items()]
+            title = " and ".join(others)
+            checks.append(pool.submit(check, title, *pair, EXPORTS, rnd, wanted.rounds))
     all_well = True
     for done in checks:
         said, well = done.result()
