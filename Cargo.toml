@@ -14,6 +14,7 @@ repository = "https://github.com/billiamdan/nona"
 publish = false
 
 [workspace.dependencies]
+nona-capability = { path = "crates/nona-capability" }
 nona-cbor = { path = "crates/nona-cbor" }
 nona-coap = { path = "crates/nona-coap" }
 nona-credential = { path = "crates/nona-credential" }

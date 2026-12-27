@@ -14,14 +14,14 @@ Numbering restarted at 0001 on 12 December 2026. The records 0000 to 0023 of the
 |---|---|---|
 | [0001](0001-record-decisions.md) | Record every decision as a short Markdown record | Accepted |
 | [0002](0002-restart-as-a-perimeter-project.md) | Restart as a perimeter project; what was kept and what was removed | Accepted |
-| [0003](0003-node-roles-and-vocabulary.md) | Node roles and vocabulary: Head, Extension, Client, realm, site, perimeter | Accepted (the owner's three terms and nine more), Proposed (the other nine) |
+| [0003](0003-node-roles-and-vocabulary.md) | Node roles and vocabulary: Head, Extension, Client, realm, site, perimeter | Accepted (the owner's three terms and eleven more), Proposed (the other seven) |
 | [0004](0004-realms-and-grants.md) | Each household is a realm with its own root key; realms join by grants | Accepted (the model), Proposed (the mechanics) |
 | [0005](0005-home-head-and-leases.md) | Each Extension has one home Head, held by a lease the node enforces | Accepted (one home Head), Proposed (the lease) |
 | [0006](0006-extension-autonomy.md) | Extensions run a signed rule table; programs come later | Accepted (rules first), Proposed (the format) |
 | [0007](0007-ai-proposes-gate-decides.md) | The AI proposes, a deterministic gate decides | Accepted (the principle), Proposed (the mechanics) |
 | [0008](0008-threats-in-scope.md) | Four attackers are in scope | Accepted |
 | [0009](0009-links.md) | Four classes of link behind one link contract | Accepted (the set), Proposed (the contract and the order) |
-| [0010](0010-control-and-files-first.md) | Control messages and files first; live media later | Accepted |
+| [0010](0010-control-and-files-first.md) | Control messages and files first; live media later | Accepted. That a microphone or a camera can be described now is superseded by 0040 |
 | [0011](0011-egress-through-a-head.md) | Everything that leaves the perimeter goes through a Head, under policy | Accepted (the four classes), Proposed (the mechanics) |
 | [0012](0012-interoperability-order.md) | No bought devices at first, then Zigbee through a bridge | Accepted (the order), Proposed (the bridge) |
 | [0013](0013-licence.md) | Permissive licence: MIT or Apache-2.0 for code, CC BY 4.0 for the specification and documents | Accepted (permissive), Proposed (how it is applied to the C code) |
@@ -39,6 +39,7 @@ Numbering restarted at 0001 on 12 December 2026. The records 0000 to 0023 of the
 | [0037](0037-how-nona-uses-credentials.md) | A node is named by its key, the reader decides which keys have to sign, and only the root states an epoch. Amends 0017 and 0027 | Accepted (a node gets to a second Head only by the full handshake), Proposed (the rest) |
 | [0038](0038-signatures-on-the-head.md) | RustCrypto signs on the Head, with extra random bytes and a check of its own work | Accepted (the library), Proposed (the interface) |
 | [0039](0039-the-programs-behind-the-test-vectors.md) | The programs behind the test vectors are in the repository, as a third version of the rules. Narrows 0026 for them | Accepted (their own ciphers and P-256), Proposed (the rest) |
+| [0040](0040-how-a-node-describes-itself.md) | A descriptor contains numbers and no text, and only a changed offer needs the owner. Amends 0010 and 0018 | Accepted (the two words, when a node is set aside, and that a stream cannot be described yet), Proposed (the rest) |
 
 ## Proposed architecture
 
@@ -56,6 +57,8 @@ Numbering restarted at 0001 on 12 December 2026. The records 0000 to 0023 of the
 | [0031](0031-how-nona-uses-oscore.md) | Every message has its own number, a node accepts only rising ones, and a restart needs proof | Proposed |
 | [0033](0033-how-nona-uses-coap.md) | One request at a time, one remembered request, and nothing unprotected decides anything | Proposed |
 | [0034](0034-how-nona-uses-edhoc.md) | Only the node begins a handshake, the old key goes last, and a Head stores no session | Proposed |
+| [0041](0041-how-a-node-is-asked.md) | Every request names the descriptor for which it was made, and a consequential command proves that it is new | Proposed |
+| [0042](0042-errors-and-the-version.md) | An error is a number, and a node states its version in its descriptor | Proposed |
 
 ## Adding a record
 

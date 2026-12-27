@@ -181,7 +181,7 @@ Before protection comes into play, a message has to be readable as such. It is r
 
 ### 1.10 What this does not give
 
-- **Age.** A number shows that a request is newer than the ones before. It does not show how long the request was on its way. Someone who can hold back everything from some moment on can deliver it later, in order. A command for which that matters needs a proof of its own: a challenge from the application, or a time limit. The challenge of section 1.5 does not help, because its value stays the same until the next restart. What Nona does here is [not decided yet](../docs/open-questions.md).
+- **Age.** A number shows that a request is newer than the ones before. It does not show how long the request was on its way. Someone who can hold back everything from some moment on can deliver it later, in order. A command for which that matters needs a proof of its own: a challenge from the application, or a time limit. The challenge of section 1.5 does not help, because its value stays the same until the next restart. For commands that can do harm there is one in [chapter 3](03-node-interface.md), section 4.2.
 - **Certainty after a lost answer.** If the answer to a request is lost and the node is restarted, nobody knows any more whether the request was carried out.
 - **Secrecy of the traffic itself.** Sizes, times, the two IDs and the numbers are visible.
 - **Protection after a key is stolen.** Whoever has it can read and forge all messages under it, those that were recorded before included. The next handshake puts an end to that.
@@ -699,7 +699,7 @@ A Head that has lost a session cannot begin a handshake, and nobody would believ
 **A Head doubts that a node has a session with it**
 
 - from its start and after every handshake, until it accepts the first message under the new session;
-- when it has given up a message to the node: a request that got no answer, or an answer or a notification that got no acknowledgement (sections 2.4 and 2.5);
+- when it has given up a message to the node: a request that got no answer, or an answer or a notification that got no acknowledgement (sections 2.4 and 2.5). What its application gives up does not count;
 - when a protected message has come from an address of the node that belongs to none of its sessions;
 - when the key of the session is used up (section 1.7);
 - when it accepts the credential of the node again, after it had to refuse it and had ended the session for that ([chapter 1](01-credentials.md), section 6);
@@ -725,7 +725,7 @@ A call goes to every address that the Head knows of the node (section 2.2), once
 
 **The Head answers such a question at once,** even if its application is busy or slow, or does not know what is asked: 4.04 (Not Found) is an answer. It must not wait for anything but its own storage. If a Head never answers, the node takes every session for lost and makes the next one, about once in a minute and a half and without end.
 
-**A question that cannot go out at once,** for example because a number has to be stored first, is tried again after a second, then after two, and so on, up to 64. It is due until the node has accepted something or the session is lost.
+**A question that cannot go out at once,** for example because a number has to be stored first, is tried again after a second, then after two, and so on, up to 64. It is due until the node has accepted something or the session is lost. That is enough for the session, but not for the interface of a node: there the node asks until it gets an answer ([chapter 3](03-node-interface.md), section 1.3).
 
 **A call gets no answer.** The node remembers that there was one, and what it knows about the address at that moment. A protected request that belongs to none of its sessions is as good as a call in all that follows. The node takes it up when no handshake is under way and it does not doubt already, and not before a minute has passed since the last doubt that was wrong. If the reason for a handshake is not urgent, or if there is none, the node doubts, as above. If it is urgent, the call says that the Head is there, and the next handshake may begin after the shortest wait (section 3.9). While the addresses have their turns (section 3.7), that also holds for the first handshake after them.
 
@@ -737,7 +737,7 @@ The right Head can be taken for another one, too. If it was just started again, 
 
 If no error has come, it may have been the right Head. It may have been slow with its storage, or message 4 was lost. So its calls count as those from any other address. But once 16 handshakes with an address have come to nothing in this way, something is wrong there that will not be over soon. Perhaps the storage of the Head has failed. From then on its calls count no more than those of another Head. The node counts these handshakes for each of the six addresses, too.
 
-A forged call therefore costs a request and its answer, once in a minute. Only somebody who can also hold back that answer brings about a handshake, and it does no more than replace the session.
+A forged call therefore costs a request and its answer, once in a minute, and then the Head begins anew with this node ([chapter 3](03-node-interface.md), section 1.3). If it follows ten things there, that makes 24 messages in all. Only somebody who can also hold back that answer brings about a handshake, and it does no more than replace the session.
 
 **A call can come from an address that the node does not know yet,** because the Head has another one now. Then the node notes it, and message 1 goes there, too. There are three places for such addresses. Each keeps its place until it has had its chance: until a handshake has sent message 1 there and no message 2 has come from anywhere, or until it had its turn (section 3.7). An error or an acknowledgement is no message 2. After that it stays until another one needs the place. A new address takes the first empty place. If there is none, it takes the first one whose address has had its chance. If there is none of these either, the call counts, but the node does not note where it came from. Another call from an address that has a place changes nothing about it. A handshake that succeeds settles all calls, and the node forgets their addresses.
 

@@ -22,8 +22,8 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CRATES = (
-    "nona-cbor", "nona-coap", "nona-credential", "nona-crypto", "nona-edhoc", "nona-handshake",
-    "nona-oscore", "nona-peer",
+    "nona-capability", "nona-cbor", "nona-coap", "nona-credential", "nona-crypto", "nona-edhoc",
+    "nona-handshake", "nona-oscore", "nona-peer",
 )  # fmt: skip
 TESTED_WITH = "0.69.0"
 

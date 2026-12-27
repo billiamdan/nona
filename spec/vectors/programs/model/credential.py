@@ -9,40 +9,14 @@ import re
 from typing import NamedTuple, Optional
 
 from model import cbor, ecdsa
+from model.forms import is_bytes, is_int, is_map, need, read_item
 from model.hkdf import digest
-from model.refusals import Refused
 
 KIND = "application/x.nona.credential"
 HEAD, EXTENSION, CLIENT = 1, 2, 3
 ESP256 = -9
 MOST_BYTES = 1024
 MOST_TAGS = 8
-
-
-def need(condition, name):
-    if not condition:
-        raise Refused(name)
-
-
-def read_item(data, name):
-    """An item in the strict form of chapter 0. For whatever is none, this is the refusal."""
-    try:
-        return cbor.read_item(data)
-    except Refused:
-        raise Refused(name) from None
-
-
-def is_int(value, low, high):
-    return type(value) is int and low <= value <= high  # True is none
-
-
-def is_bytes(value, size=None):
-    return type(value) is bytes and size in (None, len(value))
-
-
-def is_map(value, *keys):
-    """Whether it is a map with exactly these keys, here in the order of the strict form."""
-    return type(value) is dict and list(value) == list(keys)
 
 
 # Keys and names, sections 1.4 and 2

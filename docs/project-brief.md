@@ -65,6 +65,12 @@ The owner said that implementation time is not a limit and only the quality of t
 
 Before the chapter on credentials was written, the owner was asked two things. Nine terms that the assistant had proposed stay as they are: realm, site, Client, credential, epoch, tag, grant, carrier and gate ([ADR-0003](decisions/0003-node-roles-and-vocabulary.md)). And the Head signs with the package of the RustCrypto project ([ADR-0038](decisions/0038-signatures-on-the-head.md)). When the chapter was written, a third question followed: how a node gets to a second Head later on. The owner chose the full handshake with credentials as the only way, and no introduction by the home Head ([ADR-0037](decisions/0037-how-nona-uses-credentials.md)).
 
+Before the chapters on the node interface and the descriptor were written, the owner was asked two more things ([ADR-0040](decisions/0040-how-a-node-describes-itself.md)). The words capability and descriptor stay. And a node that shows another descriptor is set aside only if its offer has changed. If only its firmware is another one, its Head notes that and goes on.
+
+## Added on 27 December 2026
+
+The owner was asked about microphones and cameras. [ADR-0010](decisions/0010-control-and-files-first.md) had said that a node can describe them now, to be used later, but nobody has decided yet what such a stream has to state. The owner decided that its number is only reserved ([ADR-0040](decisions/0040-how-a-node-describes-itself.md)). Until live audio and video are designed, a node cannot tell its Head that it has a microphone, and the format changes when they come.
+
 ## The first milestone
 
 One simulated Extension node and one Head on a development machine. The command-line tool creates a household's root key, admits the node, reads one property and invokes one action through the policy gate, over an authenticated and encrypted session. The Rust and C sides pass the same test vectors. Details: Phase 0 of the [roadmap](roadmap.md).

@@ -366,7 +366,8 @@ typedef enum {
     /*
      * Ask the Head something under the session. Any request will do. The answer shows that the
      * Head still has the session. If the conversation cannot take it at that moment, this comes
-     * again after a second, and then less and less often.
+     * again after a second, and then less and less often. It can stay away although the question
+     * got no answer: nona/node.h says what to do then.
      */
     NONA_NODE_HANDSHAKE_ASK
 } nona_node_handshake_due_kind;

@@ -2,6 +2,8 @@
 
 **Status:** Accepted · **Date:** 2026-12-12 · **Decided by:** the owner, in the design questions
 
+> **Note, 27 December 2026.** [ADR-0040](0040-how-a-node-describes-itself.md), point 13, amends this record in one place. A capability kind is reserved for streams, but a node cannot describe a microphone or a camera with it yet: nobody has decided what a stream has to state, so a Head refuses a descriptor that has one. The owner decided to leave it at that until live audio and video are designed.
+
 ## Context
 
 Head nodes run multimodal AI, so audio and video will matter eventually. Live media makes different demands from control: steady throughput, low delay, tolerance of loss. It does not fit the narrow links at all. Designing for it from the start would shape the session and the link contract around the hardest case before the simplest one works. The owner chose control and files first.

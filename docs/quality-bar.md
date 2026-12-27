@@ -1,21 +1,21 @@
 # The quality bar, and where the code stands
 
-**Status:** 26 December 2026. The encoding, OSCORE, CoAP, the handshake and the credentials have passed every row but two: sizes checked in CI, and the review from outside.
+**Status:** 27 December 2026. The encoding, OSCORE, CoAP, the handshake, the credentials and the capabilities have passed every row but two: sizes checked in CI, and the review from outside. For the capabilities two more rows can say little, because nobody else has these formats.
 
 [ADR-0026](decisions/0026-own-protocol-libraries.md) decided that Nona writes its own protocol libraries, and it set the checks they have to pass. Every row but the last has to pass before the first real node relies on the code, which is in Phase 1. The last one has to pass before Phase 7.
 
 This page is the record of that. A row counts as **passed** only if CI repeats it, or a script named on this page does. Everything else is **partly** or **open**, however good it looks.
 
-| Check | Encoding | OSCORE | CoAP | Handshake | Credentials |
-|---|---|---|---|---|---|
-| Published vectors | Passed | Passed | Passed | Passed | Passed |
-| Implementations by other people | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand |
-| Model tests of all state | It has no state | Passed | Passed | Passed | Passed, for the rules of its callers |
-| Hostile vectors | Passed | Passed | Passed | Passed | Passed |
-| Fuzzing, both sides compared | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand |
-| Bounded proofs | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand |
-| Code size, stack and "no allocation" in CI | Partly: measured by hand | Partly: measured by hand | Partly: measured by hand | Partly: measured by hand | Partly: measured by hand |
-| Review by an outside specialist | Open | Open | Open | Open | Open |
+| Check | Encoding | OSCORE | CoAP | Handshake | Credentials | Capabilities |
+|---|---|---|---|---|---|---|
+| Published vectors | Passed | Passed | Passed | Passed | Passed | There are none. Nona's own pass |
+| Implementations by other people | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand | The form only, by hand |
+| Model tests of all state | It has no state | Passed | Passed | Passed | Passed, for the rules of its callers | Passed, for the rules of its callers |
+| Hostile vectors | Passed | Passed | Passed | Passed | Passed | Passed |
+| Fuzzing, both sides compared | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand |
+| Bounded proofs | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand |
+| Code size, stack and "no allocation" in CI | Partly: measured by hand | Partly: measured by hand | Partly: measured by hand | Partly: measured by hand | Partly: measured by hand | Partly: measured by hand |
+| Review by an outside specialist | Open | Open | Open | Open | Open | Open |
 
 ## The encoding
 
@@ -327,6 +327,65 @@ Two readers planted 239 more in C by hand and found much that the tests had let 
 
 As above, this is not the outside review of the last row.
 
+## Capabilities
+
+What a node offers, how a Head asks it, and what either of them refuses: [chapter 4](../spec/04-descriptor.md), [chapter 3](../spec/03-node-interface.md) and [chapter 0](../spec/00-conventions.md), sections 2 and 3 ([ADR-0040](decisions/0040-how-a-node-describes-itself.md), [ADR-0041](decisions/0041-how-a-node-is-asked.md), [ADR-0042](decisions/0042-errors-and-the-version.md)). The part of a Head is in Rust, in [crates/nona-capability](../crates/nona-capability/src/lib.rs). The part of a node is in C, in [nona/descriptor.h](../firmware/core/include/nona/descriptor.h), [nona/node.h](../firmware/core/include/nona/node.h) and [nona/reason.h](../firmware/core/include/nona/reason.h). For the comparison each language also has the other part, written for the tests only: a [node in Rust](../crates/nona-capability/tests/node/mod.rs), and a [reader of descriptors in C](../firmware/core/tests/read_table.h).
+
+**Published vectors.** There are none, because the formats are Nona's own. So all cases are Nona's. Both sides have to give the stated result for each line of the first two files in CI, and the Rust side also for the third:
+
+| File | Cases | Refused |
+|---|---|---|
+| [04-descriptors.txt](../spec/vectors/04-descriptors.txt) | 502 | 433 |
+| [03-node.txt](../spec/vectors/03-node.txt) | 733 steps in 35 stories | 290 requests, by the node |
+| [03-head.txt](../spec/vectors/03-head.txt) | 426 steps in 22 stories | 179 |
+
+**Implementations by other people.** Nobody else has these formats, so only the form can be compared. [check_cddl.py](../spec/vectors/programs/check_cddl.py) asks the CDDL tool of the author of CDDL about the 523 descriptors in the vectors that are in the strict form, large ones in parts, and 760 times whether a payload can be a command, an answer, the state of an event or a reason. On 27 December 2026 the two files with the structures allowed exactly the 254 descriptors and the 318 payloads that have the right form. For one descriptor, with eight descriptions of data in one action, the tool finds no end.
+
+**Model tests of all state.** A node remembers what it has reported, and a proof covers that, see below. The rest is up to the program of a Head: it has to begin anew with a node at the right moments (section 1.3 of chapter 3). [anew.rs](../crates/nona-capability/tests/anew.rs) plays these rules through in CI, in every order of events. A node and a Head are started again, the node also with other firmware. Messages get lost or come too late, somebody forges a reset, a command goes out in the middle of a beginning, one capability has a fault for a while, and the owner approves what is asked, or does not. All of that can happen any number of times. In none of the 425,517 states does the Head read a report by the wrong descriptor, not even one that somebody has held back since before the update. If nothing goes wrong any more, it begins anew four times at most, in whatever order things come. In the end it follows whatever the node lets it follow, or it has set the node aside for the right reason. Twelve of the rules can be left out there, and each of them turns out to be needed.
+
+**Hostile vectors.** 902 of the 1,661 cases must be refused, and each names the reason. In some of them two things are wrong, which pins the order of the checks.
+
+**Fuzzing.** [both_sides.rs](../crates/nona-capability/tests/both_sides.rs) lets both sides judge the same descriptors and lets the same node be asked, by a Head and by somebody who sends whatever they like. In CI these are about 53,000 answers. By hand they were 6.3 million more, for the last time on 27 December 2026. What the Head in Rust refuses to send, the node in C has to refuse as well, for the same reason. The program that makes the vectors is a third version of the rules, and one of the two readers below wrote a fourth from the text alone. Neither gives another result. [The fuzzer](#the-fuzzer) looks for more.
+
+**Bounded proofs.** For the C side, whatever is asked, whatever the board says, whatever time it is, and after any number of calls:
+
+- the board is asked to do something only if the request was made for the present descriptor, and only what this descriptor allows: with a method that is possible there, with as many values as it lists, and each of them of the right type and within the limits. For one request that happens once at most;
+- a command of tier 2 or 3 is carried out only if it brings a value that stands for a moment of the last ten seconds;
+- every request gets an answer. What a check refuses, it refuses for the first reason that applies, and then the board is not asked to do anything;
+- what the node says about a property or about results is what the board has said, and `null` in the place of everything that the descriptor does not allow. The state of an event is the count, the time and the values as they were noted;
+- a report goes out only for what somebody follows. After one that went out the next does not come before the pause is over, and there is another one in any case when the last one does not hold any longer. Of several that are due the oldest goes first;
+- a table of a board is accepted exactly if it keeps the rules of chapter 4. Then the descriptor has everything that it announces, and nothing is written outside of the buffer.
+
+For the Rust side it is proved, one capability at a time: exactly those are accepted that keep the rules, no request passes the check that the descriptor does not allow, nothing comes out of an answer that it does not allow, and what counts as new about an event has happened since the message before, also if the node was started again in between or has a slow clock. As elsewhere, nothing leaves its memory, overflows, runs forever or panics. [The proofs](#the-proofs) has the limits.
+
+**Size and stack.** Measured by hand on 27 December 2026, as for the encoding: 7,023 bytes of code and constants, of which 4,929 are for the node, and no static memory. A node takes 40 bytes and 80 for each capability, besides its descriptor in the flash and once more in the form that is sent. At most 1,248 bytes of stack, those of the encoding included, to which the functions of the board add their own. The C code calls nothing outside the core but the digest and `memcmp`, `memcpy` and `memset`, and the compiler adds a function of its own that divides large numbers. So it cannot allocate. The whole core has 52,156 bytes now. The compiled Rust library contains no call to a panic.
+
+**When the borrowed library fails.** It computes a single digest here, at the start. [test_node.c](../firmware/core/tests/test_node.c) lets that fail: then there is no node, and the next try works. What a node does if its answer or its report cannot be protected stands at the head of `nona/node.h`, and a reader played that through with the conversation of chapter 2.
+
+**Do the tests notice a fault?** The program that made the faults for the conversation did it here, too: 1,066 in C and 551 in Rust, of which 30 and 58 do not compile. The tests noticed 998 of the other 1,036 in C and 478 of the other 493 in Rust, one of them only by the comparison of the two sides. The rest were looked at one by one, and they change nothing that can be observed: an array that is larger than it has to be, a first value that is overwritten, a limit that another one implies, a check of something that a fault in the board would have to change while it is written. The first rounds had missed some that can be observed, such as numbers of three digits in a path, a list of four values, and a range that is the wrong way round in the arguments of an action. There are vectors for them now. Two of the readers of 27 December planted 172 more by hand, such as a node that reads its board twice for one report. Of these, nine that can be observed got past everything that CI ran, and each of them has a vector or a test now.
+
+**Readers with fresh eyes.** On 26 December 2026 two other instances of the assistant, which had not written any of this, tried to break it. One took the chapters and wrote its own reader, node and Head from the text alone. The other one took the code, and let the node in C talk to a Head for whole days, as the lines at the head of `nona/node.h` say, over links that lose, forge and delay messages. Each had several rounds, because every correction was read again. They found no difference between the two sides that matters, no command that was carried out and must not be, and no way for the text of a node to a model. In the last round nothing serious was left. What they did find:
+
+- **The first draft lost presses of a button.** Nothing in the first answer of a follow counted as new, so nobody acted on a press between two follows, and there are two of them whenever the key is replaced or the link was down. The first correction went too far: a press from an hour ago would have opened the garage when the link came back. Now an event says how often it has happened and how long ago, a rule finds out what is new, and nobody acts on a wish that is older than ten seconds. The ten seconds hold for commands, too.
+- **Nobody noticed that a node had lost its followers,** for up to an hour. A node that finds that nobody follows any more asks its Head something now.
+- **The rules for putting that right had another gap in each round.** First every reason had an answer of its own, and a node with new firmware was not followed. Then a single capability with a fault could set the whole node aside, or keep the Head busy without end. Then a beginning could cut off the one before on a slow link, again without end. And whoever had asked in vain forgot it as soon as anything else got through, on both sides. What helped was one procedure for all reasons, and then the model above that tries every order of events. It came late. With it at hand from the beginning, most of these gaps would have shown themselves at once.
+- **A number could change its meaning.** With new firmware a rule for a lamp could have switched a heater, or a rule for 50 per cent could have meant 5. Now the chapter says when a number still means the same, and the crate compares it.
+- **The lines at the head of `nona/node.h` had traps,** which matters because whoever makes a node copies them. The loop could run without end if a value changes quickly. A report that could not be protected was forgotten, and so was one that had to wait. An answer that had to go out a second time was overwritten by a report. A wish for a new session was answered with a refusal. All of that is corrected, and the lines were played through as they stand.
+- **A correction starved reports.** After the first round the oldest report went first, but one that had to wait counted as reported. On a node that wakes up seldom, only the first of three quick values ever got through. Now a function of its own makes a report when its turn has come.
+
+**A second check.** In the night to 27 December four more instances read all of it, each a part: the rules, the C side, the Rust side and the documents. A fifth tried to refute every finding. They found no way to have a command of tier 2 or 3 carried out late or twice, and no difference between the two sides and the program behind the vectors in more than half a million questions. What they did find is in the rules, the comments and the vectors:
+
+- **A command that got no answer could end a beginning,** if the text was taken at its word, and then nobody followed anything for up to an hour. And a report that somebody had held back since before an update could be read by the new descriptor. The model had left out both. Both are in it now, with a rule for each.
+- **A written lock could be open while the Head said that nothing had come of the command.** The node opens it, loses its power by that, and refuses the repetition, of which the Head hears nothing. Now section 4.1 of chapter 3 says what a Head may claim after a refusal.
+- **An approval could be stored by halves,** and a stricter policy of the owner could be taken for the tier of the node.
+- **About twenty rules of the tables had no vector,** among them that a property of tier 3 needs a proof. A node without that rule passed every file. See [the programs behind the vectors](#the-programs-behind-the-vectors).
+
+After that a reader who had seen nothing of all this held only the changed sentences against the rest, and found four wrong ones among them. One said "nobody knows" also where a refusal is certain. One blamed the link where only a restart can be the reason. One forgot that a policy can be stricter than the descriptor. And one could have lost such a policy in a power cut. They are corrected. The same reader looked at the corrections as well, and a few more words changed. In a simulation of 180,000 commands of tier 2, with power cuts at any moment, the Head never said wrongly that nothing had come of one. With a property of tier 1 that can still happen, and section 4.1 of chapter 3 accepts it.
+
+One more instance read what had changed after that, and another one tried each of its eight findings with programs. Seven of them stood, and these places have other words now. The most important one: by section 1.3 of chapter 3 a Head could ask a node that is set aside for what it wants to follow, although chapter 4 forbids that. No code had to change, only texts and comments.
+
+As above, this is not the outside review of the last row.
+
 ## The fuzzer
 
 A random message is seldom interesting. A fuzzer keeps an input that has reached something new in the code, changes it, and so gets further and further in. [fuzz/run.py](../fuzz/run.py) runs one by hand, with both sides in the same process ([ADR-0036](decisions/0036-a-fuzzer-for-both-sides.md)). It stops at a panic in Rust, at anything that a sanitizer reports in C, at every difference between the two, and at an input that takes more than 20 seconds or 4 GB of memory. The targets:
@@ -334,16 +393,17 @@ A random message is seldom interesting. A fuzzer keeps an input that has reached
 | Target | What the fuzzer decides |
 |---|---|
 | `messages` | The bytes that arrive: CBOR, messages and datagrams of CoAP, blocks, and each message of a handshake |
+| `capabilities` | The bytes of a descriptor, of a request to a node and of the answer of one, as they may arrive. Or the choices in the random questions and stories of the tests |
 | `credentials` | The bytes of roots, keys and credentials, as they may arrive. Or the choices in the random questions of the tests, where a credential is changed first and signed after that |
 | `edhoc`, `handshake`, `oscore`, `transport` | What happens in the random stories of the tests: who sends what, what is changed on the way, when the power fails, how long somebody waits |
 
-On 25 December 2026 each of them but `credentials` ran for ten minutes on three processor cores. These were 4 million inputs, and nothing was found. The stories of handshakes were the fewest, 28,000, because each of them takes several multiplications on the curve.
+On 25 December 2026 each of them but `capabilities` and `credentials` ran for ten minutes on three processor cores. These were 4 million inputs, and nothing was found. The stories of handshakes were the fewest, 28,000, because each of them takes several multiplications on the curve.
 
 It has to notice something, too. Six faults were planted, three on each side, such as a byte read behind the end of a message, an ID that is one byte too long, or a place that is never freed. It found each of them within a minute, without having learned anything before.
 
 But the script around it could miss a find. When libFuzzer starts several processes, it first tries whatever it has already, and says nothing about an input that fails there. It also goes on after one that takes too long. So for a fault that one of the seeds reaches, the script said that nothing was found. Now the files decide that libFuzzer writes for each find. Five more faults show that this works: for a seed a difference between the two sides, an endless loop, a read behind the end of an array and 5 GB of memory, and a crash for an input that an earlier run had learned. Every run also begins with the files that earlier ones have left. So a find is not lost if a run is interrupted or killed, and it counts until the fault is gone. The ten minutes above had left no file. With the new script each target ran once more, for five minutes, and nothing was found in 1.4 million inputs.
 
-On 26 December 2026 `credentials` ran for ten minutes on three cores as well. These were 127,082 inputs, and nothing was found. On 27 December 2026 `transport` ran for ten minutes once more, after the condition for a new follow had changed. These were 1,224,260 inputs, and nothing was found.
+On 26 December 2026 `credentials` ran for ten minutes on three cores as well. These were 127,082 inputs, and nothing was found. So did `capabilities` on 26 and on 27 December, with 548,146 and 704,268 inputs, and nothing was found either. On 27 December 2026 `transport` ran for ten minutes once more, after the condition for a new follow had changed. These were 1,224,260 inputs, and nothing was found.
 
 ## The proofs
 
@@ -352,20 +412,22 @@ A test tries a case. A proof covers all of them, within limits that have to be s
 | | C, with CBMC 6.11.0 | Rust, with Kani 0.69.0 |
 |---|---|---|
 | Script | [firmware/core/proofs/prove.py](../firmware/core/proofs/prove.py) | [crates/prove.py](../crates/prove.py) |
-| Proofs | 156, each for 64-bit and for 32-bit addresses | 102 |
+| Proofs | 180, each for 64-bit and for 32-bit addresses | 117 |
 | Messages, values and buffers of the encoding and of CoAP | Any size | Up to 16 bytes |
 | Messages of a handshake | Any size | Up to 8 bytes, or 12 with what stands in front of them |
 | Credentials | Any size | What a record, a key and the claims are is up to the tests. The checks are proved for anything that these can be |
-| Time on the development machine | 19 minutes, six at a time | 9 minutes, four at a time |
+| Capabilities | A node has two, and a table three, each with up to four values. Texts, bytes and what they stand in have any size | One at a time. An answer has up to 6 bytes, or 7 items of any kind, and a request up to 2 values |
+| Time on the development machine | 29 minutes, six at a time | 11 minutes, four at a time |
 
-On 26 December 2026 every claim held, and everything that has to be able to happen could happen.
+On 27 December 2026 every claim held, and everything that has to be able to happen could happen.
 
 ### What the proofs assume
 
 - **The cryptography is perfect.** A message opens only if the other node has protected it, and only as what it was.
 - **The other node is honest** and keeps the same rules. If both nodes are Nona's, that is what the proof shows for each of them. The proof of a conversation in C does not need this: there, anything can arrive.
 - **The caller does what the library asks for.** It reports a number as stored only when it is, and never writes a lower one over a higher one. It makes one context from a key and no second one, and starts it with the stored number. It drops open requests together with the key. And it reports a shared key as stored only when it is.
-- **Some things are smaller than they could be.** For OSCORE, a message has at most three options in C wherever the code goes through all of them, and two in Rust, where IDs have up to two bytes as well. In C nothing is larger than 2^48 bytes, or 64 KiB with 32-bit addresses. A conversation has room for two follows in each direction in C, one that something happens to and one to which nothing may happen, and for one or none in Rust. In the same way a Head has two nodes there and two places for handshakes, but four where it chooses the one that has to go. Where the signatures of a record are compared with the keys of its signer, there are up to 13 of each in C, and more keys do not fit into a root. In Rust there are up to three. A reader knows up to three withdrawn nodes in C and two in Rust.
+- **Some things are smaller than they could be.** For OSCORE, a message has at most three options in C wherever the code goes through all of them, and two in Rust, where IDs have up to two bytes as well. In C nothing is larger than 2^48 bytes, or 64 KiB with 32-bit addresses. A conversation has room for two follows in each direction in C, one that something happens to and one to which nothing may happen, and for one or none in Rust. In the same way a Head has two nodes there and two places for handshakes, but four where it chooses the one that has to go. Where the signatures of a record are compared with the keys of its signer, there are up to 13 of each in C, and more keys do not fit into a root. In Rust there are up to three. A reader knows up to three withdrawn nodes in C and two in Rust. What counts as new about an event is shown for messages within a minute, and for a clock of the node that is slow by a second at most in that time.
+- **A board leaves its things alone.** Its table never changes, and a text or bytes that it gives stay as they are until the answer is written.
 - **The check of UTF-8 in Rust's standard library** is taken for granted. The one in C is Nona's own and is proved.
 - **The compilers are right.** The proofs read the source, not the machine code.
 
@@ -379,19 +441,20 @@ No fault that anyone could use. Some improvements came out of the work all the s
 - The faults that were planted for the conversation in C showed five things that no proof had claimed: that whatever is due stays due until it goes out, that an acknowledgement which belongs to a message is taken, that a follow is refused only when there is no room, that an old key is wiped before the new one is used, and that a number which the storage reports late for an old key says nothing about the new one. All five held, and they are claimed now.
 - For the handshake they found nothing wrong in the code, while the second reader found gaps in the rules. That is no accident. A proof shows that the code keeps the rules that somebody has stated, and not that these are enough. What the reader found is claimed now, too.
 - The faults planted in the exchange around the handshake brought more claims: that no two handshakes or sessions of a Head have the same ID; that nothing which is due later is forgotten; that a node asks at most one question in a minute because of calls; and that it does not matter what was in the memory before. One fault showed that a sentence on this page was not proved at all: a request goes to every address that a node knows. All of these held, and they are claimed now.
-- The second review found five more sentences on this page that said more than the claims: that a handshake begins neither before the random part of the shortest wait is over nor before the longer wait after a failure, that the key which opens message 3 or 4 and whatever comes out at the end are made from the shared key, that the labels of the key schedule are all different, and that a call is never forgotten, not even when a handshake begins while it has to wait. A fault against each of them had passed. They held as well, and they are claimed now.
+- The second review of the handshake found five more sentences on this page that said more than the claims: that a handshake begins neither before the random part of the shortest wait is over nor before the longer wait after a failure, that the key which opens message 3 or 4 and whatever comes out at the end are made from the shared key, that the labels of the key schedule are all different, and that a call is never forgotten, not even when a handshake begins while it has to wait. A fault against each of them had passed. They held as well, and they are claimed now.
 - The stricter condition for a new follow showed one more thing that no proof had claimed, although the conversation relies on it: that OSCORE protects an answer with an Observe option only if its request asked to follow, and only if the option is empty and there once. It held, and it is claimed now.
+- For the capabilities the planted faults showed seven claims that were weaker than their words: that a node only starts if its hash was computed, that nothing is left of one that did not start, that a table is refused because of the board only if the board lacks something, that an array with nothing in it is no payload, which reason stands for which fault in a block, that a descriptor is never too long, and when a report is due in any case. The last but one could not fail, because no table in the proof was large enough. And for the last one the proof had asked the very function that it was about. The code was right in all seven. It was wrong in an eighth case that a reader found: if somebody writes how many values there are and forgets the list, the node read it at address 0 instead of refusing the table. No proof had ever handed out such a table. Now they do.
 
 ### Do the proofs notice a fault?
 
 They got the same planted faults as the tests, one at a time. This is what they noticed:
 
-| | Encoding | CoAP messages | OSCORE and the interface to the cryptography | Datagrams and blocks | The conversation | EDHOC | What is around the handshake | Credentials |
-|---|---|---|---|---|---|---|---|---|
-| C | 52 of 103 | 14 of 16 | 56 of 118 | 223 of 234 | 115 of 120 | 48 of 120 | 101 of 120 | 470 of 578 |
-| Rust | 27 of 60 | 8 of 11 | 55 of 106 | Not tried | Not tried | Not tried | Not tried | Not tried |
+| | Encoding | CoAP messages | OSCORE and the interface to the cryptography | Datagrams and blocks | The conversation | EDHOC | What is around the handshake | Credentials | Capabilities |
+|---|---|---|---|---|---|---|---|---|---|
+| C | 52 of 103 | 14 of 16 | 56 of 118 | 223 of 234 | 115 of 120 | 48 of 120 | 101 of 120 | 470 of 578 | 722 of 760 |
+| Rust | 27 of 60 | 8 of 11 | 55 of 106 | Not tried | Not tried | Not tried | Not tried | Not tried | Not tried |
 
-The first three columns are from 23 December 2026 and the faults that were chosen by hand. The next four are from the day after, with those that a program made. The last three of these are samples, because some of the proofs take minutes. In that for the conversation one fault ended without a result, because the proof ran out of memory. The column for credentials is from 26 December and has all of them but 62. Those change the numbers at the top of the two files, such as the labels of the claims. No proof says what these numbers have to be, and the vectors notice every one.
+The first three columns are from 23 December 2026 and the faults that were chosen by hand. The next four are from the day after, with those that a program made. The last three of these are samples, because some of the proofs take minutes. In that for the conversation one fault ended without a result, because the proof ran out of memory. The column for credentials is from 26 December and has all of them but 62. Those change the numbers at the top of the two files, such as the labels of the claims. No proof says what these numbers have to be, and the vectors notice every one. The column for the capabilities is from the night to 27 December. It has every fault for which there is a quick proof, and 40 of the others. Left out are 73 that change numbers of the format or the code of a refusal, which the vectors notice as well. For three faults the proof did not end within six minutes. Of the other 35 that went unnoticed, 15 change which entries a descriptor gets, which is up to the vectors, and the rest change nothing that can be observed.
 
 In the exchange around the handshake a reader planted 316 more by hand on 25 December. The proofs in C noticed 272 of them, and 311 since the claims are stronger. Two of the other five change nothing at all, and the stories notice the other three.
 
@@ -410,12 +473,13 @@ The others change something about which the proofs claim nothing: which messages
 
 The files in [spec/vectors](../spec/vectors/README.md) are the measure for both sides, so it matters where they come from. [Programs in Python](../spec/vectors/programs/README.md) make them ([ADR-0039](decisions/0039-the-programs-behind-the-test-vectors.md)). They state what has to come out, and a model of the rules has to come to the same. The model follows the text of the chapters. It shares no code with the Rust or the C side and takes no answer from them.
 
-- **In CI,** the programs make all twelve files once more, with 13,071 cases, and compare them with those in the repository to the last byte. That takes about ten seconds. The check itself was tried by hand: one byte changed at five places or more in each file, a file cut, lengthened or taken away, and one without a program. It noticed all of that.
+- **In CI,** the programs make all fifteen files once more, with 14,732 cases, and compare them with those in the repository to the last byte. That takes about eleven seconds. The check itself was tried by hand: one byte changed at five places or more in each file, a file cut, lengthened or taken away, and one without a program. It noticed all of that.
 - **By hand,** on 26 December 2026, the model was compared with the C side where no vector goes:
   - 54,000 random conversations with 21.7 million steps, honest and hostile ones. In 20,000 of them somebody also has the key, and says what no node of Nona would say;
   - 4,000 recorded stories about handshakes, with 952,989 steps;
   - the stories of all vector files for chapter 2 but the one about the ciphers, with small changes: 2.6 million lines. The changes were another number or byte, or a line that was left out, repeated, moved or taken from another story;
-  - 18,000 random questions about roots, keys and credentials, which the Rust side answered as well. About half of the credentials were changed first and signed after that.
+  - 18,000 random questions about roots, keys and credentials, which the Rust side answered as well. About half of the credentials were changed first and signed after that;
+  - random descriptors and stories about nodes, with 670,000 answers of the C side and 1.4 million of the Rust side. They are from three states of the rules on the same day.
 
   All results were the same, protected bytes included, apart from two kinds:
   - A request with the number of an answer that has proved something (section 1.5 of chapter 2). By the text only a higher number is proven, and both sides let this one pass, too. That makes no difference as long as no node uses a number twice.
@@ -440,6 +504,8 @@ The first four have stories in the vectors.
 Now the vectors do not notice 153 changes. Nobody can see 123 of these, because the result stays the same. 27 are about the limit of 16,384 messages with a wrong tag. No vector has that many, and each side has a test of its own for it. **The last three are about the only rule of chapter 2 that this program found and no vector pins:** the message ID of a call begins again with 0 after 65,536 calls (section 3.10). A story for that would have more than 130,000 lines. By hand, the model and both sides made 65,540 calls each, and gave the same.
 
 For chapter 1 these are 549 changes. Nobody can see the 19 that the vectors do not notice.
+
+For chapters 3 and 4 these are 1,306 changes, and 60 larger ones that somebody chose. At first the vectors missed 32 that somebody could have seen. They were about 20 rules, among them that a property of tier 3 needs a proof, that a critical option is refused also when the descriptor is asked for, and that an event is not reported because it gets older. A node in C with a fault against one of these rules passed every vector. There are 85 more cases since. Nobody can see the 35 changes that the vectors do not notice now.
 
 ## What this does not show
 

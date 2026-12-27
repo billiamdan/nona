@@ -1,6 +1,6 @@
 # Threat model
 
-**Status (26 December 2026):** a first model, written before any code. The owner put four attackers in scope ([ADR-0008](decisions/0008-threats-in-scope.md)). The controls below are the design's answers; most are *proposed*, and only the strict encoding, the protection of messages, their transport, the handshake with a shared key and the check of credentials are built and tested so far. Terms are defined in the [architecture](architecture.md#2-vocabulary).
+**Status (26 December 2026):** a first model, written before any code. The owner put four attackers in scope ([ADR-0008](decisions/0008-threats-in-scope.md)). The controls below are the design's answers; most are *proposed*, and only the strict encoding, the protection of messages, their transport, the handshake with a shared key, the check of credentials, and the checks of what a node is asked and of what it answers are built and tested so far. Terms are defined in the [architecture](architecture.md#2-vocabulary).
 
 ## What is protected
 
@@ -29,7 +29,7 @@ A compromised phone, television or guest laptop on the same network. It can list
 |---|---|
 | Read traffic between a node and its Head | Every message is encrypted and integrity-protected end to end (OSCORE) |
 | Replay or alter a command | Every message is authenticated and has a number, and a node accepts rising numbers only. After a restart it does nothing before the sender has proved that the request is new ([ADR-0031](decisions/0031-how-nona-uses-oscore.md), *proposed*) |
-| Hold a command back and deliver it when it suits | The command is refused as soon as a newer one has arrived |
+| Hold a command back and deliver it when it suits | The command is refused as soon as a newer one has arrived. One that can do harm also has to prove that it is not older than ten seconds ([ADR-0041](decisions/0041-how-a-node-is-asked.md), *proposed*) |
 | Repeat a command that arrived, so that it is carried out twice | The number of a message shows that it has been here before. The node sends the same answer once more, and does nothing |
 | Change what stands outside the protection of a command, and be quicker than the real one | The command is carried out once, and its answer goes to both. The header and the address of a copy decide nothing but where that copy gets its answer. The node knows what the token has to be and does not look at it |
 | Make a node believe that its message has arrived, or that nobody wants it | An acknowledgement or a reset is not protected and proves nothing. A forged one costs a wait or a follow, which the other node notices by the silence ([ADR-0033](decisions/0033-how-nona-uses-coap.md), *proposed*) |
@@ -51,13 +51,14 @@ A compromised phone, television or guest laptop on the same network. It can list
 **What remains:**
 
 - It can jam, flood and observe who talks when and how much.
-- If it holds back a command and everything after it, it can still deliver them later, in order. Nothing tells the node yet that they are old ([open question 32](open-questions.md#to-find-out)).
-- If a node loses power before its answer gets through, nobody knows whether the last command was carried out. Nona never repeats such a command by itself, but a person might ([open question 36](open-questions.md#to-find-out)).
+- If it holds back a routine command, such as one for a light, and everything after it, it can still deliver it later. A command that can do harm has to prove that it is not older than ten seconds ([ADR-0041](decisions/0041-how-a-node-is-asked.md)).
+- It can hold back what a node reports, or acknowledge it in the name of the Head, which then hears of it late or not at all. A press of a button that it hears of later than after ten seconds has no effect any more, if the node says so. If only the report itself was held back, nothing shows its age, and only a question of the Head does ([open question 32](open-questions.md#to-find-out)).
+- If a node loses power before its answer gets through, nobody knows whether the last command was carried out. The Head repeats by itself only what can be done twice without harm, and only within ten seconds. After that a person decides, and may be wrong ([open question 36](open-questions.md#to-find-out)).
 - With 16,384 forged messages it can wear out a key. The two nodes agree on a new one when half of them have arrived, and nothing is interrupted. To get ahead of that it has to send more than about 180 in every second. Then the two are apart from the moment when the key is used up until the next handshake: at 280 in a second for a quarter of the time, at 1,000 for more than three quarters. Whatever the rate, that costs a node one write to its storage in a minute, or two.
 - If it sees the first message of a handshake and answers faster than the Head, that handshake fails, and it can do so every time. A node without a session gets none as long as that goes on, and after a restart of the Head no node has one. A session that works goes on, and the node can use it more than nine tenths of the time. But nobody can replace it, so after 16,384 forged messages the node has none either.
 - If it also acknowledges every request of a node in the name of the Head, the node does not repeat them, and every one that gets lost has to be given up. On a link that loses one datagram in twenty, the node can use its session for four fifths of the time then.
 - After a restart it can make a node answer old requests that it recorded, one in ten seconds. The answer is a challenge, and nothing is carried out. The first new request may have to wait ten seconds because of it.
-- It can stop the news from one resource with a forged reset, or by changing the token of a notification, because then the follower itself sends the reset. The follower notices when the last state is out of date, asks again and learns the present one. How long that takes is up to the Max-Age of the state, a minute if nothing is said.
+- It can stop the news from one resource with a forged reset, or by changing the token of a notification, because then the follower itself sends the reset. The next time when the node has something to report from there, it finds out that nobody follows it, and asks its Head something. Then the Head follows everything anew. If there is nothing to report, the follower notices it when the last state is out of date, after an hour at the latest ([chapter 3](../spec/03-node-interface.md), section 1.3).
 - It can have a node send the answer to one request 240 times to any address, by repeating that request for a minute. An answer has at most 1,152 bytes. And it can have a Head send calls to any address, ten in a second, with one message for each. A call has 22 bytes.
 - It can make a node wait 30 seconds for an answer with a forged acknowledgement. If the real request does not arrive either, the node does not learn what became of it. Dropping the messages would do the same and cost more time.
 - It can keep a Head busy with first messages of a handshake. Each one costs the Head two multiplications on a curve, a fraction of a millisecond on the development machine, and a place in a list of fixed length. From one address it can take half of the places at most, rounded up. An address contains the UDP port, so a single computer has many of them. With those it can push out the handshake of a node. That takes at most as many messages as there are places, or half as many in the name of the node if the places are taken, all of them between two messages of the node. The handshake that came first is out after as many as there are free places, and one more. A proof of the address would not stop that computer, only somebody who forges addresses. It is planned for Phase 7, when Heads can be reached from the internet.
@@ -114,7 +115,7 @@ A model that follows instructions hidden in what it reads: a web page, a message
 | Do something outside its remit | The gate decides outside the model. The model is the principal with the narrowest rights |
 | Do something dangerous within its remit | Risk tiers: confirmation for consequential actions, no access to critical ones; argument ranges; rate limits; a switch that stops the model principal |
 | Approve its own request | Confirmation comes from an authenticated person on a separate channel, and the prompt is generated by the Head from the typed request |
-| Be steered by a device's description | Tool text is generated by the Head from typed fields. Nodes supply no free text to a model. Descriptor hashes are pinned at admission |
+| Be steered by a device's description | There is no text in a descriptor. Tool text is generated by the Head from numbers that stand for something, and text that a node states elsewhere never gets to a model ([ADR-0040](decisions/0040-how-a-node-describes-itself.md)). A node whose offer changes is set aside until the owner approves it |
 | Persist through memory | What a model writes for later is stored as a proposal with its origin and never widens a permission |
 | Send household data out | All egress passes the egress gate: denied by default, classed, redacted where policy says, recorded. The model never holds an outside credential |
 
@@ -140,5 +141,5 @@ A model that follows instructions hidden in what it reads: a web page, a message
 - A proof of the sender's address before a Head does any work for a handshake.
 - What brings nodes back to a Head that was restored from a backup ([open question 40](open-questions.md#for-the-owner-to-decide)).
 - How two Heads get their first key without anybody else knowing it ([open question 58](open-questions.md#to-find-out)).
-- How a node recognises a command that comes too late, or one that it has carried out before a loss of power.
+- How a node recognises a command that it has carried out before a loss of power ([open question 36](open-questions.md#to-find-out)).
 - Whether nodes should hold a Wi-Fi password at all where another link is available.

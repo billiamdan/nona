@@ -1,6 +1,6 @@
 # 0. Conventions
 
-**Status (26 December 2026):** draft, protocol version 0. Section 1, the encoding, is written, and both implementations follow it. Versioning and error reporting are not written yet. The names of realms and nodes are in [chapter 1](01-credentials.md). The reasons behind this chapter are in [ADR-0029](../docs/decisions/0029-one-strict-encoding.md).
+**Status (26 December 2026):** draft, protocol version 0. Both implementations follow it. The names of realms and nodes are in [chapter 1](01-credentials.md). The reasons behind section 1 are in [ADR-0029](../docs/decisions/0029-one-strict-encoding.md), and those behind sections 2 and 3 in [ADR-0042](../docs/decisions/0042-errors-and-the-version.md).
 
 The words must, must not, should and may carry the meanings of RFC 2119 and RFC 8174. Bytes are written in hexadecimal. Values are written in the diagnostic notation of CBOR (RFC 8949, section 8).
 
@@ -60,7 +60,7 @@ A refusal has a name. Both implementations must give the same name for the same 
 
 After the last item the message must end; otherwise the refusal is `trailing`.
 
-The names are for logs and tests. What a node answers to a message it refused belongs to error reporting, which is not written yet.
+The names are for logs and tests. What a node answers to a message that it refuses is in section 2.
 
 ### 1.4 Sequences
 
@@ -75,3 +75,68 @@ Some messages are several items in a row with nothing around them: a CBOR sequen
 ### 1.6 Test vectors
 
 [vectors/00-encoding.txt](vectors/00-encoding.txt) lists messages with the value or the refusal that a reader must report. A writer must reproduce every accepted message from its value.
+
+## 2. Errors
+
+### 2.1 Who gets an answer
+
+**Whoever is not known gets none.** A message that the session refuses gets no answer, because anybody could have sent it ([chapter 2](02-session.md), section 1.8). The exceptions are few, and chapter 2 names them.
+
+**A request that the session has accepted always gets an answer,** also if the node does nothing about it. Its sender would otherwise wait for half a minute, and then doubt the session.
+
+### 2.2 What it says
+
+If a node does not do what it was asked, its answer has
+
+- a code of class 4 if the request was wrong, or of class 5 if the node could not do it (RFC 7252, section 5.9),
+- and as its payload the number of the **reason**, a single integer in the strict form.
+
+A reader that finds something else there, or nothing, or a number that it does not know, goes by the code alone. The challenge of chapter 2, section 1.5, has the code 4.01 too, but it is no such answer and has no payload.
+
+| Number | Reason | Code | Which means |
+|---|---|---|---|
+| 1 | `bad-option` | 4.02 | The request has an option that the node may not ignore and does not know |
+| 2 | `no-resource` | 4.04 | There is nothing at this path |
+| 3 | `other-descriptor` | 4.04 | The request was made for another descriptor than the one that the node has |
+| 4 | `no-capability` | 4.04 | The node has no capability with this number |
+| 5 | `method` | 4.05 | This cannot be done with it |
+| 6 | `malformed` | 4.00 | The payload does not have the right form |
+| 7 | `count` | 4.00 | It has too many values, or too few |
+| 8 | `type` | 4.00 | A value has the wrong type |
+| 9 | `out-of-range` | 4.00 | A value has the right type, and is not allowed |
+| 10 | `stale` | 4.01 | The command has to prove that it is new |
+| 11 | `unavailable` | 5.03 | The node cannot do this now, and has not begun |
+| 12 | `failed` | 5.00 | The node has begun, and it did not work |
+| 13 | `block-length` | 4.02 | These six are about large bodies, and stand in chapter 2, section 2.8 |
+| 14 | `block-size` | 4.00 | |
+| 15 | `block-payload` | 4.00 | |
+| 16 | `incomplete` | 4.08 | |
+| 17 | `too-large` | 4.13 | |
+| 18 | `no-such-block` | 4.00 | |
+
+This list is for all chapters. One that needs another reason adds a row with the next free number. A number never gets another meaning.
+
+**There is no text in an answer,** because no text of a node may reach a model ([ADR-0018](../docs/decisions/0018-capability-descriptors.md)). Whoever reads the answer makes the words out of the number.
+
+### 2.3 Relation to the standards
+
+- **RFC 9290** has a form for this, *concise problem details*: a map with a title, a description, and entries of an application. Nona does not use it. An entry of its own would need a number from IANA, or a URI of 20 to 40 bytes in every answer. The title and the description are text. And a reader has to ignore what it does not know there, while a reader of Nona refuses it. The two forms can be told apart, one being a map and the other an integer, so a later version can still change to the RFC.
+- **RFC 7252, section 5.5.2,** says that the payload of such an answer is text for people if there is no Content-Format option. Here it is always an integer, and there is no such option ([chapter 3](03-node-interface.md), section 2.1).
+
+## 3. The version
+
+**The protocol has one version, a single number.** It is 0 now, and then nothing is stable.
+
+**A node states the version that it speaks in its descriptor,** as the entry with the key 0 ([chapter 4](04-descriptor.md)). Three things stay the same in every version, so that a Head can always find it out:
+
+- The descriptor comes with a GET of the path `d`, in blocks if it is long (chapter 2, section 2.8).
+- It has at most 4,096 bytes, and it is a map in the strict form in which this entry stands.
+- A node refuses every request that was made for another descriptor or for another version, with a code of class 4.
+
+**The Head speaks the version of its node.** A node has a small memory and knows one version only. The Head can know several, and it can be brought up to date more easily. It sees the version when the node is admitted. If a node changes it with an update, its descriptor is another one, and it refuses every request that was made for the old one (chapter 3, section 1.1). After its start it also asks its Head something. Then the Head reads the descriptor again, whatever reason there was in a refusal (chapter 3, section 1.3). So it finds out before the node has done anything. If it does not know the new version, it sets the node aside (chapter 4, section 5).
+
+**A Head should know every version that one of its nodes has.** Otherwise it could not even send that node an update.
+
+**The session has a version of its own,** the profile (chapter 2, section 3.1). Two nodes get to know it together with their first shared key. So nothing about it has to be found out before the handshake.
+
+**Not everything new needs another version.** Section 2.2 and chapter 4, section 3, have lists of numbers that can grow, and say what a reader does with a number that it does not know. A signed record has its version in the name of its kind ([chapter 1](01-credentials.md), section 6).

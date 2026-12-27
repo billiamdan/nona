@@ -2,7 +2,7 @@
 
 Software for assembling a secure, lean and extendable smart environment. A few **Head** nodes run local AI, hold context and policy and hand out tasks. Many **Extension** nodes on cheap controllers operate sensors, actuators and radio channels. One **secure perimeter** spans them, and it is made of keys, not of networks: two households with their own networks can share one perimeter, or a scoped part of one.
 
-**Status (26 December 2026):** designed, and Phase 0 of the [roadmap](docs/roadmap.md) has begun. The first pieces exist, each specified once and written twice, in Rust and in C: one strict form of CBOR; OSCORE, which protects every message from end to end; CoAP over UDP, with which two nodes ask each other, answer, and follow what changes; EDHOC, the handshake in which two nodes make a fresh key out of one that they share; and the signed credentials that say what a node is. Nothing runs on a device yet. The [quality bar](docs/quality-bar.md) says how far each piece has been checked.
+**Status (26 December 2026):** designed, and Phase 0 of the [roadmap](docs/roadmap.md) has begun. The first pieces exist, each specified once and written twice, in Rust and in C: one strict form of CBOR; OSCORE, which protects every message from end to end; CoAP over UDP, with which two nodes ask each other, answer, and follow what changes; EDHOC, the handshake in which two nodes make a fresh key out of one that they share; the signed credentials that say what a node is; and the descriptor in which a node says what it offers, with the requests that a Head makes from it. Nothing runs on a device yet. The [quality bar](docs/quality-bar.md) says how far each piece has been checked.
 
 ## Principles
 
@@ -23,7 +23,7 @@ Software for assembling a secure, lean and extendable smart environment. A few *
 | Session | EDHOC handshake, OSCORE message protection, end to end between a node and its Head | Accepted strategy; a spike on the ESP32-S3 must confirm it |
 | Credentials | Signed CBOR claims (CWT, COSE) under a root key per household | Proposed |
 | Links | Wi-Fi and IP first; ESP-NOW or Bluetooth, LoRa, serial, RS-485 and CAN behind one link contract; gateways relay what they cannot read | Accepted set |
-| Capabilities | One compact descriptor per node (properties, actions, events), compiled by the Head into model tools, policy schema and rule vocabulary | Proposed |
+| Capabilities | One compact descriptor per node (properties, actions, events) without any text in it, compiled by the Head into model tools, policy schema and rule vocabulary | Proposed |
 | Policy | Cedar, in process, in front of every request; risk tiers; confirmation by an authenticated person | Proposed |
 | Head | Rust: the daemon `nonad` and the command-line tool `nona`; models run beside it as replaceable services | Accepted language |
 | Extension | C: a portable core library, hosted first by ESP-IDF, later by Zephyr | Accepted language |
@@ -35,7 +35,7 @@ Software for assembling a secure, lean and extendable smart environment. A few *
 | Path | What it holds |
 |---|---|
 | [spec/](spec/README.md) | The protocol specification and its test vectors: the contract between the implementations. With them are the [programs](spec/vectors/programs/README.md) that make the vectors |
-| [crates/](crates/) | The Rust workspace: `nona-cbor` (the encoding), `nona-coap` (messages), `nona-crypto` (the borrowed cryptography), `nona-oscore` (the protection of messages), `nona-peer` (the conversation with another node), `nona-edhoc` and `nona-handshake` (how two nodes come to a key), `nona-credential` (signed records and what a node is), `nona-proto` (wire types), `nona-head` (the daemon `nonad`), `nona-cli` (the tool `nona`) |
+| [crates/](crates/) | The Rust workspace: `nona-cbor` (the encoding), `nona-coap` (messages), `nona-crypto` (the borrowed cryptography), `nona-oscore` (the protection of messages), `nona-peer` (the conversation with another node), `nona-edhoc` and `nona-handshake` (how two nodes come to a key), `nona-credential` (signed records and what a node is), `nona-capability` (what a node offers, and how a Head asks for it), `nona-proto` (wire types), `nona-head` (the daemon `nonad`), `nona-cli` (the tool `nona`) |
 | [firmware/](firmware/README.md) | The C firmware: portable `core`, platform `ports`, `boards` |
 | [fuzz/](fuzz/run.py) | A fuzzer that gives the same input to both sides. No part of what a node runs |
 | [docs/](docs/) | Brief, architecture, threat model, roadmap, decision records, open questions |

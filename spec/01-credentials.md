@@ -297,7 +297,7 @@ Two nodes have three things in connection with each other:
 
 **Nobody but the two may know a shared key** ([chapter 2](02-session.md), section 3.2). What section 5.2 says about the time after a withdrawal rests on that. It is so with a key from the cable, and with every one that a handshake makes out of it. So a home Head must not introduce its node to another Head by making the first key of the two. It would know that key. If it turned, it could pose as either of them, and sit between them even after it was withdrawn. A node gets to a second Head over the cable, or by the full handshake with credentials (step 8 of the [session layer](../docs/roadmap.md#building-the-session-layer)). How two Heads get their first key is still open ([open question 58](../docs/open-questions.md#to-find-out)).
 
-**A credential does not say which version of the protocol its node speaks.** It stays the same through many updates, and nobody would sign a new one for each. The version belongs where the two nodes speak to each other ([open question 42](../docs/open-questions.md#to-find-out)). The kind of a record stands for the form of that record. If the form of a credential changes in a later version, its kind gets another name.
+**A credential does not say which version of the protocol its node speaks.** It stays the same through many updates, and nobody would sign a new one for each. The version belongs where the two nodes speak to each other: a node states it in its descriptor ([chapter 0](00-conventions.md), section 3). The kind of a record stands for the form of that record. If the form of a credential changes in a later version, its kind gets another name.
 
 ## 7. What this does not give
 

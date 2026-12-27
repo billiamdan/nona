@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: MIT OR Apache-2.0 */
 
 /*
- * Runs the notation of spec/vectors/README.md for chapters 1 and 2 of the
+ * Runs the notation of spec/vectors/README.md for chapters 1 to 4 of the
  * specification: the borrowed cryptography, credentials, CoAP messages and
- * datagrams, large bodies, and the stories about OSCORE, about the transport and
- * about the handshake.
+ * datagrams, large bodies, descriptors, and the stories about OSCORE, about the
+ * transport, about the handshake and about a node that is asked something.
  */
 
 #ifndef NONA_TESTS_ANSWER_H
@@ -42,6 +42,10 @@ bool answer_credential(struct line *line, struct text *answer);
 /* The same for the lines about a handshake and what is around it. */
 bool answer_handshake(struct line *line, struct text *answer);
 void forget_handshakes(void);
+
+/* The same for the lines about descriptors, and about a node that offers something. */
+bool answer_offering(struct line *line, struct text *answer);
+void forget_offerings(void);
 
 /* What these files share. */
 const char *name_of_unreadable(nona_coap_status status);

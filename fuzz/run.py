@@ -7,6 +7,8 @@
 The targets are
 
     messages     bytes as they may arrive: CBOR, CoAP, blocks, and each message of a handshake
+    capabilities descriptors, requests to a node and its answers as they may arrive, and the random
+                 stories of crates/nona-capability
     credentials  roots, keys and credentials as they may arrive, and the random questions of
                  crates/nona-credential
     edhoc        the random stories of crates/nona-edhoc
@@ -48,7 +50,9 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build/fuzz"
 VECTORS = ROOT / "spec/vectors"
-TARGETS = ("messages", "credentials", "edhoc", "handshake", "oscore", "transport")
+TARGETS = (
+    "messages", "capabilities", "credentials", "edhoc", "handshake", "oscore", "transport",
+)  # fmt: skip
 LIMITS = ("-timeout=20", "-rss_limit_mb=4096")  # for one input: seconds, and megabytes
 
 
@@ -90,6 +94,16 @@ def seeds(target):
             words = line.split(" = ")[0].split(" ")
             if words[0] in kinds and re.fullmatch(r"(?:[0-9a-f]{2})+", words[-1]):
                 yield bytes([kinds[words[0]]]) + bytes.fromhex(words[-1])
+        return
+    if target == "capabilities":
+        yield from (bytes([kind]) + some for kind in (3, 4) for some in choices)
+        for file in ("04-descriptors.txt", "03-head.txt"):
+            for line in (VECTORS / file).read_text().splitlines():
+                words = line.split(" ")
+                kinds = {"descriptor": (0, 1), "asks": (1, -1), "hears": (2, 4)}
+                kind, place = kinds.get(words[0], (0, 0))
+                if place and re.fullmatch(r"(?:[0-9a-f]{2}){1,500}", words[place]):
+                    yield bytes([kind]) + bytes.fromhex(words[place])
         return
     if target != "messages":
         yield from choices
@@ -152,7 +166,7 @@ def report(target, finds, seconds, is_interrupted):
         is_well = True
         if old > seconds / 2:
             note = f"(but {old} s of that went into what was there already)"
-    print(f"{target:11} {inputs:>10,} inputs, {reached} places reached  {note}".rstrip())
+    print(f"{target:12} {inputs:>10,} inputs, {reached} places reached  {note}".rstrip())
     return is_well
 
 

@@ -16,6 +16,9 @@ Files that both implementations must agree with, byte for byte: the Rust Head in
 | [02-transport.txt](02-transport.txt) | [2, section 2](../02-session.md) | Stories of one or two nodes, datagram by datagram: those of the figures in RFC 7252, Appendix A, then losses, restarts, hostile messages and a new key |
 | [02-edhoc.txt](02-edhoc.txt) | [2, sections 3.1 to 3.5](../02-session.md) | Handshakes message by message: that of the draft for shared keys, Appendix B, then hostile messages, IDs of every kind and limits |
 | [02-handshake.txt](02-handshake.txt) | [2, sections 3.6 to 3.12](../02-session.md) | A node and its Head, datagram by datagram: losses, storage that fails, calls, the pace, places that are taken, and strangers |
+| [03-node.txt](03-node.txt) | [3](../03-node-interface.md) | Stories about a node: what it is asked, what its board does then, what it answers, and when it reports something |
+| [03-head.txt](03-head.txt) | [3](../03-node-interface.md), and [4, section 5](../04-descriptor.md) | What a Head sends, what it makes of the answer, what is new about an event, and what is different in another descriptor. Only the Rust side reads this file, because no node asks another one |
+| [04-descriptors.txt](04-descriptors.txt) | [4](../04-descriptor.md) | Descriptors with everything that they say, and others that have to be refused |
 
 In every file a line that begins with `#` is a comment, bytes are in hexadecimal, and `-` stands for no bytes. The last line, `cases` and a number, says how many cases there are, so that a test notices when it skipped one.
 
@@ -232,9 +235,70 @@ At a node the first wait for an answer has 2,000 + RANDOM mod 1,001 milliseconds
 
 A message that is repeated comes out once for each address: first the one to which it went at first, then that of the last accepted message, the other one that the node has learned, the one that it was given, and, if the reason for the handshake is urgent, those of calls.
 
+## Notation of the files that begin with 03 and 04
+
+One case per line again. MESSAGE is a message without its transport header, as in `02-coap.txt`, and here it is not protected. DESCRIPTOR is an encoded descriptor. VALUES is an array of CBOR with one item for each value, `null` where there is none, and `-` stands for no values at all.
+
+In `04-descriptors.txt` no line depends on another one:
+
+| Line | What is done | What comes out |
+|---|---|---|
+| `descriptor DESCRIPTOR` | It is read and checked | `is HASH SHORT_HASH BOARD FIRMWARE LINKS SLEEP NUMBERS`, with the numbers of the capabilities separated by commas |
+| `capability DESCRIPTOR NUMBER` | One of its capabilities is shown | `is` and one of the three below |
+
+```text
+property TYPE access ACCESS values DATA [tier TIER] [report PAUSE HOLDS [STEP]]
+action TYPE arguments DATA results DATA tier TIER repeatable|once [about NUMBER]
+event TYPE values DATA report PAUSE HOLDS
+```
+
+TYPE is the number of the semantic type. DATA are descriptions of data separated by commas, and `-` stands for none: `truth`, `integer:UNIT:DECIMALS:LOWEST:HIGHEST`, `choice:CHOICES`, `text:LONGEST` and `bytes:LONGEST`. ACCESS, LINKS and CHOICES are the sums that stand in the descriptor.
+
+The C side has no reader for descriptors, because no node needs one. Its tests make the table of a board out of each of them, and the core has to write the same bytes from that.
+
+In `03-node.txt` the cases form stories. TIME is in milliseconds.
+
+| Line | What happens | What comes out |
+|---|---|---|
+| `offers NODE DESCRIPTOR RANDOM` | A node starts with this descriptor. RANDOM is the number of 64 bits that it has drawn (section 4.2). A node of the same name is replaced | `ok` |
+| `board NODE NUMBER VALUES` | From now on this property has these values. Those that are missing at the end are not known, and neither is any before this line | `ok` |
+| `outcome NODE OUTCOME VALUES` | From now on every command ends like this: `done`, `unavailable` or `failed`. VALUES are the results of an action. Before this line it is `done`, without results | `ok` |
+| `happened NODE TIME NUMBER VALUES` | An event has happened | `ok` |
+| `serve NODE TIME MESSAGE` | A request arrives | The answer as a MESSAGE. Behind it stands `follows NUMBER` if somebody follows this capability from now on, or `write NUMBER VALUES` or `invoke NUMBER VALUES` if the board was asked to do that |
+| `no-room NODE TIME MESSAGE` | The same, if there is no room for one more follow | The same |
+| `reports NODE TIME` | It is asked what it has to report now | `report NUMBER MESSAGE`, and the question comes again until there is something else: `wait TIME` if nothing is due before that, or `idle` if nobody follows anything |
+| `turn NODE TIME NUMBER` | A report of this had to wait, and its turn has come (chapter 2, section 2.7) | `report NUMBER MESSAGE`, or `idle` if nobody follows it |
+| `report-at NODE NUMBER TIME` | The last report of this could not go out. At this time the next one is due in any case, if it was not due sooner | `ok` |
+| `unfollow NODE NUMBER` | Nobody follows this any more | `ok` |
+
+The order of several reports that are due is in chapter 3, section 3.
+
+In `03-head.txt` a Head has stored the descriptor of one node. WHAT is `read`, `follow`, `write` or `invoke`.
+
+| Line | What happens | What comes out |
+|---|---|---|
+| `knows HEAD DESCRIPTOR` | It stores this one | `ok` |
+| `asks HEAD WHAT NUMBER VALUES PROOF` | It wants something from this capability. PROOF is the value of the Echo option, or `none` | The MESSAGE that it sends |
+| `hears HEAD WHAT NUMBER MESSAGE` | The answer to that arrives, or a report | See below |
+| `fetch HEAD` | It begins to read the descriptor of its node | The MESSAGE that it sends |
+| `part HEAD MESSAGE` | An answer to that arrives | `next MESSAGE` if it asks for another block, or `complete DESCRIPTOR`, or `node-refuses` as below |
+| `compare DESCRIPTOR DESCRIPTOR` | The node shows the second one, and the first one is stored | `same`, or `firmware` if only the digest of the firmware is different, or `other NUMBERS` with the numbers that have the same meaning in both, separated by commas (chapter 4, section 5) |
+| `watches EVENT TIME` | From this time on the Head wants to know of this event. EVENT is a name of its own for each event | `ok` |
+| `news EVENT TIME ASKED COUNT SECONDS` | A message of a follow says how this event stands. If the message is the first one of a follow, ASKED is the time at which the request went out, and otherwise `-` | `new` if something has happened since the message before, or `old` (chapter 3, section 2.3) |
+
+| Result | What it means |
+|---|---|
+| `values VALUES` | The values of a property |
+| `event COUNT SECONDS VALUES` | The state of an event, or only `event 0` if it has not happened |
+| `done VALUES` | The command is carried out or has begun, with these results |
+| `again PROOF` | The node wants the command once more, with this proof |
+| `node-refuses CODE REASON` | The node does not do it. The reason has the name from chapter 0, or it is a number that is not in the table there. If there is none, nothing stands behind the code |
+
+Every line about a Head can also end in `refused` and a name. Then nothing goes out, or the answer is not used.
+
 ## Where the expected results come from
 
-From the published documents where they state them. The rest are computed from the chapter's text by [separate programs](programs/README.md) that share no code with either implementation, and that take nothing from them. Every refusal, every value and every accepted content is also stated by hand, and the program has to agree. In the stories that goes for every time, address, message ID and token as well. What comes from the program alone are the bytes that a cipher, a hash, a key exchange or a signature makes, often also what stands in front of them in the same message, such as its code and its OSCORE option, and 37 results that are up to chance. Then the files were read by hand.
+From the published documents where they state them. The rest are computed from the chapter's text by [separate programs](programs/README.md) that share no code with either implementation, and that take nothing from them. Every refusal, every value and every accepted content is also stated by hand, and the program has to agree. In the stories that goes for every time, address, message ID and token as well. What comes from the program alone are the bytes that a cipher, a hash, a key exchange or a signature makes, often also what stands in front of them in the same message, such as its code and its OSCORE option, and 37 results that are up to chance. In the files that begin with 03 and 04 these are only the hash and the short hash of a descriptor. Then the files were read by hand.
 
 **Nobody changes these files by hand.** Whoever changes a rule or adds a case changes the program, and that writes the file:
 

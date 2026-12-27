@@ -109,6 +109,25 @@ pub fn any_next<'a: 'a>(items: &mut Items<'a>) -> Option<Item<'a>> {
     })
 }
 
+/// Stands in for the next one of [`Items`] as well, but every byte is an item here, and always the
+/// same one. So whoever counts them first finds as many afterwards.
+pub fn next_byte<'a: 'a>(items: &mut Items<'a>) -> Option<Item<'a>> {
+    let (encoded, rest) = items.rest.split_at_checked(1)?;
+    items.rest = rest;
+    let value = match encoded.first()? {
+        0x80 => Value::Null,
+        0x81 => Value::Bool(true),
+        0x82 => Value::Text("text"),
+        0x83 => Value::Bytes(encoded),
+        0x84 => Value::Array(Items { rest: &[] }),
+        number => Value::Int(i64::from(*number) - 100),
+    };
+    Some(Item {
+        encoded: Encoded(encoded),
+        value,
+    })
+}
+
 // What stands in for each part
 
 fn any_one(input: &[u8], levels: usize, _: bool) -> Result<(Item<'_>, &[u8]), Refusal> {
