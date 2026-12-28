@@ -2,6 +2,8 @@
 
 **Status:** Proposed · **Date:** 2026-12-27 · **Decided by:** proposed by the assistant from the measurements of spike S1; awaits the owner's review
 
+> **Note, 27 December 2026.** [ADR-0049](0049-nothing-rests-on-an-elliptic-curve-alone.md) brings `nona-1` to the beginning of Phase 2, so the limits for it below count from then on. That record also proposes one more run of the measuring program in Phase 1, with the radio on, to see whether the memory for `nona-1` is there.
+
 This answers the three questions of spike S1. If the owner accepts it, its limits take the place of the provisional ones in [ADR-0027](0027-post-quantum-sessions.md). It also gives the measuring program a place in the layout of [ADR-0025](0025-repository-layout.md).
 
 ## Context

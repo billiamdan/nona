@@ -4,6 +4,8 @@
 
 > **Note, 26 December 2026.** The same package signs on the Head now. [ADR-0038](0038-signatures-on-the-head.md) has looked at it again for that, as this record asks.
 
+> **Note, 27 December 2026.** The project behind the package `p256` advises since 4 December against P-256 for new applications. That is about the curve and not about the package. The owner decided to keep P-256 beside the new methods ([ADR-0049](0049-nothing-rests-on-an-elliptic-curve-alone.md)).
+
 This fills in the next row of [ADR-0026](0026-own-protocol-libraries.md) after [ADR-0030](0030-symmetric-cryptography.md). The library for ML-KEM and that for signatures are still to be chosen.
 
 ## Context
