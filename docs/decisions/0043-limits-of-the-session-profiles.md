@@ -34,6 +34,8 @@ ADR-0027 set limits before anything had run on a chip. If spike S1 kept them, th
 
    For `nona-1` the three rows for memory allow 42 KB together, 2 more than ADR-0027.
 
+   **The last column does not contain the program around the core** ([firmware/extension](../../firmware/extension/)), which was written on the same day. It takes about 7 KB more flash and 0.2 KB more stack, and the limits allow that. Between two messages a node keeps 15 KB with it if it offers ten things, as the StickS3 will. By itself the program has room for 16 things and for a descriptor of 1,024 bytes. That makes 16.6 KB, which is over the limit, so a board says how much it needs (`NONA_EXTENSION_PLACES` and `NONA_EXTENSION_DESCRIPTOR_SIZE`). These are sums, and nobody has measured them on the chip yet.
+
 3. **The large arrays of ML-KEM-768 come from the heap,** 14 KB for 7 ms. On the stack, the task would have to keep 18 KB for good, for something that happens about once a day. The core still allocates nothing. The port does it, as the borrowed library does already for P-256. The buffers for the long message 1 and for the ciphertext of message 2, 2.3 KB, are handed to the core by the firmware, which takes them from the heap as well. If the heap has too little at that moment, the handshake fails, and the node begins another one later, as after any other failure.
 4. **The ESP-IDF port gets these settings,** and the limits above hold with them:
    - Everything is compiled for size, and only Mbed TLS for speed. Both have to be set, because by itself ESP-IDF builds Mbed TLS for size and the rest for debugging. ML-KEM gets larger and slower if it is compiled for speed. Nona's own code gets larger, and gains nothing that could be measured.

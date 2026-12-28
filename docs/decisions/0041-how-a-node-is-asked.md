@@ -2,6 +2,8 @@
 
 **Status:** Proposed · **Date:** 2026-12-26 · **Decided by:** the assistant, for the owner's review
 
+> **Note, 27 December 2026.** While `nonad` was built, six things came out that this record had left open. A Head that doubts whether the node has a session with it begins nothing new by itself. If it cannot read the descriptor to the end, it tries that again after a minute. It may give up a request of its own if somebody wants something, and comes back to it. But people must not be able to keep it from its own requests for good. The wait for a single follow counts from the end of the last attempt. And after a command, what the Head knew about the property is out of date, so it asks the node. The rules are in [chapter 3](../../spec/03-node-interface.md), sections 1.3 and 4.4. Point 10 says that the reasons for a refusal of class 4 are for people. One of them is for the Head as well: if the node shows another descriptor, the Head goes first once ([ADR-0048](0048-how-nonad-works.md), point 2).
+
 [ADR-0018](0018-capability-descriptors.md) and [ADR-0033](0033-how-nona-uses-coap.md) left it to the chapter on the node interface how a Head reads, writes, follows and invokes. This record says how. The rules themselves are in [chapter 3 of the specification](../../spec/03-node-interface.md). It answers the open question 38, and a part of 32 and 36.
 
 ## Context

@@ -1,6 +1,6 @@
 # Architecture
 
-**Status (26 December 2026):** a first design. The session layer up to the handshake with a shared key is built, and so are the credentials, the descriptor and the interface of a node. No program uses them yet, and nothing else is built. Statements that rest on the owner's decisions are settled. Statements marked *proposed* are recommendations under review, and the spikes in the [roadmap](roadmap.md) test the risky ones. Section 22 says which is which. The reasoning is in the [decision records](decisions/README.md).
+**Status (27 December 2026):** a first design. The session layer up to the handshake with a shared key is built, and so are the credentials, the descriptor and the interface of a node. A Head, a tool for the owner and a simulated node use them on one computer ([the demo](demo.md)). Nothing else is built, and there is no firmware for a device yet. Statements that rest on the owner's decisions are settled. Statements marked *proposed* are recommendations under review, and the spikes in the [roadmap](roadmap.md) test the risky ones. Section 22 says which is which. The reasoning is in the [decision records](decisions/README.md).
 
 ## 1. The idea
 
@@ -177,6 +177,7 @@ A node exposes a small, fixed set of CoAP resources. The first four are specifie
 - **Every request to a capability names the descriptor for which it was made,** with the beginning of its hash in the path. So capability 3 of the old firmware is never taken for capability 3 of the new one.
 - **A consequential command proves that it is new.** The node gives out a value, the Head brings it back, and after ten seconds it is worthless. So nobody can hold back "unlock" on its way from the Head to the node and deliver it at night. That costs one more way there and back. A light goes without it.
 - **What nobody wants any more is not done.** A Head sends a command only within ten seconds after somebody has wanted it, and acts by itself only on a press of a button that is younger than that.
+- **After a command the Head asks how things are.** Until the node has answered, it tells nobody how they were before.
 - **The node decides when it reports,** with three numbers from its descriptor: a pause between two reports, a time after which there is one in any case, and a step below which a change does not count.
 - **Both ends check every value by the descriptor.** An error is a number from a table, never text ([ADR-0042](decisions/0042-errors-and-the-version.md)).
 
@@ -243,6 +244,8 @@ One owner's sites share a root, so their Heads replicate one log and can take ov
 
 Everything that holds a key or makes a decision is inside `nonad`. Models, speech services, bridges and the web interface's static files are replaceable processes around it, and they reach nodes only through the gate. A Head is defined by this core, not by its model, so a second Head can be a small board that runs the core alone.
 
+So far there are the sessions over UDP, a first gate that is a function in the code, a registry and a log on one Head, and the command line. The owner's tool `nona` reaches `nonad` over a file that only the owner can open ([ADR-0045](decisions/0045-how-nona-talks-to-nonad.md)). [ADR-0048](decisions/0048-how-nonad-works.md) says how `nonad` works.
+
 ## 18. Inside an Extension
 
 ```text
@@ -256,7 +259,7 @@ Everything that holds a key or makes a decision is inside `nonad`. Models, speec
  host     ESP-IDF first, Zephyr later; POSIX for the simulated node
 ```
 
-The same core, built for a development machine with the POSIX port, is the simulated node that the tests and the first milestone use ([ADR-0016](decisions/0016-firmware-foundation.md)).
+The same core, built for a development machine with the POSIX port, is the simulated node that the tests and the first milestone use ([ADR-0016](decisions/0016-firmware-foundation.md)). Between the core and a board stands the program that calls the core, stores its records and answers the Head. It knows no platform either, so that every board can use it.
 
 ## 19. Flows
 
@@ -296,7 +299,7 @@ The same core, built for a development machine with the POSIX port, is the simul
 | The internet connection | Everything inside each site | Egress, and reaching other sites over carriers that need the internet |
 | The carrier between two sites | Each site by itself | Requests across sites, grants in use, log replication until the carrier returns |
 | A node's home Head | The node's rule table, fail-safe rules included. After the lease runs out, another Head of the realm takes over if frames can reach the node | Remote control of that node until takeover |
-| A Head is started again | The rule tables. Every node makes a new session, most of them within 20 seconds | Remote control until then |
+| A Head is started again | The rule tables. Every node makes a new session, most of them within 20 seconds. One that has just made another before needs up to a minute and a half | Remote control until then |
 | A Head is brought back from a backup | The nodes that have made no handshake since the backup | The others have a newer shared key than the Head. Until step 8 of the [session layer](roadmap.md#building-the-session-layer) each of them has to be connected with the cable once. The Head has also forgotten what was withdrawn since then |
 | Every Head at a site | The rule tables of that site's nodes | Everything else at that site |
 | The AI services | Manual control, schedules, rules, the app | Requests in plain language that code cannot match |
@@ -323,8 +326,8 @@ The same core, built for a development machine with the POSIX port, is the simul
 
 ## 22. What is settled and what is proposed
 
-**Settled by the owner:** the node roles; fourteen terms of the vocabulary; that a node is set aside only if its offer has changed, and not because of other firmware; that a node cannot describe a microphone or a camera until live media are designed; one root per household with grants between households; one home Head per Extension; local rules first; the AI proposes and policy decides; the four attackers in scope; the set of links; control and files before media; the four kinds of egress; Zigbee as the first bought-device family; a permissive licence; IETF building blocks with a thin Nona layer; Nona's own protocol libraries over borrowed cryptography; the session profiles `nona-0` and `nona-1`; the full handshake with credentials, and no introduction, between a node and a further Head; two signatures on long-lived records; a Rust Head and C firmware; the three carriers; a command-line tool, then a web app.
+**Settled by the owner:** the node roles; fourteen terms of the vocabulary; that a node is set aside only if its offer has changed, and not because of other firmware; that a node cannot describe a microphone or a camera until live media are designed; one root per household with grants between households; one home Head per Extension; local rules first; the AI proposes and policy decides; the four attackers in scope; the set of links; control and files before media; the four kinds of egress; Zigbee as the first bought-device family; a permissive licence; IETF building blocks with a thin Nona layer; Nona's own protocol libraries over borrowed cryptography; the session profiles `nona-0` and `nona-1`; the full handshake with credentials, and no introduction, between a node and a further Head; two signatures on long-lived records; a Rust Head and C firmware; the three carriers; a command-line tool, then a web app; the version numbers of the programs and of the protocol; and for the first programs a clock of our own, a socket file between `nona` and `nonad`, small files as the storage of a Head, and a pipe as a stand-in for the onboarding of the simulated node.
 
-**Proposed, awaiting review:** the other seven terms of the vocabulary; the strict form of CBOR; how Nona uses OSCORE, CoAP and EDHOC; the credential format and the epoch scheme; the mechanics of leases, rule tables, grants and onboarding; the descriptor's shape and the interface of a node; Cedar as the policy engine; the risk tiers and their defaults; ESP-IDF and Zephyr as hosts; the key-protection profiles; the update flow; the repository layout.
+**Proposed, awaiting review:** the other seven terms of the vocabulary; the strict form of CBOR; how Nona uses OSCORE, CoAP and EDHOC; the credential format and the epoch scheme; the mechanics of leases, rule tables, grants and onboarding; the descriptor's shape and the interface of a node; Cedar as the policy engine; the risk tiers and their defaults; ESP-IDF and Zephyr as hosts; the key-protection profiles; the update flow; the repository layout; how `nonad` works inside.
 
 **Still to be tested:** a session through a gateway with fragmentation and sleep (spike S3); the carriers behind real home routers (S4); Cedar's cost in process (S5); the fuse state of the second board (S6). Spike S1 is done: on an ESP32-S3 a node computes for 0.12 to 0.26 seconds in a handshake of `nona-0`, and by its measured parts `nona-1` fits as well ([ADR-0043](decisions/0043-limits-of-the-session-profiles.md)).

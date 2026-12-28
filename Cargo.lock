@@ -270,7 +270,7 @@ checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "nona-capability"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "nona-cbor",
  "nona-coap",
@@ -281,28 +281,42 @@ dependencies = [
 
 [[package]]
 name = "nona-cbor"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "nona-testkit",
 ]
 
 [[package]]
 name = "nona-cli"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
+ "nona-capability",
+ "nona-clock",
+ "nona-coap",
+ "nona-credential",
+ "nona-crypto",
+ "nona-local",
  "nona-proto",
+ "nona-testkit",
+]
+
+[[package]]
+name = "nona-clock"
+version = "0.1.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]
 name = "nona-coap"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "nona-testkit",
 ]
 
 [[package]]
 name = "nona-credential"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "nona-cbor",
  "nona-crypto",
@@ -313,7 +327,7 @@ dependencies = [
 
 [[package]]
 name = "nona-crypto"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "aes",
  "ccm",
@@ -327,7 +341,7 @@ dependencies = [
 
 [[package]]
 name = "nona-edhoc"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "nona-cbor",
  "nona-crypto",
@@ -336,7 +350,7 @@ dependencies = [
 
 [[package]]
 name = "nona-handshake"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "nona-cbor",
  "nona-coap",
@@ -349,14 +363,36 @@ dependencies = [
 
 [[package]]
 name = "nona-head"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
+ "nona-capability",
+ "nona-cbor",
+ "nona-clock",
+ "nona-coap",
+ "nona-credential",
+ "nona-crypto",
+ "nona-handshake",
+ "nona-local",
+ "nona-oscore",
+ "nona-peer",
+ "nona-proto",
+ "nona-testkit",
+]
+
+[[package]]
+name = "nona-local"
+version = "0.1.0"
+dependencies = [
+ "nona-capability",
+ "nona-cbor",
+ "nona-credential",
+ "nona-crypto",
  "nona-proto",
 ]
 
 [[package]]
 name = "nona-oscore"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "nona-cbor",
  "nona-coap",
@@ -366,7 +402,7 @@ dependencies = [
 
 [[package]]
 name = "nona-peer"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "nona-coap",
  "nona-handshake",
@@ -376,11 +412,11 @@ dependencies = [
 
 [[package]]
 name = "nona-proto"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "nona-testkit"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "num-traits"

@@ -1,6 +1,6 @@
 # 0. Conventions
 
-**Status (26 December 2026):** draft, protocol version 0. Both implementations follow it. The names of realms and nodes are in [chapter 1](01-credentials.md). The reasons behind section 1 are in [ADR-0029](../docs/decisions/0029-one-strict-encoding.md), and those behind sections 2 and 3 in [ADR-0042](../docs/decisions/0042-errors-and-the-version.md).
+**Status (27 December 2026):** draft, protocol version 0. Both implementations follow it. The names of realms and nodes are in [chapter 1](01-credentials.md). The reasons behind section 1 are in [ADR-0029](../docs/decisions/0029-one-strict-encoding.md), and those behind sections 2 and 3 in [ADR-0042](../docs/decisions/0042-errors-and-the-version.md).
 
 The words must, must not, should and may carry the meanings of RFC 2119 and RFC 8174. Bytes are written in hexadecimal. Values are written in the diagnostic notation of CBOR (RFC 8949, section 8).
 
@@ -125,7 +125,7 @@ This list is for all chapters. One that needs another reason adds a row with the
 
 ## 3. The version
 
-**The protocol has one version, a single number.** It is 0 now, and then nothing is stable.
+**The protocol has one version, a single number.** It is 0 now. As long as it is 0, nothing is stable.
 
 **A node states the version that it speaks in its descriptor,** as the entry with the key 0 ([chapter 4](04-descriptor.md)). Three things stay the same in every version, so that a Head can always find it out:
 

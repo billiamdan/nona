@@ -35,8 +35,9 @@ const EPOCH: i64 = 4;
 const KEYS: i64 = 5;
 const SIGNER: i64 = 6;
 
-/// How many tags a credential can have, and how long each can be.
-pub(crate) const MOST_TAGS: usize = 8;
+/// How many tags a credential can have.
+pub const MOST_TAGS: usize = 8;
+/// How long each of them can be.
 const LONGEST_TAG: usize = 32;
 
 /// What a credential says about the role of its node.
@@ -102,7 +103,9 @@ impl<'a> Iterator for Tags<'a> {
     }
 }
 
-fn is_tag(text: &[u8]) -> bool {
+/// Whether this can be a tag: 1 to 32 characters from `a` to `z`, `0` to `9` and `-`, and no `-` in
+/// front. A credential has [`MOST_TAGS`] at most, each of them once.
+pub fn is_tag(text: &[u8]) -> bool {
     (1..=LONGEST_TAG).contains(&text.len())
         // On a command line it would look like an option.
         && text.first() != Some(&b'-')

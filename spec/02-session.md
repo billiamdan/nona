@@ -1,6 +1,6 @@
 # 2. Session
 
-**Status (26 December 2026):** draft, protocol version 0. Three sections are written: the protection of messages, their transport in datagrams, and the handshake in which two nodes agree on a key. The post-quantum profile `nona-1` and the handshake with credentials are not written yet. The reasons behind section 1 are in [ADR-0031](../docs/decisions/0031-how-nona-uses-oscore.md), those behind section 2 in [ADR-0033](../docs/decisions/0033-how-nona-uses-coap.md), and those behind section 3 in [ADR-0034](../docs/decisions/0034-how-nona-uses-edhoc.md).
+**Status (27 December 2026):** draft, protocol version 0. Three sections are written: the protection of messages, their transport in datagrams, and the handshake in which two nodes agree on a key. The post-quantum profile `nona-1` and the handshake with credentials are not written yet. The reasons behind section 1 are in [ADR-0031](../docs/decisions/0031-how-nona-uses-oscore.md), those behind section 2 in [ADR-0033](../docs/decisions/0033-how-nona-uses-coap.md), and those behind section 3 in [ADR-0034](../docs/decisions/0034-how-nona-uses-edhoc.md).
 
 The words must, must not, should and may carry the meanings of RFC 2119 and RFC 8174. Bytes are written in hexadecimal.
 
@@ -688,7 +688,7 @@ While the addresses have their turns (section 3.7) and the reason is urgent, eac
 
 **A call can make one wait shorter** (section 3.10). If the handshake after it fails, the waits go on growing from where they were.
 
-**So forged messages cannot wear out one key after the other for free.** Somebody who sends 16,384 of them still puts an end to a key. But the two nodes agree on another one when half of them have arrived, and nothing is interrupted. To get ahead of that, somebody has to send more than about 180 messages in every second. From about 270 on, the key is used up every time before the next one is there, and from that moment until the next handshake the two are apart: at 280 in a second for a quarter of the time, at 400 for nearly half, at 1,000 for more than three quarters. Whatever the rate, this costs a node one write to its storage in a minute, or two if it stores the first numbers of the session by themselves (section 1.3), and no more. The shared key itself does not wear out: every handshake protects its messages with keys of its own.
+**So forged messages cannot wear out one key after the other for free.** Somebody who sends 16,384 of them still puts an end to a key. But the two nodes agree on another one when half of them have arrived, and nothing is interrupted. To get ahead of that, somebody has to send more than about 180 messages in every second. From about 270 on, the key is used up every time before the next one is there, and from that moment until the next handshake the two are apart: at 280 in a second for a quarter of the time, at 400 for nearly half, at 1,000 for more than three quarters. Whatever the rate, this costs a node one write to its storage in a minute, two if it stores the first numbers of the session by themselves (section 1.3), or three if these also have a place of their own (section 2.10), and no more. The shared key itself does not wear out: every handshake protects its messages with keys of its own.
 
 ### 3.10 The call
 

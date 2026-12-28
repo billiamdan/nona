@@ -1,0 +1,22 @@
+[package]
+name = "nona-clock"
+description = "A clock that nobody sets, and that goes on while the computer sleeps"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+libc.workspace = true
+
+# This is the only crate that does not take the lints of the workspace, because it is the only one
+# that may contain `unsafe`: a single call (ADR-0044). The test in tests/ sees to that.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "deny"

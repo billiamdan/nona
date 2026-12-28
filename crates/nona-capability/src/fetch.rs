@@ -14,6 +14,9 @@ const PATH: &[u8] = b"d";
 
 /// Asks for a descriptor, one block after the other, until all of it is there.
 ///
+/// The space for it can be borrowed, as here. A program that does something else between two
+/// answers keeps this somewhere, and gives it a `Vec` that belongs to it.
+///
 /// ```
 /// use nona_capability::{Descriptor, Fetch, Fetched};
 /// use nona_coap::{Code, Writer};
@@ -38,8 +41,8 @@ const PATH: &[u8] = b"d";
 /// }
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
-pub struct Fetch<'b> {
-    buffer: &'b mut [u8],
+pub struct Fetch<B> {
+    buffer: B,
     body: Body,
     /// The block to ask for. `None` at the beginning.
     next: Option<Block>,
@@ -58,10 +61,10 @@ pub enum Fetched {
     Refused(NodeRefuses),
 }
 
-impl<'b> Fetch<'b> {
+impl<B: AsRef<[u8]> + AsMut<[u8]>> Fetch<B> {
     /// Begins. The space should have [`Descriptor::MAX_SIZE`] bytes.
-    pub fn new(buffer: &'b mut [u8]) -> Self {
-        let limit = buffer.len().min(Descriptor::MAX_SIZE);
+    pub fn new(buffer: B) -> Self {
+        let limit = buffer.as_ref().len().min(Descriptor::MAX_SIZE);
         Fetch {
             buffer,
             body: Body::new(limit),
@@ -96,7 +99,7 @@ impl<'b> Fetch<'b> {
         let mark = answer.option(option::ETAG);
         let (begin, is_complete) = self.body.put(block, mark, payload.len())?;
         // There is room, because the limit of the body is the size of the buffer at most.
-        for (to, from) in self.buffer.iter_mut().skip(begin).zip(payload) {
+        for (to, from) in self.buffer.as_mut().iter_mut().skip(begin).zip(payload) {
             *to = *from;
         }
         self.size = begin.saturating_add(payload.len());
@@ -109,14 +112,15 @@ impl<'b> Fetch<'b> {
         }
     }
 
-    /// What there is so far. After [`Fetched::All`] that is the descriptor, for [`Descriptor::read`].
+    /// What there is so far. After [`Fetched::All`] that is the descriptor, for
+    /// [`Descriptor::read`].
     pub fn encoded(&self) -> &[u8] {
-        self.buffer.get(..self.size).unwrap_or_default()
+        self.buffer.as_ref().get(..self.size).unwrap_or_default()
     }
 }
 
 /// Shows no more than the size: nobody has checked yet what the node has sent.
-impl fmt::Debug for Fetch<'_> {
+impl<B> fmt::Debug for Fetch<B> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "Fetch({} bytes so far)", self.size)
     }

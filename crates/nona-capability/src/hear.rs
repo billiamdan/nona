@@ -60,8 +60,9 @@ pub struct NodeRefuses {
 
 impl NodeRefuses {
     /// The reason, if it was stated and is known here. It is for people: what a Head does next
-    /// depends on the class of the code. Only [`Reason::Unavailable`] says more than that: the node
-    /// has not begun this time.
+    /// depends on the class of the code. Only two of them say more than that. With
+    /// [`Reason::Unavailable`] the node has not begun this time. With [`Reason::OtherDescriptor`] it
+    /// refuses every other request as well until the Head has read its descriptor.
     pub fn reason(&self) -> Option<Reason> {
         Reason::from_number(self.number?)
     }

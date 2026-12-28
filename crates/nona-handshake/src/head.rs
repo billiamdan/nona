@@ -524,6 +524,13 @@ impl<A: Copy + PartialEq> Head<A> {
         self.free(of_another.map(|accepted| accepted.order));
     }
 
+    /// Whether the Head doubts that this node has a session with it (section 3.10). As long as it
+    /// does, it should begin nothing new by itself (chapter 3, section 1.3).
+    pub fn doubts(&self, number: u32) -> bool {
+        let mut nodes = self.nodes.iter();
+        nodes.any(|node| node.number == number && node.calls.is_doubted)
+    }
+
     /// Takes a datagram that belongs to no session. `now` is the time in milliseconds, as in
     /// [`Moment`](nona_peer::Moment).
     ///

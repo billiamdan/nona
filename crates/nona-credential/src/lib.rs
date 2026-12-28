@@ -90,7 +90,7 @@ mod refusal;
 mod session;
 mod trust;
 
-pub use claims::{Holder, MAX_SIZE, Tags};
+pub use claims::{Holder, MAX_SIZE, MOST_TAGS, Tags, is_tag};
 pub use key::{Id, Key, Keys, Root};
 pub use make::{Draft, DraftHolder};
 pub use record::{Record, Signer};

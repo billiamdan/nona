@@ -1,6 +1,6 @@
 # 3. Node interface
 
-**Status (26 December 2026):** draft, protocol version 0. It holds what Phases 0 and 1 need: how a Head reads the descriptor of a node, how it reads, writes and follows a property, invokes an action and hears of events, and how a node refuses something. The lease, the rules and the update have a name here and nothing more. The reasons behind this chapter are in [ADR-0041](../docs/decisions/0041-how-a-node-is-asked.md).
+**Status (28 December 2026):** draft, protocol version 0. It holds what Phases 0 and 1 need: how a Head reads the descriptor of a node, how it reads, writes and follows a property, invokes an action and hears of events, and how a node refuses something. The lease, the rules and the update have a name here and nothing more. The reasons behind this chapter are in [ADR-0041](../docs/decisions/0041-how-a-node-is-asked.md).
 
 The words must, must not, should and may carry the meanings of RFC 2119 and RFC 8174. [03-node-interface.cddl](03-node-interface.cddl) defines the payloads. What a property, an action and an event are, and what a descriptor says about them, is in [chapter 4](04-descriptor.md).
 
@@ -36,6 +36,8 @@ A node can have been started again, it can have other firmware, and it can have 
 - **when the node has asked something.** It does that after every start, after every handshake, when it has given up a message, and when it has heard nothing for a while (chapter 2, section 3.10);
 - **when the node has refused a request** in a way that shows that the two do not agree about what it has (section 2.5). The Head's own requests, with which it reads the descriptor and begins a follow, do not count here;
 - **when the Head has got no answer to such a request of its own,** as soon as it has accepted something from the node after that;
+- **when it has given up reading the descriptor,** because somebody wanted something from the node and the answer did not come;
+- **when it could not read the descriptor to the end,** because the node has refused that, or because the Head had to refuse an answer. Then the next beginning starts a minute later at the earliest, whatever other reason there is;
 - **when the owner** has approved a descriptor of this node, or wants the Head to look again.
 
 Each time it takes these two steps:
@@ -43,11 +45,17 @@ Each time it takes these two steps:
 1. It reads the descriptor and compares it with the stored one. Chapter 4, section 5, says what follows from that. If the node is set aside then, this is all.
 2. It follows everything that it wants to follow there, one capability after the other, the events first. It forgets the old follow of a capability when it sends the request for the new one. If the node refuses one of these requests, the Head notes that in its log and goes on with the others. If the Head has to refuse the answer (section 5.3), the follow has begun all the same, and the Head uses its reports as soon as they pass the checks.
 
-**A beginning runs to its end, and the next one starts ten seconds after that at the earliest.** If there is a reason sooner, it counts then, and there is only one beginning, however many reasons there were. So neither a faulty node nor a stranger can make a Head begin anew all the time, and on a slow link no beginning cuts off the one before. If somebody gives a command in the meantime, it goes out before the next request of the beginning, because it is not good for long (section 4.3). Whatever comes of the command, the beginning goes on.
+**A beginning runs to its end, and the next one starts ten seconds after that at the earliest.** If there is a reason sooner, it counts then, and there is only one beginning, however many reasons there were. So neither a faulty node nor a stranger can make a Head begin anew all the time, and on a slow link no beginning cuts off the one before. If somebody gives a command while one of these requests is open, it usually goes out before the next one, because it is not good for long (section 4.3). Whatever comes of the command, the beginning goes on.
 
-**If a request of the beginning gets no answer, or if the descriptor cannot be read to the end,** the beginning is over.
+**A request of the Head's own need not hold anybody up for long.** If somebody wants something, the Head may give it up. Otherwise they could wait for most of a minute for a node that was away and is back. A request to follow something it may give up after two seconds, because then the first copy of it would go out at the earliest (chapter 2, section 2.4). It makes the request again after that, and a beginning goes on with it. The next such request should get more time, or somebody who asks without a pause could keep the Head from following anything on a slow link. A request for the descriptor it may give up after ten seconds, and then the beginning is over. All of this is for a request that the node has not acknowledged. If it has, an answer or a challenge is on its way, and the Head has to wait for it (chapter 2, section 1.5).
 
-**What the Head wants to follow and does not, it asks for,** unless the node is set aside (chapter 4, section 5). If it has tried that before, or if the follow has run out (section 3), it waits until the time is over for which a report of this capability holds, counted from the last attempt or from the last report. The node may have refused it, or had no room for it. This is a single request and no beginning. But as long as the Head doubts that the node has a session with it, it does not ask again, and only calls (chapter 2, section 3.10). Then the node asks something first, and that is a reason to begin anew.
+**But people must not be able to keep the Head from its own requests for good,** however many of them want one thing after the other. So it must have its turn now and then. That should not happen often, because on a slow link each turn of the Head can make their commands come too late. And now and then it should wait long enough for the answer, also on a slow link.
+
+**If a request of the beginning gets no answer, or if the descriptor cannot be read to the end,** the beginning is over as well.
+
+**What the Head wants to follow and does not, it asks for,** unless the node is set aside (chapter 4, section 5). If it has tried that before, or if the follow has run out (section 3), it waits until the time is over for which a report of this capability holds, counted from the end of the last attempt or from the last report, whichever was later. An attempt that it has given up for somebody does not count. The node may have refused it, or had no room for it. After a command the Head does not wait (section 4.4). This is a single request and no beginning.
+
+**As long as the Head doubts that the node has a session with it** (chapter 2, section 3.10), it does not ask for such a follow, and no beginning starts, whatever the reason is. The Head calls the node, and what the node asks then is a reason, too. A beginning that is under way goes on, and what somebody wants from the node goes out as always. If the two make a new session in the middle of a beginning, that beginning is over.
 
 **A node also asks something when it wants to report and finds that nobody follows this any more.** Then a follow has ended without the node having ended it. Anybody can bring that about with a forged reset (chapter 2, section 2.12).
 
@@ -216,6 +224,16 @@ Whoever makes a board should therefore offer a property or a repeatable action w
 
 A node could also note a command in its storage before it begins, and tell the Head later what became of it. No node of Phase 0 or 1 needs that ([open question 36](../docs/open-questions.md#to-find-out)).
 
+### 4.4 What the Head knows after a command
+
+This is about commands that write a property, and about actions of which the descriptor says that they are about one.
+
+**As soon as such a command has gone out, what the Head knows about the property is out of date.** It must not state that as the present state any more. It must not state the written values either, because the node can still be on the way there (section 4.1).
+
+**When the command has ended, only the node can say how the property is,** whatever has come of the command. If the Head wants to follow the property, it asks at once: it begins another follow in the place of the old one (chapter 2, section 2.7), and does not wait as in section 1.3. Only these go before the question: the wish for a new session (chapter 2, section 3.9), a beginning, what people want, and what the Head has wanted for longer. But people must not be able to put it off for good (section 1.3). As long as the Head doubts that the node has a session with it, it only calls, as always. If it does not follow the property, or cannot, it need not ask before somebody wants to know. The answer is younger than the command, and so is every report of the new follow. That is so even if the Head has given up the command: once the node has accepted this request, it does not accept an older one any more (chapter 2, section 1.4).
+
+**Until the Head has that answer, no report counts as the present state.** The node can have made it before the command, and it can arrive after that, because it was lost and went out again, or because somebody has held it up. The Head must not simply wait for a report either. If the command has changed nothing, the node has nothing to say, and the next report may come an hour later.
+
 ## 5. What is checked, and in which order
 
 The first check that fails decides. The names are the reasons of chapter 0, section 2, and a node also sends their numbers.
@@ -275,7 +293,7 @@ With a code of class 4 or 5, the payload should be the number of a reason. If it
 - **Every event.** A follower learns how many there were, and when the last one was and what it had to say. If the node was started again, nobody learns of those that happened before that and were not reported.
 - **The time of an event to the second,** if a report was on its way for long (section 3).
 - **A press right after a restart of the node,** if the count happens to be the same as before, and the last message had arrived only a few seconds earlier (section 2.3). How many seconds that are depends on how long the messages are on their way.
-- **A quick return after a long time without a link.** If the node had something to report in that time, it takes its session for lost, and the pace of chapter 2, section 3.9, says when it makes a new one. After an hour that can take some minutes more. And if a request of the Head was open when the link went down, the Head can wait for its answer for up to a minute and a half, and sends nothing else to this node until then.
+- **A quick return after a long time without a link.** If the node had something to report in that time, it takes its session for lost, and the pace of chapter 2, section 3.9, says when it makes a new one. After an hour that can take some minutes more. And if a request of the Head was open when the link went down, the Head can wait for its answer for up to a minute and a half. Unless it gives that request up (section 1.3), it sends nothing else to this node until then.
 - **Equal clocks.** If the clock of a node is slower than that of its Head, the last event can count as new once more after a night without a link. Nobody acts on it, because it is older than ten seconds.
 - **True values.** A node can state anything within the limits of its descriptor.
 - **A limit for commands.** How often somebody may give one is up to the gate.

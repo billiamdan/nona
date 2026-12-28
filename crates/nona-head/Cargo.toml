@@ -13,7 +13,20 @@ name = "nonad"
 path = "src/main.rs"
 
 [dependencies]
-nona-proto = { path = "../nona-proto" }
+nona-capability.workspace = true
+nona-cbor.workspace = true
+nona-clock.workspace = true
+nona-coap.workspace = true
+nona-credential.workspace = true
+nona-crypto.workspace = true
+nona-handshake.workspace = true
+nona-local.workspace = true
+nona-oscore.workspace = true
+nona-peer.workspace = true
+nona-proto.workspace = true
+
+[dev-dependencies]
+nona-testkit.workspace = true
 
 [lints]
 workspace = true

@@ -13,7 +13,7 @@ Some rules only a port can keep, because the core does not see what they are abo
 | Port | Purpose | Arrives in |
 |---|---|---|
 | [psa](psa/) | The cryptography of the core over the PSA Crypto API. For one step of the key exchange it also needs the key parser of Mbed TLS ([ADR-0035](../../docs/decisions/0035-public-key-cryptography.md)). Every platform that has both can use it, among them ESP-IDF and the tests on a development machine | Exists |
-| [posix](posix/) | Runs the core as a process on a development machine: the simulated Extension node used by tests and by the walking skeleton | Exists as far as the tests with other nodes need it: UDP on this machine, the time, random numbers, and small files that survive a loss of power, for the shared keys, a session and its numbers. It also reads the standard input line by line. The core does not ask for that, but the node of the tests is told there what to do. The rest comes with the walking skeleton in Phase 0 |
+| [posix](posix/) | Runs the core as a process on a development machine: the simulated node of the demo, and the nodes of the tests | Exists: UDP on this machine, a clock that goes on while the computer sleeps, random numbers, and small files that survive a loss of power, in a folder that only this user can open and only one program at a time can use. It also reads the standard input line by line. The core does not ask for that, but these nodes are told there what to do |
 | `esp-idf` | The first microcontroller host, for the ESP32 family. Spike S1 needed only `psa`, which works with ESP-IDF as it is ([measure](../measure/README.md)) | Phase 1 |
 | `zephyr` | The second host, to prove the core on a chip that is not from Espressif | Later |
 
