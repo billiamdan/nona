@@ -6,7 +6,7 @@ Software for assembling a secure, lean and extendable smart environment. A few *
 
 ## Principles
 
-1. **Security at the endpoints.** Every node has its own key and credential. A LAN, a radio gateway, a cable and an internet relay are all just paths, and none is trusted.
+1. **Security at the endpoints.** Every node has its own key and credential. A LAN, a radio gateway, a cable and an internet relay are all just paths, and none is trusted. One exception is proposed: the USB cable while a node joins ([ADR-0050](docs/decisions/0050-the-first-real-node.md)).
 2. **A site stands alone.** Nothing needs a vendor cloud, an account or a subscription to operate, and each site keeps working with every outside link down.
 3. **Hardware-agnostic.** The protocol and the node core assume nothing about the chip, the radio or the operating system. ESP32 boards from M5Stack are only the first targets.
 4. **The model proposes, the gate decides.** Manual control, schedules and rules never depend on a model. A model's request passes the same deterministic policy gate as everyone else's.

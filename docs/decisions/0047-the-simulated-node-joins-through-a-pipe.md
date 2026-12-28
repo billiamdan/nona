@@ -2,6 +2,8 @@
 
 **Status:** Accepted (a pipe, as a stand-in), Proposed (what goes through it) · **Date:** 2026-12-27 · **Decided by:** the owner, in the question dialog of 27 December 2026; the rest is proposed by the assistant and awaits the owner's review
 
+> **Note, 29 December 2026.** In the first trials of Phase 1 the M5Stack StickS3 may join in this way as well, but only with keys for one day ([ADR-0050](0050-the-first-real-node.md)).
+
 The exit demo of Phase 0 needs a node that belongs to a realm. [ADR-0021](0021-onboarding.md) describes the ceremony by which real nodes join, over the USB cable. It has no chapter in the specification yet.
 
 ## Context

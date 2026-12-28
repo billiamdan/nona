@@ -13,6 +13,8 @@
 > **Note, 27 December 2026.** The exit demo works. Until then all packages were at 0.0.0. The owner was asked which numbers Nona should have from now on, and chose "Only the programs": these become 0.1.0. The protocol stays at version 0, which means that nothing is promised yet. It goes up with the first real device. All crates share one number, so the libraries have it too, and the C core and the fuzzer get the same.
 >
 > **Note, 27 December 2026.** The folder `firmware/measure` joined the layout: a program that measures the core on an ESP32-S3 ([ADR-0043](0043-limits-of-the-session-profiles.md)). It needs ESP-IDF, so none of the checks builds it. ESP-IDF v6.1.1 is on the development machine since that day.
+>
+> **Note, 29 December 2026.** What version 1 of the protocol promises is decided: the number of a version never stands for two different things, and a Head speaks only the newest version ([ADR-0050](0050-the-first-real-node.md)). The same record allows the compiler for the chip in CI.
 
 ## Context
 

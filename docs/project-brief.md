@@ -82,6 +82,10 @@ Before the programs were written, the owner was asked four things, and chose thi
 
 When the demo worked, the owner was asked which version numbers Nona should have from then on, and chose "Only the programs" ([ADR-0025](decisions/0025-repository-layout.md)). These become 0.1.0. The protocol stays at version 0, which means that nothing is promised yet. It goes up with the first real device.
 
+## Added on 29 December 2026
+
+Phase 0 was done, and the owner was asked about the first real device, the StickS3. The answers are in [ADR-0050](decisions/0050-the-first-real-node.md): the stick is there for trials, and a real key comes last. To join, it signs a number that the Head has never used before. A reset by hand is enough when a device changes its owner. The compiler for the chip may be used in CI. The trials run in the home network, and a second computer plays the attacker in the exit demo. Motion sensor and infrared follow after that. And version 1 of the protocol promises as little as possible.
+
 ## The first milestone
 
 One simulated Extension node and one Head on a development machine. The command-line tool creates a household's root key, admits the node, reads one property and invokes one action through the policy gate, over an authenticated and encrypted session. The Rust and C sides pass the same test vectors. Details: Phase 0 of the [roadmap](roadmap.md).

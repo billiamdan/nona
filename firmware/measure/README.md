@@ -76,7 +76,7 @@ This puts it back:
 python -m esptool -p <PORT> write-flash 0 ~/before.bin
 ```
 
-The file can contain the password of a Wi-Fi network and other private things. So it lies in your home folder here, and never in the repository.
+The file can contain the password of a Wi-Fi network and other private things. So it lies in your home folder here, and never in the repository. If a program of Nona has been in a network with this board, do not save the flash, but erase it ([ADR-0050](../../docs/decisions/0050-the-first-real-node.md)).
 
 ## How it is made
 

@@ -46,6 +46,7 @@ Numbering restarted at 0001 on 12 December 2026. The records 0000 to 0023 of the
 | [0046](0046-the-files-of-a-head.md) | A Head keeps its records in small files, and replaces each as a whole | Accepted (small files), Proposed (which ones, and how they are written) |
 | [0047](0047-the-simulated-node-joins-through-a-pipe.md) | The simulated node joins through a pipe, and that is not the ceremony | Accepted (a pipe, as a stand-in), Proposed (what goes through it) |
 | [0049](0049-nothing-rests-on-an-elliptic-curve-alone.md) | Nothing that is to last rests on an elliptic curve alone: `nona-1` and ML-DSA-65 come first in Phase 2. Amends 0027 and 0028 | Accepted (when the two come, that nothing rests on P-256 alone any more, and that it stays beside them), Proposed (the rest) |
+| [0050](0050-the-first-real-node.md) | The first real node signs to join, a real key comes last, and version 1 promises little. Amends 0021 and 0042 | Accepted (seven points for Phase 1), Proposed (the rest) |
 
 ## Proposed architecture
 
