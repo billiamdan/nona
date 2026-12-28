@@ -2,7 +2,7 @@
 
 **Status:** 28 December 2026. The encoding, OSCORE, CoAP, the handshake, the credentials and the capabilities have passed every row but two: sizes checked in CI, and the review from outside. For the capabilities two more rows can say little, because nobody else has these formats. The programs that use all of this have [a section of their own](#the-programs).
 
-[ADR-0026](decisions/0026-own-protocol-libraries.md) decided that Nona writes its own protocol libraries, and it set the checks they have to pass. Every row but the last has to pass before the first real node relies on the code, which is in Phase 1. The last one has to pass before Phase 7.
+[ADR-0026](decisions/0026-own-protocol-libraries.md) decided that Nona writes its own protocol libraries, and it set the checks they have to pass. Every row but the last has to pass before the first real node relies on the code, which is in Phase 1. Until then the first stick has only keys for one day, and its first real key is that of the realm in the exit demo ([ADR-0050](decisions/0050-the-first-real-node.md)). The last one has to pass before Phase 7.
 
 This page is the record of that. A row counts as **passed** only if CI repeats it, or a script named on this page does. Everything else is **partly** or **open**, however good it looks.
 

@@ -2,6 +2,8 @@
 
 **Status:** Proposed · **Date:** 2026-12-26 · **Decided by:** the assistant, for the owner's review
 
+> **Note, 29 December 2026.** The owner has decided that from version 1 on a Head speaks only the newest version, and that more can be promised with the first realm that is to last ([ADR-0050](0050-the-first-real-node.md)). Until then point 4 and the consequence about every version do not hold, and a node with another version gets the new firmware over the cable. What comes after that is [open question 61](../open-questions.md#to-find-out).
+
 The two parts of [chapter 0](../../spec/00-conventions.md) that were missing: what a node answers if it does not do what it was asked, and where it says which version of the protocol it speaks. The second one answers open question 42.
 
 ## Context

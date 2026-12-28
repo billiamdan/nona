@@ -17,7 +17,7 @@
 
 **Trusted:** the owner of a realm; the realm's Heads, each of which can command every node it is home to; the cryptographic primitives; the libraries that implement them, as far as pinned versions, shared test vectors and (later) fuzzing can justify; Nona's own protocol code, as far as the quality bar of [ADR-0026](decisions/0026-own-protocol-libraries.md) can justify.
 
-**Not trusted:** any network, link, gateway, relay or carrier; any Extension beyond its own narrow rights; any model, and anything a model reads; another realm beyond the grant it holds; a bought device behind a bridge.
+**Not trusted:** any network, link, gateway, relay or carrier, with one proposed exception, the USB cable while a node joins ([ADR-0050](decisions/0050-the-first-real-node.md)); any Extension beyond its own narrow rights; any model, and anything a model reads; another realm beyond the grant it holds; a bought device behind a bridge.
 
 ## The four attackers
 
@@ -92,7 +92,7 @@ Someone takes an Extension, reads its flash, clones it or reflashes it.
 | Posing as that node with a copy of its shared key, unnoticed | The first handshake replaces the key. After that the real node cannot connect any more, and that shows |
 | Continued access as that node | The owner withdraws the node at one Head; the withdrawal replicates and cannot be undone by a Head that was cut off. What is withdrawn is the key itself, so it does not come back under another name |
 | The Wi-Fi password stored on the node | Nodes on other links never receive it. A separate network for nodes is recommended, and the password is changed after a theft |
-| A place for malicious firmware | It gains nothing beyond the stolen key. With the hardened profile, secure boot refuses it |
+| A place for malicious firmware | In the realm of the stolen node it gains nothing beyond the stolen key. With the hardened profile, secure boot refuses it. If the node goes to another owner, such a program can pretend a reset, join their realm and get the password of their Wi-Fi. So a used node gets its program anew before it joins ([ADR-0050](decisions/0050-the-first-real-node.md)) |
 | The key itself, by reading flash | The default profile does not resist this. The hardened profile encrypts flash and seals the key, where the chip can ([ADR-0022](decisions/0022-node-key-protection.md)) |
 
 **What remains:** everything that node knew and could sense, and false readings from a clone until the credential is withdrawn. Nodes in exposed places should use the hardened profile.
@@ -126,6 +126,7 @@ A model that follows instructions hidden in what it reads: a web page, a message
 | Not addressed | Note |
 |---|---|
 | Laboratory attacks on hardware, side channels | The hardened profile raises the cost; it is not a guarantee |
+| Somebody who listens on the USB cable while a node joins | The first shared key and the password of the Wi-Fi cross it readable ([ADR-0050](decisions/0050-the-first-real-node.md)). With both, somebody can stand between the node and its Head, and nobody notices as long as they stay there. Whoever can connect a cable to a node can read and change its flash anyway, as long as it has the development profile |
 | Availability under jamming or sustained flooding | Fail-safe rules bound the consequences on each node |
 | Traffic analysis | Timing, sizes and who talks to whom are visible on every link |
 | A malicious owner, or a compromised Head acting as an insider | Containment and recovery only |

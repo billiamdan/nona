@@ -2,6 +2,8 @@
 
 **Status:** Accepted · **Date:** 2026-12-12 · **Decided by:** the owner, in the design questions
 
+> **Note, 29 December 2026.** [ADR-0050](0050-the-first-real-node.md) proposes one exception to the rule below that no link is trusted: the USB cable while a node joins.
+
 ## Context
 
 A protocol can only be called secure against a stated attacker. The owner was offered four and chose all of them.

@@ -17,7 +17,7 @@ A thin layer over IETF standards ([ADR-0014](../docs/decisions/0014-protocol-str
 | 2 | [Session](02-session.md) | The protection of messages with OSCORE, and what a node does after a restart (written); their transport with CoAP: repeating, following, large bodies (written); the EDHOC profile `nona-0`, the shared key and its replacement, who begins a handshake and when (written); the profile `nona-1`; state across sleep | Phase 0 |
 | 3 | [Node interface](03-node-interface.md) | The resources of a node and their payloads; when it reports something; commands that have to prove that they are new; when a Head begins anew with a node (written, as far as Phases 0 and 1 need it) | Phase 0 |
 | 4 | [Descriptor](04-descriptor.md) | Properties, actions, events, risk tiers, facts about the node; the registry of semantic types; what a Head does with another descriptor (written, as far as Phases 0 and 1 need it) | Phase 0 |
-| 5 | Onboarding | The ceremony's messages over any byte pipe; reset | Phase 1 |
+| 5 | Onboarding | The ceremony's messages, over the USB cable first; reset | Phase 1 |
 | 6 | Lease | The lease record; renewal, handover, takeover | Phase 2 |
 | 7 | Rule table | The rule format, its limits, its versioning and signature | Phase 2 |
 | 8 | Update | The manifest; confirmation and rollback | Phase 2 |

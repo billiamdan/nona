@@ -2,6 +2,8 @@
 
 **Status:** Accepted (that Phases 0 and 1 stay as planned; that both additions come before the rest of Phase 2 and before a realm that is to last; that nothing rests on P-256 alone any more, while it stays as the second lock; and that the owner looks once more at what a root signs with), Proposed (the rest, also which of the two comes first, and their demo) · **Date:** 2026-12-27 · **Decided by:** the owner, on a proposal by the assistant ("First in Phase 2", "Keep it as second lock"); the rest is proposed by the assistant and awaits the owner's review
 
+> **Note, 29 December 2026.** [ADR-0050](0050-the-first-real-node.md) proposes that two more things have to be true before the first realm that is to last: open questions [35 and 64](../open-questions.md#to-find-out) have their answers, and the signature at joining, which rests on P-256 alone, has been looked at again.
+
 The owner had already decided on the two additions that this record is about. The handshake `nona-1` agrees on keys with ML-KEM-768 as well ([ADR-0027](0027-post-quantum-sessions.md)). And ML-DSA-65 gives the most important records a second signature ([ADR-0028](0028-two-signatures-on-long-lived-records.md)). Both are new methods that contain no curve. This record brings them forward, and says what has to be true before a realm may last. It amends ADR-0027 and ADR-0028.
 
 ## Context
