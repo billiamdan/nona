@@ -19,7 +19,7 @@ Software for assembling a secure, lean and extendable smart environment. A few *
 
 ## Checks
 
-Run all of these before calling a change done. CI runs the same ones. The first line makes the test vectors once more and compares them with the files. The last line compares the Rust side with the C side and needs the C core that the line before it builds.
+Run all of these before calling a change done. CI runs the same ones. The first line makes the test vectors once more and compares them with the files. The line with `--ignored` compares the Rust side with the C side and needs the C core that the line before it builds. The last line holds the C code for the chip against limits. It needs the compiler of ESP-IDF v6.1.1 and the folder that the line with `cmake` makes.
 
 ```bash
 python3 spec/vectors/programs/make.py --check
@@ -28,6 +28,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cmake -S firmware/core -B build/firmware-core && cmake --build build/firmware-core && ctest --test-dir build/firmware-core --output-on-failure
 cargo test --workspace -- --ignored
+python3 firmware/limits.py
 ```
 
 After a change in the encoding, CoAP, OSCORE, the handshake, the credentials, the descriptor, the interface of a node or the interface to the cryptography, run the proofs as well (ADR-0032). CI does not run them. They need CBMC 6.11 and Kani 0.69. Six at a time (`--jobs 6`) take about half an hour and more than 30 GB of memory. What a proof claims has to change together with the code.
@@ -60,6 +61,7 @@ python3 crates/prove.py
 - `firmware/core`: the portable node core in C; `firmware/ports`, `firmware/boards`: platform and board code. `firmware/ports/posix` is for a development machine
 - `firmware/extension`: the program around the core, the same on every board; `firmware/boards/simulated`: the simulated node
 - `firmware/measure`: a program that measures the core on an ESP32-S3; no part of the firmware (ADR-0043)
+- `firmware/limits.py`: holds Nona's own C code for the ESP32-S3 against limits for flash, memory and stack
 - `docs/demo.md`: how to see all of it work
 - `docs/project-brief.md`: what is being built and what the owner decided
 - `docs/architecture.md`: vocabulary, protocol stack, trust model, flows, failure behaviour

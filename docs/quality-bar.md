@@ -1,6 +1,6 @@
 # The quality bar, and where the code stands
 
-**Status:** 28 December 2026. The encoding, OSCORE, CoAP, the handshake, the credentials and the capabilities have passed every row but two: sizes checked in CI, and the review from outside. For the capabilities two more rows can say little, because nobody else has these formats. The programs that use all of this have [a section of their own](#the-programs).
+**Status:** 29 December 2026. The encoding, OSCORE, CoAP, the handshake, the credentials and the capabilities have passed every row but the last, the review from outside. For the capabilities two more rows can say little, because nobody else has these formats. The programs that use all of this have [a section of their own](#the-programs).
 
 [ADR-0026](decisions/0026-own-protocol-libraries.md) decided that Nona writes its own protocol libraries, and it set the checks they have to pass. Every row but the last has to pass before the first real node relies on the code, which is in Phase 1. Until then the first stick has only keys for one day, and its first real key is that of the realm in the exit demo ([ADR-0050](decisions/0050-the-first-real-node.md)). The last one has to pass before Phase 7.
 
@@ -14,7 +14,7 @@ This page is the record of that. A row counts as **passed** only if CI repeats i
 | Hostile vectors | Passed | Passed | Passed | Passed | Passed | Passed |
 | Fuzzing, both sides compared | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand |
 | Bounded proofs | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand | Passed, by hand |
-| Code size, stack and "no allocation" in CI | Partly: measured by hand | Partly: measured by hand | Partly: measured by hand | Partly: measured by hand | Partly: measured by hand | Partly: measured by hand |
+| Code size, stack and "no allocation" in CI | Passed | Passed | Passed | Passed | Passed | Passed |
 | Review by an outside specialist | Open | Open | Open | Open | Open | Open |
 
 ## The encoding
@@ -40,7 +40,7 @@ This runs by hand, because none of these libraries is a dependency of Nona.
 
 **Bounded proofs.** In C for messages, values and buffers of any size, in Rust for those of up to 16 bytes: nothing is read or written outside the memory that belongs to the call, nothing overflows, every loop ends, and nothing panics. No message makes a reader go deeper than 16 levels. An item lies inside its message. What did not fit into the buffer is never reported as written. A number, a byte string, `true`, `false` and `null` read back as they were written. [The proofs](#the-proofs) says how this is shown and what it assumes.
 
-**Size and stack.** Measured by hand on 24 December 2026 with the compiler for the ESP32-S3 (GCC 8.4, `-Os -ffunction-sections -mlongcalls`): 1,891 bytes of code and constants, no static memory, and at most 480 bytes of stack whatever the message. The C code calls nothing but `memcmp`, `memcpy` and `memset`, so it cannot allocate. The compiled Rust library contains no call to a panic. CI does not check any of this yet; it will once the firmware build for the chip runs there.
+**Size and stack.** Measured by hand on 24 December 2026 with the compiler for the ESP32-S3 (GCC 8.4, `-Os -ffunction-sections -mlongcalls`): 1,891 bytes of code and constants, no static memory, and at most 480 bytes of stack whatever the message. The C code calls nothing but `memcmp`, `memcpy` and `memset`, so it cannot allocate. The compiled Rust library contains no call to a panic. Since 29 December CI holds the C code of all parts together against [limits](#the-limits-for-the-chip).
 
 **Do the tests notice a fault?** This is not a row of the bar, but the other rows are worth little without it. On 23 December 2026, 103 faults were planted in the C code and 60 in the Rust code, one at a time: a limit off by one, a check left out, a comparison turned round. The tests caught all but four. Three of them, in C, change nothing that can be observed. The fourth is in the Rust writer and would need strings larger than any memory, so only the proof can notice it. The first rounds had missed five faults in the C code, three about sizes so large that a sum or a product wraps round and two about the order of map keys. Twelve vectors and one stronger test came out of that.
 
@@ -532,6 +532,50 @@ In the exchange around the handshake a reader planted 316 more by hand on 25 Dec
 
 The others change something about which the proofs claim nothing: which messages have the right form, what a refusal is called, the limits on size, and whether a node gets on again after a restart. The tests notice those, except for the few that change nothing at all. In turn the proofs notice two faults in the Rust code that no test can bring about: a number that is taken only after the cipher has failed, and a size that wraps round.
 
+## The limits for the chip
+
+[firmware/limits.py](../firmware/limits.py) compiles Nona's own C code for the ESP32-S3 and holds it against limits. CI does that with every change. The owner has allowed the compiler for it ([ADR-0050](decisions/0050-the-first-real-node.md)): the one of ESP-IDF v6.1.1, always in this version, and checked by its checksum. On a development machine with ESP-IDF the same command works, and takes a second.
+
+| | On 29 December 2026 | Limit |
+|---|---|---|
+| Flash | 45,337 bytes | 50,000 |
+| Static memory | None | None |
+| Memory of a node, which the program of a board hands to this code | 12,856 bytes, for 16 capabilities and a descriptor of 1,024 bytes | 14,000 |
+| Stack | 2,480 bytes | 2,700 |
+
+That there are limits is the owner's decision. The assistant proposes the numbers, about a tenth above those of that day. If somebody needs more, they raise the limit in the same commit and say why in its message. These limits do not take the place of those that [ADR-0043](decisions/0043-limits-of-the-session-profiles.md) proposes. A node with room for 16 capabilities and a descriptor of 1,024 bytes needs 16.6 KB together with the borrowed library, and the limit there is 16. So the program of a board has to ask for less.
+
+**What it counts.** All C code of a node together: the core, its port to the borrowed library (TF-PSA-Crypto, the cryptographic half of Mbed TLS), the program around the core, and every new file that ends in `.c`. It is compiled for size, as ADR-0043 recommends for the firmware. The program has a list of what is left out: the tests and proofs, the program that measures, the boards, the port to a computer, and the part of a Head. In C there is a Head for the tests alone.
+
+- **Flash** is code and constants. On 28 December a program that only shows sizes was built outside CI, a variant of [firmware/measure](../firmware/measure/README.md#flash-and-static-memory) with Wi-Fi and the program around the core in it. It is not made to run, and this variant is not in the repository. Nona's code had 44,561 bytes there, and the same functions have 45,189 here. A part of the difference comes from calls to the borrowed library, which are shorter in a whole program. The sizes of the parts further up are from an older compiler, and were counted before the linker had left anything out. So together they are more.
+- **Stack** is the deepest chain of calls. The compiler writes down how much each function takes and whom it calls. Where that is not enough to add it up, the check fails: if a function takes more while it runs, if it can call itself, or if there is a call through a pointer and the program does not say where that leads. Outside CI the numbers of all 333 functions were compared with the machine code of the same build. They are the same.
+- **"No allocation"** means that whatever this code uses from outside has to be on a list. There are four functions of the C library on it, three that the compiler adds for large numbers, nine that the platform and the board hand over, and for the port those that it needs of the borrowed library. `malloc` is not on it.
+
+**What it does not see.**
+
+- What the borrowed library, the C library, the platform and the functions of a board need comes on top, memory from the heap as well. For the borrowed library that is measured on a board with this chip, the M5Stack StickS3, and ADR-0043 proposes limits for Nona's code and this library together.
+- **The chain that needs the most stack on the chip is not the deepest one here.** It leads into the borrowed library, where the shared secret on P-256 is computed. When it was [measured](../research_notes/Session%20layer%20on%20the%20ESP32-S3/measurements.md), it took 3,360 bytes, most of them in the library. That was without the program around the core. With this program Nona's own functions in this chain take 1,136 bytes today, by this count, so these are no part of the 3,360. Some of them can grow a lot before the limit notices it: with 800 bytes more in `nona_edhoc_receive_2`, for example, this check would stay green. Only a measurement on the board shows that.
+- One part by itself. The limits are for the sum of all parts and for the deepest chain of calls. A small part such as the encoding could grow to three times its size before they notice it.
+- The Rust side. [ADR-0026](decisions/0026-own-protocol-libraries.md) forbids allocation in C only. Whether the compiled Rust libraries contain a call to a panic is still looked up outside CI.
+- Nona's own code for ESP-IDF and for the first board with a chip. It comes later in Phase 1 and cannot be compiled without ESP-IDF. The boards are left out already, and the port for ESP-IDF will be. Whether the firmware is built with the settings that are used here has to be looked at then.
+- A second structure for which a board has to provide the memory, if there is one some day. The program counts only `nona_extension`, so somebody has to add the new one.
+- The library as it is on the chip. The port is compiled with the one of the tests on a computer: TF-PSA-Crypto 1.1.2 with only what the core needs. The chip has the older one of Mbed TLS 4.1.1, and ESP-IDF switches on more of it. Outside CI the two were compared. With the one for the chip, one function of the port takes more stack and seven take a little less, and the deepest chain is the same.
+- Files that do not end in `.c`, a function in a header that only a board uses, and code that only a setting of ESP-IDF switches on. What is placed in RAM on purpose counts as flash only.
+
+**Does it notice a fault?** CI asks that itself. With every run it plants a `malloc` in a new file, and then two arrays of 1.5 KB on the stack, in two functions of which one calls the other. It fails if the check does not turn red for the right reason. On 29 December 2026, 95 changes that it has to notice were planted on the development machine, one at a time. The present version turns red for each of them, for the right reason:
+
+- `malloc` and its like, in the core, in the port, in the program around the core, in the part of a Head and in a new file, also through a pointer, and as a name that may stay open when the program is linked (a weak symbol);
+- an array of 3 KB on the stack, in the deepest function and in a small one, 300 bytes more in the deepest, an array whose size is known only when the program runs, a function that calls itself, and two that call each other;
+- code that has grown over the limit, by a table of 5,000 bytes and by a function of 7 KB;
+- one byte of static memory, 2,000 bytes more for each node, and memory that only a board would use;
+- a new file and a new folder with code that only a board or a platform would call;
+- calls through a pointer to functions of its own, also if somebody calls these directly as well, and if it is a board that hands them over. For four of them the right depth was known, and the program comes to the same number;
+- a call from the core to the borrowed library, `printf`, numbers of the type `double`, and a number of 64 bits that loses its upper half without a word. No test on a computer notices that one, because a size has 64 bits there and 32 on the chip.
+
+50 changes that do no harm passed, such as a hundred bytes more, a function that moves to a new file, or another name for one. Two more passed because of the gaps above: a second structure of 9,000 bytes for a board, and the 800 bytes in `nona_edhoc_receive_2`.
+
+**Other readers.** More instances of the AI assistant, which had not written the program, went over it on the same day. They planted most of these changes and found gaps. These are closed, or named above. Of the closed ones these three matter most. The first version counted only what the program around the core calls, so a new file for the cable or for the storage would have gone past the limits. The second still missed a new folder. And the third took every function that a board hands over for a foreign one. If it is one of Nona's own, as one for the storage may be some day, its stack was not counted.
+
 ## The borrowed cryptography
 
 [ADR-0030](decisions/0030-symmetric-cryptography.md) names the libraries. The bar is not made for them, but Nona relies on them, and one of the Rust packages, `ccm`, has never been audited.
@@ -585,5 +629,5 @@ For chapters 3 and 4 these are 1,306 changes, and 60 larger ones that somebody c
 - **Both sides were written by the same hands,** with the same assistant, and read by another instance of it. So was the model behind the vectors. The comparison between them finds slips, not shared misreadings. The published vectors and the libraries by other people are the evidence against those.
 - **The tests have not run on a microcontroller.** On 27 December 2026 the C code ran on an ESP32-S3 for the first time, to be [measured](../research_notes/Session%20layer%20on%20the%20ESP32-S3/measurements.md). It gave the bytes of the test vectors for a whole handshake and for one question with its answer. That is one story, and not the thousands of cases of the vectors. On the chip the cryptography comes from another build of Mbed TLS.
 - **It says nothing about time.** That a borrowed cipher takes the same time for every key is a claim of its authors. On newer ARM processors that also needs a switch ([open question 51](open-questions.md#to-find-out)). Whether it holds for AES on the chip of a node is open ([open question 64](open-questions.md#to-find-out)).
-- **Some of it others cannot repeat yet.** The programs that planted the faults are not in the repository, and neither are the hostile node and those programs that compared the model behind the vectors with the C side.
+- **Some of it others cannot repeat yet.** The programs that planted the faults are not in the repository, and neither are the hostile node, the program that compared the stack of each function with the machine code, and those that compared the model behind the vectors with the C side.
 - **Tests show faults, not their absence, and a proof ends where its claims end.** Nothing proves that the readers accept the right messages. The vectors and the libraries by other people speak for that.

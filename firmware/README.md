@@ -42,6 +42,14 @@ Six steps run at the same time, and with `--jobs` another number. All of them ta
 
 How far each part has been checked is in [docs/quality-bar.md](../docs/quality-bar.md).
 
+## Limits for the chip
+
+```bash
+python3 firmware/limits.py
+```
+
+This compiles the core, the port to the borrowed cryptography and the program around the core for the ESP32-S3, and compares them with limits for flash, memory and stack. It also fails if this code uses a function from outside that is not on a short list. `malloc` is not on it. It needs the compiler of ESP-IDF v6.1.1, and the folder that `cmake -S firmware/core -B build/firmware-core` makes. CI runs it with every change. [The quality bar](../docs/quality-bar.md#the-limits-for-the-chip) says what it counts and what it does not see.
+
 ## What is not here yet
 
 There is no firmware for a microcontroller yet. The core and its cryptography have run on an ESP32-S3, in the program that [measures](measure/README.md) them. The ESP-IDF port and the first board with a chip come with Phase 1 of the [roadmap](../docs/roadmap.md).

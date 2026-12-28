@@ -15,6 +15,8 @@
 > **Note, 27 December 2026.** The folder `firmware/measure` joined the layout: a program that measures the core on an ESP32-S3 ([ADR-0043](0043-limits-of-the-session-profiles.md)). It needs ESP-IDF, so none of the checks builds it. ESP-IDF v6.1.1 is on the development machine since that day.
 >
 > **Note, 29 December 2026.** What version 1 of the protocol promises is decided: the number of a version never stands for two different things, and a Head speaks only the newest version ([ADR-0050](0050-the-first-real-node.md)). The same record allows the compiler for the chip in CI.
+>
+> **Note, 29 December 2026.** A seventh check joined the others, with a CI job of its own: `python3 firmware/limits.py` holds Nona's own C code for the ESP32-S3 against limits for flash, memory and stack ([quality bar](../quality-bar.md#the-limits-for-the-chip)). Of ESP-IDF it needs only the compiler.
 
 ## Context
 
