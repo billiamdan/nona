@@ -4,6 +4,8 @@
 
 > **Note, 26 December 2026.** The format is written ([chapter 1](../../spec/01-credentials.md), [ADR-0037](0037-how-nona-uses-credentials.md)). A reader demands one signature for each key that has to sign a record of this kind, and for a credential those are all keys of the signer. So none can be left out unnoticed. The name of a realm covers all of its root keys. So the second root key cannot be added to a realm that has one: it has to be there when the realm is made. The format fixes no length, but a reader of today takes at most 1,024 bytes, and that rises with the second key.
 
+> **Note, 27 December 2026.** The owner decided to build ML-DSA-65 at the beginning of Phase 2, before the rest of that phase, and to look once more at what a root signs with before it is built ([ADR-0049](0049-nothing-rests-on-an-elliptic-curve-alone.md), [open question 69](../open-questions.md#for-the-owner-to-decide)). That record also proposes that one signature is enough only for a lease and a rule table, and only if they come under a session with the Head that has signed them, or over the cable together with the root.
+
 This amends the signature format of [ADR-0017](0017-credentials-and-revocation.md) and [ADR-0023](0023-firmware-update.md), which name ES256 only.
 
 ## Context

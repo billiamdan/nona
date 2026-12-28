@@ -1,6 +1,6 @@
 # Roadmap
 
-**Status (27 December 2026):** the owner accepted the plan for the session layer; the rest is proposed. Phase 0 is done: its exit demo works, and spike S1 has its answers. The order is lean: one thin end-to-end slice at a time, each phase ending in a demo that either works or does not. Nothing is installed or bought ahead of the phase that needs it. Phases 0 to 3 are planned in detail; later phases are outlines that will be sharpened when they come up.
+**Status (27 December 2026):** the owner accepted the plan for the session layer, and decided that Phase 2 begins with `nona-1` and ML-DSA-65, before a realm that is to last ([ADR-0049](decisions/0049-nothing-rests-on-an-elliptic-curve-alone.md)); the rest is proposed. Phase 0 is done: its exit demo works, and spike S1 has its answers. The order is lean: one thin end-to-end slice at a time, each phase ending in a demo that either works or does not. Nothing is installed or bought ahead of the phase that needs it. Phases 0 to 3 are planned in detail; later phases are outlines that will be sharpened when they come up.
 
 ## Spikes
 
@@ -27,7 +27,8 @@ The session layer is Nona's own code in Rust and in C ([ADR-0026](decisions/0026
 | 4 | The CoAP subset over UDP | libcoap's tools can read a property and follow it | 0 |
 | 5 | The handshake with a pre-shared key, `nona-0` | It reproduces the draft's vectors, completes with lakers and libedhoc in both roles, refuses hostile keys on both sides, and survives fuzzing. This opens Phase 0's exit demo | 0 |
 | 6 | The rest of the quality bar | Every row except the outside review passes | 1 |
-| 7 | `nona-1` with ML-KEM-768, and fragmentation | It completes over ESP-NOW within the memory limit, and a node set to `nona-1` refuses anything less | 3 |
+| 7a | `nona-1` with ML-KEM-768, over UDP ([ADR-0049](decisions/0049-nothing-rests-on-an-elliptic-curve-alone.md)) | It completes over Wi-Fi within the memory limit, and a node set to `nona-1` refuses anything less | 2 |
+| 7b | Splitting messages for links that cannot carry them in one piece | `nona-1` completes over the short frames of ESP-NOW | 3 |
 | 8 | A node meets a Head it does not know: full handshake with credentials | A node accepts a second Head of its realm and refuses a stranger | 6 |
 | 9 | Review by an outside specialist | Its findings are closed | Before 7 |
 
@@ -79,19 +80,29 @@ The session layer is Nona's own code in Rust and in C ([ADR-0026](decisions/0026
 - The UDP link over Wi-Fi.
 - Spike S6 on the Cardputer-Adv. The StickS3 is done.
 - The quality bar for the session layer, step 6 above.
+- One more run of the measuring program with the radio on, to see whether the memory for `nona-1` is there ([ADR-0049](decisions/0049-nothing-rests-on-an-elliptic-curve-alone.md)).
 
 **Exit demo:** a blank stick is admitted over the cable, then controlled over Wi-Fi from `nona`; a second laptop on the same network can neither read nor replay the traffic; a reset returns the stick to the unadmitted state.
 
-**Needs:** nothing to buy. The realm of this phase is one for trying things out: it has a single root key and is thrown away. A realm that is to last needs the second one, with ML-DSA-65 on both sides ([ADR-0028](decisions/0028-two-signatures-on-long-lived-records.md)), and a home for the root key ([open question 1](open-questions.md#for-the-owner-to-decide)).
+**Needs:** nothing to buy. The realm of this phase is one for trying things out: it has a single root key and is thrown away. A realm that is to last needs `nona-1`, the second root key with ML-DSA-65 on both sides ([ADR-0028](decisions/0028-two-signatures-on-long-lived-records.md)), and a home for the root key ([open question 1](open-questions.md#for-the-owner-to-decide)). [ADR-0049](decisions/0049-nothing-rests-on-an-elliptic-curve-alone.md) lists the rest.
 
 ## Phase 2: autonomy and update
 
-**Goal:** the node is useful and safe with no Head.
+**Goal:** what is to last no longer rests on an elliptic curve alone, and the node is useful and safe with no Head.
+
+First part, before everything else ([ADR-0049](decisions/0049-nothing-rests-on-an-elliptic-curve-alone.md)):
+
+- The post-quantum profile `nona-1` over UDP, step 7a above.
+- ML-DSA-65 on both sides, the second root key ([ADR-0028](decisions/0028-two-signatures-on-long-lived-records.md)), and a second key for records in every Head. Before that the owner decides once more what a root signs with ([open question 69](open-questions.md#for-the-owner-to-decide)).
+
+**Its demo:** that of Phase 1 once more, with both of them. In a test an attacker gets the private key to every public key on P-256, and can still read nothing, order nothing and forge nothing. With a copy of a shared key as well, the attacker learns nothing more after a handshake with `nona-1` to which they could only listen.
+
+Second part:
 
 - The lease, renewed over the session and enforced by the node ([ADR-0005](decisions/0005-home-head-and-leases.md)).
 - The rule table and its interpreter ([ADR-0006](decisions/0006-extension-autonomy.md)).
 - Firmware update with confirmation after the session returns ([ADR-0023](decisions/0023-firmware-update.md)), its manifest signed twice ([ADR-0028](decisions/0028-two-signatures-on-long-lived-records.md)).
-- ML-DSA-65 on both sides, the second root key, and after that the first realm that is to last ([ADR-0028](decisions/0028-two-signatures-on-long-lived-records.md)). The root key needs its home by then ([open question 1](open-questions.md#for-the-owner-to-decide)).
+- After that the first realm that is to last. The root key needs its home by then ([open question 1](open-questions.md#for-the-owner-to-decide)), and [ADR-0049](decisions/0049-nothing-rests-on-an-elliptic-curve-alone.md) lists what else has to be true.
 
 **Exit demo:** with `nonad` stopped, the stick keeps running a rule and fires its fail-safe rule when the lease runs out; an image that cannot reach the Head rolls itself back.
 
@@ -102,7 +113,7 @@ The session layer is Nona's own code in Rust and in C ([ADR-0026](decisions/0026
 - The link contract with fragmentation, proven first over the USB serial link.
 - ESP-NOW, with the Cardputer-Adv as gateway and the stick as a node that holds no Wi-Fi password.
 - A sleeping node that resumes its session.
-- The post-quantum profile `nona-1`, step 7 above.
+- `nona-1` over links that split its messages, step 7b above.
 - LoRa on the Cardputer's cap, then RS-485 or CAN. Spike S3.
 
 **Exit demo:** a node with no Wi-Fi settings is controlled through a gateway; a capture on the gateway shows only ciphertext; the node sleeps, wakes and continues without a new handshake.

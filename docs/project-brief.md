@@ -71,6 +71,8 @@ Before the chapters on the node interface and the descriptor were written, the o
 
 The owner was asked about microphones and cameras. [ADR-0010](decisions/0010-control-and-files-first.md) had said that a node can describe them now, to be used later, but nobody has decided yet what such a stream has to state. The owner decided that its number is only reserved ([ADR-0040](decisions/0040-how-a-node-describes-itself.md)). Until live audio and video are designed, a node cannot tell its Head that it has a microphone, and the format changes when they come.
 
+The owner was also asked when the two additions that do not depend on elliptic curves should be built, and what becomes of P-256 beside them ([ADR-0049](decisions/0049-nothing-rests-on-an-elliptic-curve-alone.md)). Both come first in Phase 2, before a realm that is to last. And P-256 stays as the second lock.
+
 Before the programs were written, the owner was asked four things, and chose this:
 
 - A Head takes its time from a small crate of our own, with one line of `unsafe` code, and not from another package ([ADR-0044](decisions/0044-the-clock-of-a-head.md)).

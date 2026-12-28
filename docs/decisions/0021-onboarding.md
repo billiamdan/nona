@@ -4,6 +4,8 @@
 
 > **Note, 23 December 2026.** Under [ADR-0027](0027-post-quantum-sessions.md), this ceremony also creates the key that the node and its Head share.
 
+> **Note, 27 December 2026.** [ADR-0049](0049-nothing-rests-on-an-elliptic-curve-alone.md) proposes that a node on a slow link such as LoRa begins its first session over the cable, with `nona-1`, and not over the link of step 5.
+
 ## Context
 
 A blank node has to receive a credential, the settings of its link and its first rules, from an owner who is sure it is the right device. Existing ceremonies each deliver part of this. Matter starts from a printed passcode, runs a password-authenticated exchange, attests the device and issues its certificate. HomeKit does the same from an eight-digit code. ESP-IDF's provisioning offers such an exchange over Bluetooth or a temporary access point, for network settings. None hands a headless microcontroller a perimeter credential, its network settings and its first rules in one authenticated flow over whichever link is at hand.

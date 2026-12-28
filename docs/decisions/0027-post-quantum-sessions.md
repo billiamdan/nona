@@ -6,6 +6,8 @@
 >
 > **Note, 27 December 2026.** Spike S1 is done. It has kept the provisional limits below, if the code is counted on top of Wi-Fi and the memory without the stack. [ADR-0043](0043-limits-of-the-session-profiles.md) has the answers to the three questions and proposes limits that say what they count.
 
+> **Note, 27 December 2026.** The owner decided to build `nona-1` at the beginning of Phase 2 and not in Phase 3, before the first realm that is to last ([ADR-0049](0049-nothing-rests-on-an-elliptic-curve-alone.md)). That record also proposes `nona-1` for every handshake on ESP-NOW, and the cable for the first handshake of a node on a slow link.
+
 This replaces the profile `nona-0` and the thresholds of spike S1 in [ADR-0014](0014-protocol-strategy.md). The strategy of that record stays.
 
 ## Context
