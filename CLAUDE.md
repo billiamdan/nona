@@ -14,6 +14,7 @@ Software for assembling a secure, lean and extendable smart environment. A few *
 - **The model proposes, the gate decides.** Manual control, schedules and rules must work with every AI service stopped. A model's only output is a typed request that passes the same policy gate as everyone else's (ADR-0007).
 - **One exit.** Every request that leaves the perimeter goes through a Head's egress gate. An Extension never talks to the internet (ADR-0011).
 - **Lean order of work.** Follow `docs/roadmap.md`: one thin end-to-end slice at a time, each phase ending in its exit demo. Do not build, install or buy ahead of the current phase. A dependency arrives with the phase that needs it, under a permissive licence (ADR-0013).
+- **A rule about the order of events goes into the models first.** `crates/nona-capability/tests/anew.rs` and `crates/nona-head/src/*/every_order.rs` try every order. Put a new event in without a new rule, and see whether they still find peace.
 - **Keep the documents true.** When work changes a fact in `docs/` or `spec/`, update the document in the same change. Unknowns go in `docs/open-questions.md`.
 
 ## Checks
@@ -52,9 +53,14 @@ python3 crates/prove.py
 - `firmware/core/proofs`, `proofs.rs` in the crates: the proofs for CBMC and Kani
 - `fuzz/`: a fuzzer that watches both sides, a workspace of its own (ADR-0036)
 - `crates/nona-proto`: wire types and constants shared by the Rust side, and the reasons for a refusal
-- `crates/nona-head`: the Head daemon, `nonad`
-- `crates/nona-cli`: the command-line tool, `nona`
+- `crates/nona-head`: the Head daemon, `nonad`. What decides has no input or output and no clock. `tests/worlds.rs` runs it against the node in C
+- `crates/nona-cli`: the command-line tool, `nona`. It alone has the root key. `tests/demo.rs` plays the demo
+- `crates/nona-local`: what the two share on one computer: files that are replaced as a whole, and the messages between them
+- `crates/nona-clock`: the clock of a Head, the only crate of the workspace with `unsafe` code (ADR-0044)
 - `firmware/core`: the portable node core in C; `firmware/ports`, `firmware/boards`: platform and board code. `firmware/ports/posix` is for a development machine
+- `firmware/extension`: the program around the core, the same on every board; `firmware/boards/simulated`: the simulated node
+- `firmware/measure`: a program that measures the core on an ESP32-S3; no part of the firmware (ADR-0043)
+- `docs/demo.md`: how to see all of it work
 - `docs/project-brief.md`: what is being built and what the owner decided
 - `docs/architecture.md`: vocabulary, protocol stack, trust model, flows, failure behaviour
 - `docs/threat-model.md`: who attacks, what is protected, which control answers which threat
