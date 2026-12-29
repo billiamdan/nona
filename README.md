@@ -56,6 +56,8 @@ cargo test --workspace -- --ignored
 
 The first line makes the test vectors once more and compares them with the files ([ADR-0039](docs/decisions/0039-the-programs-behind-the-test-vectors.md)). The last line gives the same messages to the Rust side and to the C side and compares what they say. Then a node and a Head, each from one of the two sides, talk to each other over UDP, from a shared key to a followed value. And it plays [the demo](docs/demo.md) with the real programs. It needs the C core, which the line before it builds.
 
+CI also compiles the C code for the ESP32-S3 and compares it with limits for flash, memory and stack. That takes the compiler of the chip, and [firmware/README.md](firmware/README.md#limits-for-the-chip) says how.
+
 Two scripts prove what tests can only try: [firmware/core/proofs/prove.py](firmware/core/proofs/prove.py) for the C code, with CBMC, and [crates/prove.py](crates/prove.py) for the Rust code, with Kani. Nobody needs these tools to build Nona ([ADR-0032](docs/decisions/0032-proofs-of-the-protocol-code.md)). A third script, [fuzz/run.py](fuzz/run.py), looks for inputs on which one side fails or the two differ ([ADR-0036](docs/decisions/0036-a-fuzzer-for-both-sides.md)).
 
 ## Documents

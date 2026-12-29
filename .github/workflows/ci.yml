@@ -49,3 +49,76 @@ jobs:
       - run: cmake --build build/firmware-core --parallel 4
       # The tests that talk to the C core are marked "ignored" on the Rust side.
       - run: cargo test --workspace --locked -- --ignored
+
+  chip-limits:
+    name: Limits for the chip (C, ESP32-S3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # The compiler of ESP-IDF v6.1.1, and nothing else of it (ADR-0050). The checksum is the one
+      # in its tools/tools.json. firmware/limits.py looks for this version.
+      COMPILER_VERSION: 15.2.0_20251204
+      COMPILER_CHECKSUM: 3d50f5cd5f173acfd524e07c1cd69bc99585731a415ca2e5bce879997fe602b8
+    steps:
+      - uses: actions/checkout@v7
+      # 180 MB. An earlier run may have left them here. Their checksum is compared in any case.
+      - uses: actions/cache@v6
+        id: earlier
+        with:
+          path: compiler.tar.xz
+          key: compiler-${{ env.COMPILER_CHECKSUM }}
+      - if: steps.earlier.outputs.cache-hit != 'true'
+        run: >
+          curl --fail --silent --show-error --location --retry 3 --retry-all-errors
+          --output compiler.tar.xz
+          "https://github.com/espressif/crosstool-NG/releases/download/esp-$COMPILER_VERSION/xtensa-esp-elf-$COMPILER_VERSION-x86_64-linux-gnu.tar.xz"
+      - run: echo "$COMPILER_CHECKSUM  compiler.tar.xz" | sha256sum --check -
+      # Into the folder that the installer of ESP-IDF uses. Most of it is libraries for programs on
+      # the chip, and those are not needed here.
+      - run: |
+          folder=~/.espressif/tools/xtensa-esp-elf/esp-$COMPILER_VERSION
+          mkdir -p "$folder"
+          tar --extract --file compiler.tar.xz --exclude '*.a' --directory "$folder"
+      # Fetches the headers of the borrowed library and compares its checksum (ADR-0030).
+      - run: cmake -S firmware/core -B build/firmware-core
+      - run: python3 firmware/limits.py
+      # The check has to notice a fault, too. Two are planted here, one after the other, in a file
+      # that is not in the repository. This step fails if the check does not turn red for the right
+      # reason. The arrays are in two functions, one of which calls the other. Only together they
+      # are over the limit for the stack.
+      - name: Plant a malloc and two large arrays, which the check has to notice
+        run: |
+          plant() {
+            cat > firmware/planted.c
+            if python3 firmware/limits.py > said.txt; then
+              echo "Nobody has noticed this:"
+              cat firmware/planted.c
+              exit 1
+            fi
+            grep --fixed-strings "$1" said.txt || { cat said.txt; exit 1; }
+          }
+          plant "planted.c uses malloc" << 'END'
+          #include <stdlib.h>
+          void *nona_planted(void);
+          void *nona_planted(void)
+          {
+              return malloc(1);
+          }
+          END
+          plant "stack is over its limit" << 'END'
+          #include <string.h>
+          static __attribute__((noinline)) void below(unsigned char *bytes)
+          {
+              unsigned char large[1536];
+              memcpy(large, bytes, sizeof large);
+              memcpy(bytes, large + 1, 512);
+          }
+          void nona_planted(unsigned char *bytes);
+          void nona_planted(unsigned char *bytes)
+          {
+              unsigned char large[1536];
+              memcpy(large, bytes, sizeof large);
+              below(large);
+              memcpy(bytes, large + 1, 512);
+          }
+          END

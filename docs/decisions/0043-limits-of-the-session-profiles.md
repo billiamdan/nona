@@ -5,6 +5,8 @@
 > **Note, 27 December 2026.** [ADR-0049](0049-nothing-rests-on-an-elliptic-curve-alone.md) brings `nona-1` to the beginning of Phase 2, so the limits for it below count from then on. That record also proposes one more run of the measuring program in Phase 1, with the radio on, to see whether the memory for `nona-1` is there.
 >
 > **Note, 29 December 2026.** [ADR-0050](0050-the-first-real-node.md) proposes that the exit demo of Phase 1 does not wait for open questions 35 and 64, because its realm is thrown away. And CI gets limits of its own for Nona's own C code. Those below count the borrowed cryptography as well.
+>
+> **Note, 29 December 2026.** CI has limits of its own now, for Nona's own C code alone ([quality bar](../quality-bar.md#the-limits-for-the-chip)). They need no firmware build, and with them step 6 of the session layer is done ([ADR-0050](0050-the-first-real-node.md), point 4). The rows for flash and stack below are not in CI, because they count the borrowed cryptography as well. Point 5 made them a part of step 6, and that is no longer so. They still belong into CI together with a firmware build for the chip, and the proposal is to do that in [Phase 2](../roadmap.md#phase-2-autonomy-and-update).
 
 This answers the three questions of spike S1. If the owner accepts it, its limits take the place of the provisional ones in [ADR-0027](0027-post-quantum-sessions.md). It also gives the measuring program a place in the layout of [ADR-0025](0025-repository-layout.md).
 
