@@ -186,7 +186,7 @@ Nothing here was measured. The datasheet of the ESP32-S3 (version 2.2, table 5-9
 
 - **The core builds for the chip as it is,** with GCC 15.2 and all warnings of this repository as errors. The [port](../../firmware/ports/psa/crypto.c) needs the setting `-Wno-pedantic` there, because a header of ESP-IDF uses an extension of GCC. Its own code gives no warning.
 - **The fuses of this StickS3** are as they came from the factory: no secure boot, no flash encryption, no key in any of the six places, nothing locked. This was read once and nothing was written (spike S6, first of two boards).
-- **The board fell silent once,** between two programs. It did not answer over USB any more, and only its power button brought it back. The program that was to start at that moment ran without a fault later. The cause is not known ([open question 65](../../docs/open-questions.md#to-find-out)).
+- **The board fell silent once,** between two programs. It did not answer over USB any more. Resets over USB did not help, and a press on its power button did. The program that was to start at that moment ran without a fault later. A likely cause was found two days later: a setting of ESP-IDF can kill the USB port at a start, and the program runs on ([trial](../Starts%20of%20the%20StickS3/trial.md)).
 
 ## What these numbers do not show
 

@@ -23,6 +23,8 @@ idf.py -B build/cost -p <PORT> flash monitor
 
 It takes about two minutes, prints the settings of the build and a table for each part, and says "That was all." A minute later it starts again. A line that begins with `FAILED` means that a step did not do what it should. Then the numbers of that part are missing.
 
+**If the stick says nothing at all,** its USB port may have died at the start, while the program runs on. By itself ESP-IDF has a setting on that can do that, `CONFIG_ESP_SYSTEM_BBPLL_RECALIB`. In a [trial](../../research_notes/Starts%20of%20the%20StickS3/trial.md) it happened after 24 of 1,350 restarts with this setting, and after none of 1,350 without it. Pull out the cable and put it in again, or press the power button of the stick once.
+
 | Column | What it is |
 |---|---|
 | median, shortest, longest | The time of the step in microseconds, counted in cycles of the processor. The caches are as the step before has left them, and interrupts are not switched off |

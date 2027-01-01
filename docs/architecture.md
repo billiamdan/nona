@@ -307,7 +307,8 @@ The same core, built for a development machine with the POSIX port, is the simul
 | An Extension is stolen or opened | Everything else. Its credential is withdrawn at its Head | Nothing, apart from that node |
 | A Head is compromised | Other realms, and the root key if it was kept elsewhere | Nothing, until the owner raises the epoch with the root key. After that its nodes get to another Head with which they share a key. The others need the cable, until step 8 of the [session layer](roadmap.md#building-the-session-layer) exists |
 | The root key is lost | The running system | Admitting and withdrawing Heads, and every change to one. Recovery is an open question |
-| Power is lost during an update | The previous firmware image | Nothing |
+| Power is lost during an update over a session | The previous firmware image | Nothing |
+| A write over the cable is broken off | Every other node | That node, until somebody writes its program once more ([trial](../research_notes/Starts%20of%20the%20StickS3/trial.md#a-write-that-is-broken-off)) |
 
 ## 21. Not in the first version
 

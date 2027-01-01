@@ -7,6 +7,9 @@ firmware/**/build/
 firmware/**/sdkconfig
 firmware/**/sdkconfig.old
 firmware/**/managed_components/
+research_notes/**/build/
+research_notes/**/events.jsonl
+research_notes/**/*.bin
 
 # What Python keeps beside its programs
 __pycache__/
