@@ -14,7 +14,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashSet;
-use std::io::{BufRead as _, BufReader, Write as _};
+use std::io::{self, BufRead as _, BufReader, ErrorKind, Write as _};
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::os::unix::net::UnixStream;
@@ -294,25 +294,40 @@ impl Demo {
         self.files_so_far.borrow_mut().extend(named);
     }
 
-    /// All files of the realm and of the node.
+    /// All files of the realm and of the node. The programs go on meanwhile, and a new file gets its
+    /// name only when it is whole. So one that was there a moment ago can be gone. Then this looks at
+    /// everything once more.
     fn files(&self) -> Vec<(PathBuf, Vec<u8>)> {
+        let begun = Instant::now();
+        loop {
+            match self.files_now() {
+                Ok(files) => return files,
+                Err(error) => assert!(
+                    error.kind() == ErrorKind::NotFound && begun.elapsed() < PATIENCE,
+                    "{error}"
+                ),
+            }
+        }
+    }
+
+    fn files_now(&self) -> io::Result<Vec<(PathBuf, Vec<u8>)>> {
         let mut folders = vec![self.place.0.clone()];
         let mut files = Vec::new();
         while let Some(folder) = folders.pop() {
-            for entry in std::fs::read_dir(folder).expect("a folder") {
-                let path = entry.expect("an entry").path();
-                let metadata = std::fs::metadata(&path).expect("it is there");
+            for entry in std::fs::read_dir(folder)? {
+                let path = entry?.path();
+                let metadata = std::fs::metadata(&path)?;
                 if metadata.is_dir() {
                     folders.push(path);
                 } else if metadata.is_file() {
                     let mode = metadata.permissions().mode();
                     assert_eq!(mode & 0o077, 0, "others can open {}", path.display());
-                    let content = std::fs::read(&path).expect("it can be read");
+                    let content = std::fs::read(&path)?;
                     files.push((path, content));
                 }
             }
         }
-        files
+        Ok(files)
     }
 }
 
