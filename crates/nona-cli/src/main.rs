@@ -410,7 +410,11 @@ fn admit(
         return Err(misunderstood());
     };
     node.joins(&admission)?;
-    say(&format!("\n{} is admitted.", for_terminal(&name)));
+    say(&format!(
+        "\n{} is admitted. It looks for its Head at {}.",
+        for_terminal(&name),
+        admission.address
+    ));
     Ok(())
 }
 

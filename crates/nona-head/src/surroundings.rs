@@ -31,7 +31,7 @@ pub trait Surroundings {
     /// Erases the file, if it is there. The result is as above.
     fn erase(&mut self, name: &str) -> bool;
 
-    /// Sends a datagram. It can get lost, and nobody says so.
+    /// Sends a datagram. It can get lost, and the Head does not hear of that.
     fn send(&mut self, to: SocketAddr, datagram: &[u8]);
 
     /// Tells something to whoever has asked over this connection. `false` if nobody is there any

@@ -4,7 +4,7 @@
 //! that the owner wants.
 
 use std::collections::BTreeMap;
-use std::net::SocketAddr;
+use std::net::{SocketAddr, SocketAddrV4};
 
 use nona_capability::Descriptor;
 use nona_credential::{
@@ -44,7 +44,7 @@ pub struct Head<S> {
     /// How many nodes there have been since the start. It gives each a number for the handshakes.
     count: u32,
     /// Where it listens, for its new nodes.
-    port: u16,
+    address: SocketAddrV4,
     /// What [`Head::poll`] has said last.
     until: Option<u64>,
 }
@@ -113,12 +113,13 @@ fn id_of(text: &str) -> Option<Id> {
 }
 
 impl<S: Surroundings> Head<S> {
-    /// Starts it with what its files hold. The first time it makes its keys.
+    /// Starts it with what its files hold. The first time it makes its keys. A new node gets this
+    /// address, and looks for its Head there.
     ///
     /// What it has read from its cache could be gone after the next loss of power. So it writes
     /// once more what must never go back: who it is, its credential, and who is withdrawn
     /// (`spec/01-credentials.md`, section 4.3).
-    pub fn start(mut around: S, now: u64, port: u16) -> Result<Self, String> {
+    pub fn start(mut around: S, now: u64, address: SocketAddrV4) -> Result<Self, String> {
         // Nothing that the Head could make by itself takes the place of what is lost here.
         const LOST: &str = "Without a copy from before, only a new realm in another folder \
                             helps, and every node has to be reset";
@@ -187,7 +188,7 @@ impl<S: Surroundings> Head<S> {
             nodes: Vec::new(),
             left_out: Vec::new(),
             count: 0,
-            port,
+            address,
             until: Some(now),
         };
         head.around.log("the Head has started");
@@ -693,7 +694,7 @@ impl<S: Surroundings> Head<S> {
             credential,
             key_name: shared.first_name,
             key: Secret::from(shared.newer.secret()),
-            port: self.port,
+            address: self.address,
         };
         let line = format!("{}: admitted, with the ID {id}", registered.name);
         // Without its keys it stands in the registry, and the owner admits it once more.

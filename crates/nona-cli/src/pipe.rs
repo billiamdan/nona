@@ -8,10 +8,10 @@
 //! has the private key of its name (open question 55), and one that is admitted already cannot come
 //! back this way (open question 59). A pipe between two programs of one user can do without both.
 //!
-//! Every line has a word and then bytes in hexadecimal, or a number. The node begins:
+//! Every line has a word and then bytes in hexadecimal, a number or an address. The node begins:
 //!
 //! ```text
-//! stand-in 1             this way of joining, and its version
+//! stand-in 2             this way of joining, and its version
 //! key HEX                its public key, as it stands in a record
 //! descriptor HEX         what it offers
 //! ```
@@ -23,7 +23,7 @@
 //! head HEX               the credential of the Head
 //! credential HEX         that of the node
 //! shared HEX HEX         the name of the key that the two share, and the key
-//! port NUMBER            where the Head listens on this computer
+//! address ADDRESS:PORT   where the Head listens, such as 127.0.0.1:5683
 //! ```
 //!
 //! The node checks all of it, stores it, says `admitted` and ends. Or it says `refused` and why.
@@ -72,7 +72,7 @@ impl Newcomer {
             descriptor: Vec::new(),
         };
         let version = newcomer.line("stand-in")?;
-        if version != "1" {
+        if version != "2" {
             return Err("this node joins a realm in another way".into());
         }
         let bytes = |text: String| unhex(&text).ok_or("the node does not say who it is");
@@ -104,7 +104,7 @@ impl Newcomer {
             writeln!(self.tell, "credential {}", hex(&admission.credential))?;
             write!(self.tell, "shared {} ", hex(&admission.key_name))?;
             self.tell.write_all(&key)?;
-            writeln!(self.tell, "\nport {}", admission.port)?;
+            writeln!(self.tell, "\naddress {}", admission.address)?;
             self.tell.flush()
         })();
         // Without the last line no node joins.

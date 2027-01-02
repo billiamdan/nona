@@ -4,7 +4,7 @@
  * What a node needs from a computer with POSIX: a UDP socket, a clock, random numbers,
  * and a place for small records that survive a loss of power. And the lines of the standard
  * input, for a node that is told there what to do. So far this is as much as the simulated
- * node and the tests with other nodes need, over IPv4 on this computer.
+ * node and the tests with other nodes need, over IPv4.
  */
 
 #ifndef NONA_PORT_POSIX_H
@@ -17,21 +17,43 @@
 #include "nona/peer.h"
 
 /*
- * Opens a UDP socket at this port of 127.0.0.1, so that nobody else can reach it. With 0 the
- * system chooses the port. Returns the socket, or -1, and *port becomes the port.
+ * An address of the conversation is here an IPv4 address and a port. The first function makes the
+ * one of 127.0.0.1, which nobody reaches from another computer. Then the port of an address again.
  */
-int nona_posix_open(uint16_t *port);
-
-/* An address of the conversation, here an IPv4 address and a port, and its port again. */
 nona_address nona_posix_local_address(uint16_t port);
 uint16_t nona_posix_port_of(const nona_address *address);
+bool nona_posix_is_local(const nona_address *address); /* it begins with 127 */
 
+/*
+ * Reads an address as people write it, such as 192.0.2.7:5683. Without a port the port is 0.
+ * Returns false if it is none, or if it stands for many computers. And writes one like that.
+ */
+bool nona_posix_read_address(const char *text, nona_address *address);
+enum { NONA_POSIX_ADDRESS_SIZE = 22 }; /* with the zero at its end */
+void nona_posix_write_address(const nona_address *address, char text[NONA_POSIX_ADDRESS_SIZE]);
+
+/*
+ * Opens a UDP socket at this address of this computer, and at no other one. With the port 0 the
+ * system chooses one. Returns the socket, and *address becomes the one that it has. If it returns
+ * -1, errno says why: the address can belong to another computer, or stand for many of them.
+ *
+ * Such a socket gets nothing that was sent to a broadcast or a multicast address (chapter 2,
+ * section 2.2).
+ */
+int nona_posix_open(nona_address *address);
+
+/*
+ * Returns false if the system does not send it, and errno says why. Nothing goes to a multicast or a
+ * broadcast address (section 2.2). This never waits: if the system has no room for the datagram at
+ * the moment, it is lost. Somebody who forges senders could stop the node otherwise.
+ */
 bool nona_posix_send(int socket, const nona_address *to, nona_bytes datagram);
 
 /*
  * Takes a datagram that is there already. Returns false if there is none. One that is
  * longer than the buffer has the size of the whole buffer, so that should be one byte
- * more than the longest datagram.
+ * more than the longest datagram. One whose sender cannot be a single computer does not count.
+ * After 32 of these in a row it returns false as well, and the caller comes back.
  */
 bool nona_posix_receive(int socket, nona_buffer buffer, nona_address *from, nona_bytes *datagram);
 

@@ -1087,7 +1087,9 @@ int main(int argc, char **argv)
     if (argc == first + 2) {
         other = nona_posix_local_address(read_port(argv[first + 1]));
     }
-    udp = nona_posix_open(&port);
+    nona_address here = nona_posix_local_address(port);
+    udp = nona_posix_open(&here);
+    port = nona_posix_port_of(&here);
     if (udp < 0 || !nona_crypto_start() ||
         !(role == BY_HAND ? begin_by_hand(argv + 1) : begin_with_handshake())) {
         give_up("the node cannot start");

@@ -61,6 +61,7 @@ python3 crates/prove.py
 - `firmware/core`: the portable node core in C; `firmware/ports`, `firmware/boards`: platform and board code. `firmware/ports/posix` is for a development machine
 - `firmware/extension`: the program around the core, the same on every board; `firmware/boards/simulated`: the simulated node
 - `firmware/measure`: a program that measures the core on an ESP32-S3; no part of the firmware (ADR-0043)
+- `attacker/attacker.py`: plays an attacker in the network between a Head and its nodes: records, searches, sends everything again. One file that needs only Python, so that it can go to another computer (ADR-0056)
 - `firmware/limits.py`: holds Nona's own C code for the ESP32-S3 against limits for flash, memory and stack
 - `docs/demo.md`: how to see all of it work
 - `docs/project-brief.md`: what is being built and what the owner decided

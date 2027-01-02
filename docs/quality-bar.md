@@ -401,11 +401,33 @@ As above, this is not the outside review of the last row.
 - Somebody switches the relay in different ways, over links as bad as those, and others look again and again what the Head says about it without asking the node. They have looked 11,000 times in CI, and more than 200,000 times by hand. The Head has never told how it was before a command. On links like these it says how things are in every third look only. In the others it says that it does not know, or it has not heard anything yet since a start. If nothing gets lost, it knows how things are as soon as the question after the command is answered. In every fourth of these worlds two more people ask something all the time.
 - Whoever follows a node knows in the end how it is, and hears of no press of a button twice.
 - After a restart people wait as long as [the guide](demo.md) says, if nothing gets lost: a moment for the node, and never more than ten seconds, however long it was away; about 15 seconds if it is both; and a minute and a half at most for the Head alone.
+- If the network of the Head was away for a while and somebody asks the node something when it is back, the answer comes within ten seconds, and mostly at once. What the node reports by itself can take a quarter of an hour ([ADR-0056](decisions/0056-a-head-listens-at-one-stated-address.md)). In the test the network is away for up to eight hours.
 - Fifty-seven shorter stories: several people want something at the same time or all the time, or leave before it is done, a request of the Head gets lost, a file is gone or damaged, a report says that it holds for years, somebody forges messages until half of the key is used up or passes on all of them for a while, and so on.
 
 **By hand, a node that says whatever it likes.** One of the instances of the assistant below wrote it, and it has the right keys. In 1,500 random worlds with six million steps the Head never stopped, never ran in circles, and never said anything about a command that was not so.
 
 **The demo with the real programs.** [demo.rs](../crates/nona-cli/tests/demo.rs) plays it in 25 seconds, from an empty folder to the request that is refused. A program between the two records each datagram. Every one of them is protected, belongs to a handshake, or is empty. No request of the Head can be found in any, no name, and no eight bytes in a row of any file that the Head, the owner's program or the node has, their keys among them. The same search finds all of it if nobody protects it. The test also looks at the files: the root key is only with `nona`, and a shared key only with the two that share it.
+
+**An attacker who sends everything again.** In two more tests of [demo.rs](../crates/nona-cli/tests/demo.rs) the program [attacker.py](../attacker/attacker.py) stands between the Head and the node, and records everything. Nothing of the files of the realm can be read in the recording, no name, and no request. Then it sends all of it again, from the two addresses that they take for each other, and at the same time from one of its own: in order, backwards, three times mixed, and three times with a changed bit in each.
+
+- The relay does not switch a single time, also if somebody has started the node again right before, or both programs. The node counts what arrives, and the test fails if more than one datagram in ten gets lost.
+- The Head does not take an old report of a button for a new press.
+- After all that the two still do what their owner wants, each thing once.
+
+In a third test the attacker is alone. The test itself is the Head and the node there, and compares every copy that it gets. CI plays all three with every change. By hand the recording also came from tcpdump, without anybody in between.
+
+**One address.** [address.rs](../crates/nona-head/tests/address.rs) starts `nonad` at an address and looks that it answers there and from there. Then it asks the system at which addresses somebody has this port, and it has to be this one alone. An address that stands for many, or that the computer does not have, is refused with a reason. What `nonad` says when it cannot send, or when its address is gone, has tests of its own.
+
+**Two other instances of the assistant** tried to break this on 2 January 2027, before it was finished. One took the code, and the other one played the guide as a newcomer. They found about twenty points. The most important ones:
+
+- **On Linux a few hundred forged messages could have stopped the whole Head.** If nobody answers at an address, the system keeps the datagrams for it for some seconds. Once it has a few hundred of them, sending waits, and `nonad` sends in the one thread that decides everything. Now it waits a few milliseconds at most, and the simulated node does not wait at all. What is left of that is [open question 81](open-questions.md#to-find-out). This was found in the sources of Linux, and nobody has seen it happen. Linux limits this on purpose, and the mistake was ours.
+- **The tests passed although the attacker left out every second datagram,** or changed no bit, or `nonad` never said that it could not send. Each of that turns a test red now.
+- **The attacker said that nothing can be read,** although it had not read all of a damaged recording.
+- **Two documents promised too much:** that one address keeps out everybody from other networks, and that everything goes on by itself when the address is back.
+
+Then both looked at the corrections. One of the new tests could not have passed on Linux, and the first cure for the waiting was only half of one.
+
+These tests were tried with planted faults as well. They turn red if the node takes a request twice, if it wants no proof after a start that a request is new, if the Head takes an old report again, if `nonad` listens at every address, and in seventeen more cases. They do not notice if the node takes only the very last request once more, because after a command the Head always asks something. The test vectors notice that.
 
 **Do the tests notice a fault?** By hand, on 27 and 28 December 2026, 241 faults were planted one at a time into the code that decides in `nonad` and into the program of the node: a rule left out, two steps in the wrong order, something said before it is stored. The first tests missed 41 of 89. Now they notice 230 of the 241. With the simulated node nobody can see the other 11. For some of them another part does the same a moment later, and the rest needs a node that breaks its own word or a library that fails.
 
@@ -456,7 +478,7 @@ One more thing came out on slow links: if an answer took between eight and ten s
 
 None of this is the outside review of the table's last row, because all of them are the same assistant, with the same training.
 
-**What this does not show.** The programs were stopped for a while, in the tests and by hand, but no computer has slept, so nobody has seen the ten seconds go on during that. The network is the loopback interface. Whether a disk keeps what it says it has stored is up to the disk.
+**What this does not show.** The programs were stopped for a while, in the tests and by hand, but no computer has slept, so nobody has seen the ten seconds go on during that. The network is the loopback interface. By hand `nonad` was also at the address of a Mac in its Wi-Fi, with the node on the same computer. Nobody has tried two computers yet. The attacker only repeats what it has seen: it holds nothing back, makes up no message and poses as nobody. Whether a disk keeps what it says it has stored is up to the disk.
 
 ## The fuzzer
 

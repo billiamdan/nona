@@ -9,7 +9,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::io::{BufRead as _, BufReader, Write as _};
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::panic::{AssertUnwindSafe, catch_unwind, panic_any};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::rc::Rc;
@@ -25,6 +25,8 @@ use nona_local::talk::{Admission, Ask, HeadView, Reply, Standing, State, Want, W
 use nona_testkit::{Random, hex, unhex};
 
 const HEAD_PORT: u16 = 5683;
+/// Where the Head listens. In this world everybody has the same address, and only the ports differ.
+const HEAD: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::LOCALHOST, HEAD_PORT);
 /// The port of somebody between the two.
 const MIDDLE_PORT: u16 = 39_999;
 /// Some of the numbers in `nona_extension_status`.
@@ -556,13 +558,13 @@ impl World {
     /// Whether the Head starts with what is in its files now, or why not. Nothing comes of it.
     pub fn would_start(&mut self) -> Result<(), String> {
         let around = self.around.clone();
-        Head::start(around, self.now, HEAD_PORT).map(|_| ())
+        Head::start(around, self.now, HEAD).map(|_| ())
     }
 
     pub fn start_head(&mut self) {
         let around = self.around.clone();
         let now = self.now;
-        let started = catch_unwind(AssertUnwindSafe(|| Head::start(around, now, HEAD_PORT)));
+        let started = catch_unwind(AssertUnwindSafe(|| Head::start(around, now, HEAD)));
         self.head_returns = None;
         match started {
             Ok(Ok(head)) => {
@@ -1046,7 +1048,7 @@ impl World {
             credential: of_node,
             key_name: [1, 2],
             key: Secret::from(&[42; 32][..]),
-            port: HEAD_PORT,
+            address: HEAD,
         })
     }
 
@@ -1059,10 +1061,12 @@ impl World {
             credential,
             key_name,
             key,
-            port,
+            address,
         } = admission;
+        assert_eq!(*address, HEAD, "a new node gets the address of its Head");
         let parts = [root, head, credential].map(|part| hex(part)).join(" ");
-        let line = format!("admit {parts} {} {} {port}", hex(key_name), hex(key));
+        let (name, key, port) = (hex(key_name), hex(key), address.port());
+        let line = format!("admit {parts} {name} {key} {port}");
         self.judge.obey(&line).1.unwrap_or(-1)
     }
 

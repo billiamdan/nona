@@ -7,9 +7,10 @@
 //! however that happens, because it has to survive a loss of power anyway.
 
 mod computer;
+mod network;
 
 use std::io::{self, Read as _, Write as _};
-use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -22,18 +23,22 @@ use nona_local::files::Folder;
 use nona_local::talk::{self, Ask, Reply, Why};
 
 use computer::{Computer, complain};
+use network::{Network, can_be_a_node, read_address};
 
 const USAGE: &str = "\
-Usage: nonad [--folder FOLDER] [--port PORT]
+Usage: nonad [--folder FOLDER] [--address ADDRESS] [--port PORT]
 
 The Head of a Nona realm. It runs until you stop it, and you talk to it with nona.
 
-  --folder FOLDER  where the realm is. Otherwise it is in NONA_FOLDER, or in ~/.nona
-  --port PORT      the UDP port at which it listens on this computer. Otherwise 5683. Use the same
-                   one each time, because the nodes look for their Head there
+  --folder FOLDER    where the realm is. Otherwise it is in NONA_FOLDER, or in ~/.nona
+  --address ADDRESS  the address of this computer at which it listens, and it listens at no other
+                     one. Otherwise 127.0.0.1, which only programs on this computer can reach
+  --port PORT        the UDP port at which it listens. Otherwise 5683
 
-  --version        shows the version and ends
-  --help           shows this and ends";
+  --version          shows the version and ends
+  --help             shows this and ends
+
+Use the same address and the same port each time, because the nodes look for their Head there.";
 
 /// The port of CoAP (RFC 7252, section 6.1).
 const PORT: u16 = 5683;
@@ -79,18 +84,22 @@ fn version_line() -> String {
 /// What the command line says.
 #[derive(Debug, PartialEq, Eq)]
 enum Command {
-    Run { folder: Option<String>, port: u16 },
+    Run {
+        folder: Option<String>,
+        address: SocketAddrV4,
+    },
     Version,
     Help,
 }
 
 fn parse(words: Vec<String>) -> Result<Command, String> {
-    let (mut folder, mut port) = (None, PORT);
+    let (mut folder, mut address, mut port) = (None, Ipv4Addr::LOCALHOST, PORT);
     let mut words = words.into_iter();
     while let Some(word) = words.next() {
         let mut value = || words.next().ok_or(format!("{word} needs a value"));
         match &word[..] {
             "--folder" => folder = Some(value()?),
+            "--address" => address = read_address(&value()?)?,
             "--port" => {
                 let text = value()?;
                 port = text.parse().map_err(|_| format!("{text} is no port"))?;
@@ -100,7 +109,8 @@ fn parse(words: Vec<String>) -> Result<Command, String> {
             _ => return Err(format!("what is {word}?")),
         }
     }
-    Ok(Command::Run { folder, port })
+    let address = SocketAddrV4::new(address, port);
+    Ok(Command::Run { folder, address })
 }
 
 /// The Head goes on, whether or not somebody reads its output.
@@ -109,8 +119,8 @@ fn say(line: &str) {
 }
 
 fn main() -> ExitCode {
-    let (folder, port) = match nona_local::words().and_then(parse) {
-        Ok(Command::Run { folder, port }) => (folder, port),
+    let (folder, address) = match nona_local::words().and_then(parse) {
+        Ok(Command::Run { folder, address }) => (folder, address),
         Ok(Command::Version) => {
             say(&version_line());
             return ExitCode::SUCCESS;
@@ -124,25 +134,24 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let Err(error) = run(folder.as_deref(), port);
+    let Err(error) = run(folder.as_deref(), address);
     complain(&error);
     ExitCode::FAILURE
 }
 
 /// Runs until something stops the program.
-fn run(folder: Option<&str>, port: u16) -> Result<std::convert::Infallible, String> {
+fn run(folder: Option<&str>, address: SocketAddrV4) -> Result<std::convert::Infallible, String> {
     let place = Place::find(folder)?;
     // This comes first. If this Head is running already, nobody else may touch its files.
     let files = Folder::open(&place.head(), &["nodes", "keys"])?;
-    // Only this computer can reach it so far.
-    let udp = UdpSocket::bind((Ipv4Addr::LOCALHOST, port))
-        .map_err(|error| format!("the UDP port {port}: {error}"))?;
-    let address = udp.local_addr().map_err(|error| error.to_string())?;
+    let network = Network::open(address)?;
+    let address = network.address();
     let socket = listen(&place)?;
 
-    let receiving = udp.try_clone().map_err(|error| error.to_string())?;
-    let computer = Computer::new(files, udp)?;
-    let mut head = Head::start(computer, nona_clock::now(), address.port())?;
+    let receiving = network.receiver().map_err(|error| error.to_string())?;
+    let computer = Computer::new(files, network)?;
+    let mut head = Head::start(computer, nona_clock::now(), address)?;
+    head.around().runs();
     say(&version_line());
     say(&format!("This Head has the ID {}", head.id()));
     if !head.has_realm() {
@@ -179,6 +188,7 @@ fn run(folder: Option<&str>, port: u16) -> Result<std::convert::Infallible, Stri
             takes(&mut head, event);
         }
         known = nona_clock::now();
+        head.around().looks_after_network();
         until = head.poll(known);
     }
 }
@@ -220,6 +230,7 @@ fn take_datagrams(udp: &UdpSocket, events: &SyncSender<Event>) {
     let mut buffer = [0; LONGEST];
     loop {
         match udp.recv_from(&mut buffer) {
+            Ok((_, from)) if !can_be_a_node(from) => {}
             Ok((size, from)) => {
                 let event = Event::Datagram(from, buffer[..size].to_vec());
                 if events.send(event).is_err() {
@@ -297,6 +308,8 @@ fn is_only_silence(error: &io::Error) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::net::{Ipv4Addr, SocketAddrV4};
+
     use super::{Command, PORT, parse, version_line};
 
     fn command(words: &[&str]) -> Result<Command, String> {
@@ -310,22 +323,52 @@ mod tests {
     }
 
     #[test]
-    fn the_command_line_says_where_and_at_which_port() {
-        let run = |folder: Option<&str>, port| {
+    fn the_command_line_says_where_and_at_which_address() {
+        let run = |folder: Option<&str>, address, port| {
             Ok(Command::Run {
                 folder: folder.map(String::from),
-                port,
+                address: SocketAddrV4::new(address, port),
             })
         };
-        assert_eq!(command(&[]), run(None, PORT));
+        // Nobody else can reach it as long as nobody says so.
+        assert_eq!(command(&[]), run(None, Ipv4Addr::LOCALHOST, PORT));
+        let (stated, here) = (Ipv4Addr::new(192, 0, 2, 7), Ipv4Addr::LOCALHOST);
         assert_eq!(
             command(&["--port", "0", "--folder", "x"]),
-            run(Some("x"), 0)
+            run(Some("x"), here, 0)
         );
+        for words in [
+            &["--address", "192.0.2.7", "--port", "1"][..],
+            &["--port", "1", "--address", "192.0.2.7"],
+        ] {
+            assert_eq!(command(words), run(None, stated, 1));
+        }
         assert_eq!(command(&["--folder", "x", "--help"]), Ok(Command::Help));
         assert_eq!(command(&["-V"]), Ok(Command::Version));
-        for wrong in [&["--port"][..], &["--port", "70000"], &["dance"]] {
+        for wrong in [
+            &["--port"][..],
+            &["--port", "70000"],
+            &["--address"],
+            &["--address", "0.0.0.0"],
+            &["dance"],
+        ] {
             assert!(command(wrong).is_err(), "{wrong:?}");
+        }
+    }
+
+    /// Nobody who follows the guide should get stuck at a line that has another form by now.
+    #[test]
+    fn the_guide_starts_the_head_as_it_can_be_started() {
+        let guide = include_str!("../../../docs/demo.md");
+        let lines = guide
+            .lines()
+            .filter(|line| line.split(' ').next() == Some("nonad"));
+        let lines: Vec<Vec<&str>> = lines
+            .map(|line| line.split(' ').skip(1).collect())
+            .collect();
+        assert!(lines.len() > 1 && lines.iter().any(|words| words.contains(&"--address")));
+        for words in lines {
+            assert!(command(&words).is_ok(), "{words:?}");
         }
     }
 }

@@ -2693,6 +2693,34 @@ fn after_a_restart_nobody_waits_long() {
     println!("{longest:?}");
 }
 
+/// The computer of the Head has lost its address for a while, or its Wi-Fi was off. Both programs go on,
+/// and nothing gets through. The guide says that whatever somebody asks for works again at once when it
+/// is back, however long that was. The two still have their session, unless the node has just begun to
+/// make another one. What the node reports by itself can take much longer, and this does not look at
+/// that.
+#[test]
+#[ignore = "needs the C core in build/firmware-core"]
+fn after_an_outage_everything_goes_on() {
+    const OUTAGES: [u64; 5] = [
+        20 * SECOND,
+        2 * MINUTE,
+        10 * MINUTE,
+        60 * MINUTE,
+        480 * MINUTE,
+    ];
+    all(4 * OUTAGES.len(), |number| {
+        let mut random = Random::new(number as u64);
+        let mut world = with_lamp(random.number());
+        world.run(MINUTE + random.below(60_000) as u64);
+        world.loses = Some(Box::new(|_, _| true));
+        world.run(OUTAGES[number % OUTAGES.len()] + random.below(30_000) as u64);
+        assert!(!world.works(1), "nothing gets through");
+        world.loses = None;
+        // If the Head has just asked something itself, that ends first.
+        world.until(10 * SECOND, "the network is back", |it| it.works(1));
+    });
+}
+
 /// The first firmware goes, the third one comes, and the owner approves what it offers.
 fn gets_the_button(world: &mut World) {
     world.stop_node(3);

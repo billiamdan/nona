@@ -15,6 +15,7 @@
 
 use std::fmt;
 use std::io::{self, ErrorKind, Read, Write};
+use std::net::{Ipv4Addr, SocketAddrV4};
 
 use nona_capability::Value;
 use nona_cbor::{Value as Cbor, Writer};
@@ -24,7 +25,7 @@ use crate::Secret;
 use crate::form::{self, Parts};
 
 /// Goes up with every change of the messages.
-const VERSION: i64 = 1;
+const VERSION: i64 = 2;
 /// No message is longer.
 const MOST: usize = 1 << 20;
 
@@ -202,14 +203,14 @@ pub struct Admission {
     pub key_name: [u8; 2],
     /// The key itself. **Nobody but the two may know it.** Whoever passes it on forgets it.
     pub key: Secret,
-    /// The port at which the Head listens on this computer.
-    pub port: u16,
+    /// Where the Head listens.
+    pub address: SocketAddrV4,
 }
 
 /// Without the key.
 impl fmt::Debug for Admission {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Admission({:?}, port {})", self.key_name, self.port)
+        write!(f, "Admission({:?}, {})", self.key_name, self.address)
     }
 }
 
@@ -821,9 +822,10 @@ impl Reply {
                 };
             }
             Reply::Admitted(it) => {
-                writer.array(7).int(4).bytes(&it.root).bytes(&it.head);
+                writer.array(8).int(4).bytes(&it.root).bytes(&it.head);
                 writer.bytes(&it.credential).bytes(&it.key_name);
-                writer.bytes(&it.key).int(it.port.into());
+                writer.bytes(&it.key).bytes(&it.address.ip().octets());
+                writer.int(it.address.port().into());
             }
             Reply::Node(view) => view.put(writer.array(2).int(5)),
             Reply::State(number, state) => {
@@ -862,7 +864,7 @@ impl Reply {
                 credential: parts.bytes()?.into(),
                 key_name: *parts.exact()?,
                 key: Secret::from(&parts.exact::<32>()?[..]),
-                port: parts.int()?,
+                address: SocketAddrV4::new(Ipv4Addr::from(*parts.exact()?), parts.int()?),
             }),
             5 => Reply::Node(Box::new(NodeView::read(parts.parts()?)?)),
             6 => Reply::State(parts.int()?, State::read(parts.parts()?)?),
@@ -1034,7 +1036,7 @@ mod tests {
                 credential: vec![3],
                 key_name: [4, 5],
                 key: Secret::from(&[6; 32][..]),
-                port: 5683,
+                address: SocketAddrV4::new(Ipv4Addr::new(192, 0, 2, 7), 5683),
             }),
             view(Standing::InUse, Some(1)),
             view(Standing::SetAside(vec![1]), None),
@@ -1120,9 +1122,10 @@ mod tests {
             credential: vec![],
             key_name: [1, 2],
             key: Secret::from(&[0xab; 32][..]),
-            port: 1,
+            address: SocketAddrV4::new(Ipv4Addr::LOCALHOST, 1),
         };
-        assert_eq!(format!("{admission:?}"), "Admission([1, 2], port 1)");
+        let shown = format!("{admission:?}");
+        assert_eq!(shown, "Admission([1, 2], 127.0.0.1:1)");
         let text = Owned::Text("secret".into());
         assert_eq!(format!("{text:?}"), "Text(6 bytes)");
     }
