@@ -1,6 +1,6 @@
 # 0. Conventions
 
-**Status (27 December 2026):** draft, protocol version 0. Both implementations follow it. The names of realms and nodes are in [chapter 1](01-credentials.md). The reasons behind section 1 are in [ADR-0029](../docs/decisions/0029-one-strict-encoding.md), and those behind sections 2 and 3 in [ADR-0042](../docs/decisions/0042-errors-and-the-version.md).
+**Status (2 January 2027):** draft, protocol version 0. Both implementations follow it, but for the last three reasons in section 2.2, which came with chapter 5. The names of realms and nodes are in [chapter 1](01-credentials.md). The reasons behind section 1 are in [ADR-0029](../docs/decisions/0029-one-strict-encoding.md), and those behind sections 2 and 3 in [ADR-0042](../docs/decisions/0042-errors-and-the-version.md).
 
 The words must, must not, should and may carry the meanings of RFC 2119 and RFC 8174. Bytes are written in hexadecimal. Values are written in the diagnostic notation of CBOR (RFC 8949, section 8).
 
@@ -80,7 +80,7 @@ Some messages are several items in a row with nothing around them: a CBOR sequen
 
 ### 2.1 Who gets an answer
 
-**Whoever is not known gets none.** A message that the session refuses gets no answer, because anybody could have sent it ([chapter 2](02-session.md), section 1.8). The exceptions are few, and chapter 2 names them.
+**Whoever is not known gets none.** A message that the session refuses gets no answer, because anybody could have sent it ([chapter 2](02-session.md), section 1.8). The exceptions are few, and chapters 2 and 5 name them.
 
 **A request that the session has accepted always gets an answer,** also if the node does nothing about it. Its sender would otherwise wait for half a minute, and then doubt the session.
 
@@ -113,6 +113,9 @@ A reader that finds something else there, or nothing, or a number that it does n
 | 16 | `incomplete` | 4.08 | |
 | 17 | `too-large` | 4.13 | |
 | 18 | `no-such-block` | 4.00 | |
+| 19 | `needs-reset` | None | These three are for the cable, where there is no code ([chapter 5](05-joining.md), section 3.5). The node has joined, or it is damaged |
+| 20 | `bad-admission` | None | Something in the admission is refused, or it is for another node |
+| 21 | `other-proof` | None | The node cannot open the admission, for example because it was started again since |
 
 This list is for all chapters. One that needs another reason adds a row with the next free number. A number never gets another meaning.
 
@@ -133,9 +136,13 @@ This list is for all chapters. One that needs another reason adds a row with the
 - It has at most 4,096 bytes, and it is a map in the strict form in which this entry stands.
 - A node refuses every request that was made for another descriptor or for another version, with a code of class 4.
 
+At its cable a node says its version in the first answer, and that stays the same in every version, too ([chapter 5](05-joining.md), section 3.1).
+
 **The Head speaks the version of its node.** A node has a small memory and knows one version only. The Head can know several, and it can be brought up to date more easily. It sees the version when the node is admitted. If a node changes it with an update, its descriptor is another one, and it refuses every request that was made for the old one (chapter 3, section 1.1). After its start it also asks its Head something. Then the Head reads the descriptor again, whatever reason there was in a refusal (chapter 3, section 1.3). So it finds out before the node has done anything. If it does not know the new version, it sets the node aside (chapter 4, section 5).
 
 **A Head should know every version that one of its nodes has.** Otherwise it could not even send that node an update.
+
+**Both change with version 1.** The owner has decided that a Head then speaks only the newest version, and that a node with another one gets new firmware over the cable ([ADR-0050](../docs/decisions/0050-the-first-real-node.md), point 7). Chapter 5 goes by that already.
 
 **The session has a version of its own,** the profile (chapter 2, section 3.1). Two nodes get to know it together with their first shared key. So nothing about it has to be found out before the handshake.
 

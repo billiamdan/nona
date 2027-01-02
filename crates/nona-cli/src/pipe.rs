@@ -3,10 +3,10 @@
 //! How the simulated node joins the realm: `nona` starts its program, and the two talk through its
 //! input and output (ADR-0047).
 //!
-//! **This is not the ceremony of ADR-0021.** That one has no chapter in the specification yet, and
-//! comes with the first real node. What is missing here above all: the node does not prove that it
-//! has the private key of its name (open question 55), and one that is admitted already cannot come
-//! back this way (open question 59). A pipe between two programs of one user can do without both.
+//! **This is not the ceremony of `spec/05-joining.md`,** which takes its place as soon as both programs
+//! follow that chapter. What is missing here above all: the node does not prove that it has the
+//! private key of its name, nothing is sealed, and a node that is admitted already cannot come back
+//! this way. A pipe between two programs of one user can do without these.
 //!
 //! Every line has a word and then bytes in hexadecimal, a number or an address. The node begins:
 //!

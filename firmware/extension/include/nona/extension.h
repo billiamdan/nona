@@ -232,7 +232,8 @@ nona_extension_status nona_extension_identity(nona_extension *node,
  * after NONA_EXTENSION_NOT_STORED, the node belongs to the realm and can be started.
  *
  * Whoever calls this is certain that it comes from the owner: over a cable, for example. How a node
- * proves there that it has the private key of its name is open (question 55).
+ * proves there that it has the private key of its name, and until when it can be admitted again, is
+ * in spec/05-joining.md. This does not follow that chapter yet.
  *
  * *node only lends its memory, and must not have been started.
  */

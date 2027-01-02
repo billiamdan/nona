@@ -4,6 +4,8 @@
 
 > **Note, 29 December 2026.** [ADR-0050](0050-the-first-real-node.md) proposes that two more things have to be true before the first realm that is to last: open questions [35 and 64](../open-questions.md#to-find-out) have their answers, and the signature at joining, which rests on P-256 alone, has been looked at again.
 
+> **Note, 2 January 2027.** Nona uses P-256 in one more place now. What a node gets when it joins is sealed with it alone ([ADR-0051](0051-how-a-node-joins.md), point 13). Whoever has recorded the cable and can compute private keys gets the first shared key and the password of the Wi-Fi. So ADR-0051 proposes that two more things have to be true before the first realm that is to last: the admission has a second lock, with ML-KEM-768, and a node has its second key (point 9).
+
 The owner had already decided on the two additions that this record is about. The handshake `nona-1` agrees on keys with ML-KEM-768 as well ([ADR-0027](0027-post-quantum-sessions.md)). And ML-DSA-65 gives the most important records a second signature ([ADR-0028](0028-two-signatures-on-long-lived-records.md)). Both are new methods that contain no curve. This record brings them forward, and says what has to be true before a realm may last. It amends ADR-0027 and ADR-0028.
 
 ## Context

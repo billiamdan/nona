@@ -17,7 +17,7 @@
 
 **Trusted:** the owner of a realm; the realm's Heads, each of which can command every node it is home to; the cryptographic primitives; the libraries that implement them, as far as pinned versions, shared test vectors and (later) fuzzing can justify; Nona's own protocol code, as far as the quality bar of [ADR-0026](decisions/0026-own-protocol-libraries.md) can justify.
 
-**Not trusted:** any network, link, gateway, relay or carrier, with one proposed exception, the USB cable while a node joins ([ADR-0050](decisions/0050-the-first-real-node.md)); any Extension beyond its own narrow rights; any model, and anything a model reads; another realm beyond the grant it holds; a bought device behind a bridge.
+**Not trusted:** any network, link, cable, gateway, relay or carrier; any Extension beyond its own narrow rights; any model, and anything a model reads; another realm beyond the grant it holds; a bought device behind a bridge.
 
 ## The four attackers
 
@@ -44,7 +44,9 @@ A compromised phone, television or guest laptop on the same network. It can list
 | Keep a node from noticing that its Head was started again, or has moved | The Head calls as long as it doubts that the node has a session with it, at every address that it knows of the node, and about once an hour in any case. The node does not ignore a call that comes at a bad moment, but looks into it later. It keeps up to three addresses from which calls have come, each until a handshake has gone there |
 | Find out which nodes a Head knows | The name of a shared key is encrypted and changes with every handshake. A Head refuses everything about it with the same words |
 | Admit itself as a new node | Onboarding needs the USB cable in the first version; an admission is approved by the owner and recorded |
-| Take over a fresh node before the owner does | A node that has not been admitted only waits; it listens on no network |
+| Be admitted at the cable under the name of another node, or in its place | The node signs a number that nobody can foresee, together with its name, its descriptor and the name of the Head. And the owner compares 16 digits on the display and the screen ([ADR-0051](decisions/0051-how-a-node-joins.md), *proposed*) |
+| Read the password of the Wi-Fi or the first shared key at the cable, for example as another device at the same USB hub | Both are sealed to a fresh key, which the node has signed together with that number. So the same 16 digits protect them ([ADR-0051](decisions/0051-how-a-node-joins.md)). No program does that yet. Until step 8 of [Phase 1](roadmap.md#phase-1-the-first-real-node) both cross the cable readable, and nobody may record it |
+| Take over a fresh node before the owner does | A node that has not been admitted only waits; it listens on no network. At its cable it takes an admission from anybody, because it has nothing with which it could check one. Then the Head never says that it has joined, and the owner resets it and writes its program anew |
 | Stop or mislead a node or a Head with a malformed message | A message has one permitted form and is checked as a whole before any part is used ([ADR-0029](decisions/0029-one-strict-encoding.md), *proposed*). The code that reads it allocates nothing and has to pass the [quality bar](quality-bar.md) |
 | Get at the Head through an address of its computer that the owner has not meant | The Head listens only at the address that the owner has stated, and not at the others of its computer ([ADR-0056](decisions/0056-a-head-listens-at-one-stated-address.md), *proposed*). That does not keep out everybody from another network of this computer, such as a VPN: macOS and Linux can take what is for the stated address from there as well. Only a firewall rule for that network keeps them out. And whoever gets through has no key |
 | Reach the web app | The app is served over TLS and every Client authenticates with its own credential |
@@ -129,7 +131,6 @@ A model that follows instructions hidden in what it reads: a web page, a message
 | Not addressed | Note |
 |---|---|
 | Laboratory attacks on hardware, side channels | The hardened profile raises the cost; it is not a guarantee |
-| Somebody who listens on the USB cable while a node joins | The first shared key and the password of the Wi-Fi cross it readable ([ADR-0050](decisions/0050-the-first-real-node.md)). With both, somebody can stand between the node and its Head, and nobody notices as long as they stay there. Whoever can connect a cable to a node can read and change its flash anyway, as long as it has the development profile |
 | Availability under jamming or sustained flooding | Fail-safe rules bound the consequences on each node |
 | Traffic analysis | Timing, sizes and who talks to whom are visible on every link |
 | A malicious owner, or a compromised Head acting as an insider | Containment and recovery only |
@@ -137,7 +138,7 @@ A model that follows instructions hidden in what it reads: a web page, a message
 | Other programs in the account under which a Head runs | They can read its keys and give it every command ([ADR-0045](decisions/0045-how-nona-talks-to-nonad.md)). A Head that is to last needs an account of its own |
 | The security of bought devices behind a bridge | They live in the trust zone of the Head that owns the radio |
 | Privacy between members of one household | Roles for people arrive in Phase 4 |
-| An attacker who can compute private keys on elliptic curves, with a quantum computer or with a better method | Answered in part ([ADR-0027](decisions/0027-post-quantum-sessions.md), [ADR-0049](decisions/0049-nothing-rests-on-an-elliptic-curve-alone.md)). Sessions rest on a shared key that such an attacker does not get that way. What remains with the small profile: someone who also has a copy of one shared key, for example from a backup of a Head, and who has recorded every handshake since, can read what follows and give orders in the name of the Head. Such an attacker could also forge the signatures of a realm with one root key. `nona-1` and the second key come before a realm that is to last ([ADR-0028](decisions/0028-two-signatures-on-long-lived-records.md)) |
+| An attacker who can compute private keys on elliptic curves, with a quantum computer or with a better method | Answered in part ([ADR-0027](decisions/0027-post-quantum-sessions.md), [ADR-0049](decisions/0049-nothing-rests-on-an-elliptic-curve-alone.md)). Sessions rest on a shared key that such an attacker does not get out of the network. What remains with the small profile: someone who also has a copy of one shared key, for example from a backup of a Head or from a recording of the cable at which the node joined, and who has recorded every handshake since, can read what follows and give orders in the name of the Head. Such a recording also gives them the password of the Wi-Fi. And they could forge the signatures of a realm with one root key. `nona-1`, the second key and a second lock on what a node gets when it joins come before a realm that is to last ([ADR-0028](decisions/0028-two-signatures-on-long-lived-records.md), [ADR-0051](decisions/0051-how-a-node-joins.md)) |
 
 ## Open items
 

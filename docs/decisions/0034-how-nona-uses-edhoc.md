@@ -6,6 +6,8 @@
 >
 > The assistant also made clear that a node acknowledges an answer only as long as its request is open, and the owner decided to keep that. So a copy of message 2 or 4 that comes later gets no acknowledgement. Both sides had done so from the beginning, too.
 
+> **Note, 2 January 2027.** Where this record sends a node to the cable because it has another shared key than its Head, the cable alone does not help any more. A node that has joined has to be reset first, and is another node after that ([ADR-0051](0051-how-a-node-joins.md)).
+
 [ADR-0026](0026-own-protocol-libraries.md) decided that Nona writes its own handshake, and [ADR-0027](0027-post-quantum-sessions.md) chose EDHOC with a shared key and the replacement of that key after every handshake. This record says how. The rules themselves are in [chapter 2 of the specification](../../spec/02-session.md), section 3. It answers the open questions 22, 33, 34 and 37. What is left of 37, a snapshot of a machine with its memory, is question 41 now.
 
 ## Context

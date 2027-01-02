@@ -4,7 +4,7 @@
 
 The words must, must not, should and may carry the meanings of RFC 2119 and RFC 8174. [03-node-interface.cddl](03-node-interface.cddl) defines the payloads. What a property, an action and an event are, and what a descriptor says about them, is in [chapter 4](04-descriptor.md).
 
-Here *the node* is the one that has the capabilities, an Extension, and *the Head* is the one that uses them. Everything in this chapter travels under a session, as requests and answers of CoAP ([chapter 2](02-session.md)). Whoever has no session with a node cannot ask it anything.
+Here *the node* is the one that has the capabilities, an Extension, and *the Head* is the one that uses them. Everything in this chapter travels under a session, as requests and answers of CoAP ([chapter 2](02-session.md)). Whoever has no session with a node cannot ask it anything, apart from the three questions at its cable ([chapter 5](05-joining.md)).
 
 ## 1. Resources
 

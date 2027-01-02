@@ -86,6 +86,10 @@ When the demo worked, the owner was asked which version numbers Nona should have
 
 Phase 0 was done, and the owner was asked about the first real device, the StickS3. The answers are in [ADR-0050](decisions/0050-the-first-real-node.md): the stick is there for trials, and a real key comes last. To join, it signs a number that the Head has never used before. A reset by hand is enough when a device changes its owner. The compiler for the chip may be used in CI. The trials run in the home network, and a second computer plays the attacker in the exit demo. Motion sensor and infrared follow after that. And version 1 of the protocol promises as little as possible.
 
+## Added on 2 January 2027
+
+Before the chapter on joining was published, the owner was asked whether the password of the Wi-Fi should be hidden on the USB cable when the stick joins, and chose "Hide both now": the password, and the first key that the stick shares with its Head ([ADR-0051](decisions/0051-how-a-node-joins.md)). The other two answers were to hide them later, or to give the sticks a Wi-Fi of their own.
+
 ## The first milestone
 
 One simulated Extension node and one Head on a development machine. The command-line tool creates a household's root key, admits the node, reads one property and invokes one action through the policy gate, over an authenticated and encrypted session. The Rust and C sides pass the same test vectors. Details: Phase 0 of the [roadmap](roadmap.md).

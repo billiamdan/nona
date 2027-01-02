@@ -4,6 +4,8 @@
 
 > **Note, 27 December 2026.** [ADR-0049](0049-nothing-rests-on-an-elliptic-curve-alone.md) proposes that a Head gets its second key for records when the root does, and that the credential gets a place for a second key of a node.
 
+> **Note, 2 January 2027.** A node now shows that it has the private key of its name when it joins over the cable ([ADR-0051](0051-how-a-node-joins.md)), which answers open question 55. And one that has joined takes no other Head at the cable before it was reset, which answers question 59 for Phase 1. So what point 15 says about the cable holds only after a reset.
+
 [ADR-0017](0017-credentials-and-revocation.md) chose signed CBOR claims for credentials, and [ADR-0028](0028-two-signatures-on-long-lived-records.md) decided that long-lived records can carry two signatures. This record says how. The rules themselves are in [chapter 1 of the specification](../../spec/01-credentials.md). It amends ADR-0017 in points 1 and 4 below, in the number of the algorithm, and in what ends the power of a withdrawn Head. It also needs another rule for the takeover than [ADR-0005](0005-home-head-and-leases.md) has ([open question 54](../open-questions.md#to-find-out)). And it takes back one of the two ways of [ADR-0027](0027-post-quantum-sessions.md) by which a node gets to a second Head, the introduction by its home Head. The owner decided that (point 15).
 
 ## Context

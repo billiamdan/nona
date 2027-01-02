@@ -1,0 +1,124 @@
+; SPDX-License-Identifier: CC-BY-4.0
+;
+; Chapter 5: joining over the cable (RFC 8610). Everything here is in the strict form of chapter 0,
+; and nothing may stand anywhere that is not listed here. What CDDL cannot say is in 05-joining.md.
+; `key`, `id`, `root`, `credential` and `signed-record` are those of 01-credentials.cddl, and
+; `version` and `descriptor` those of 04-descriptor.cddl.
+
+; What the computer asks, and what the node answers. Each of them is the message in one line.
+ask = who / prove / sealed-admission
+reply = here / proof / stored / refusal
+
+; Section 3.1. This question and the first two entries of its answer are the same in every version.
+who = [0]
+
+here = [
+  0,
+  version,
+  stage: 0..5,
+  keys: [own-key],                        ; room for more: this version has one
+  needs,
+] / [
+  0,
+  version,
+  stage: 6,                               ; damaged. It may not find its key any more
+  keys: [? own-key],
+  needs,
+]
+
+own-key = bstr .cbor key
+
+needs = 0 / 1                             ; no settings for its network, or those of a Wi-Fi network
+
+; Section 3.2.
+prove = [
+  1,
+  head: id,                               ; the Head that asks
+  number: bstr .size 32,                  ; random, and another one each time
+]
+
+proof = [
+  1,
+  descriptor: bstr .cbor descriptor,
+  proofs: [bstr .cbor joining],           ; one for each key, in their order
+]
+
+joining = signed-record<"application/x.nona.joining", joining-content>
+
+joining-content = {
+  1: bstr .size 32,                       ; the number
+  2: id,                                  ; the node
+  3: bstr .size 32,                       ; the hash of its descriptor (chapter 4, section 5)
+  4: id,                                  ; the Head
+  5: public-key,                          ; the fresh key of the node, another one each time
+}
+
+public-key = bstr .size 32                ; an x-coordinate on the curve P-256
+
+; Sections 3.3 and 3.4. What is sealed is COSE_Encrypt (RFC 9052, section 5.1) without the CBOR tag
+; 96, in the form that appendix C.3.1 there shows. So the ciphertext of the recipient is empty, where
+; the text of section 5.1 has null. With anything else in any place, also in the two protected
+; headers, the refusal is "malformed".
+sealed-admission = [
+  2,
+  [
+    protected: bstr .cbor ({ 1: 10 }),    ; alg: AES-CCM-16-64-128
+    unprotected: { 5: bstr .size 13 },    ; IV: a random nonce
+    ciphertext: bstr .size (8..4096),     ; `admission`, encrypted, and the 8 bytes of its tag
+    recipients: [recipient],              ; the node, and nobody else
+  ],
+]
+
+recipient = [
+  protected: bstr .cbor ({ 1: -25 }),     ; alg: ECDH-ES + HKDF-256
+  unprotected: { -1: one-time-key },      ; ephemeral key
+  ciphertext: h'',
+]
+
+one-time-key = {                          ; a COSE_Key
+  1: 2,                                   ; kty: a point with two coordinates
+  -1: 1,                                  ; crv: P-256
+  -2: public-key,                         ; x
+  -3: false,                              ; y: both points with this x give the same secret
+}
+
+; Neither of these two is ever sent. From the first one the key for the ciphertext is derived
+; (COSE_KDF_Context: RFC 9053, section 5.2). The second one is authenticated together with it
+; (Enc_structure: RFC 9052, section 5.3).
+kdf-context = [
+  algorithm: 10,
+  party-u: [null, null, null],
+  party-v: [null, null, null],
+  public: [128, h'a1013818'],             ; the bits of the key, and the header of the recipient
+]
+
+enc-structure = [
+  context: "Encrypt",
+  protected: h'a1010a',
+  external: bstr .size 32,                ; the SHA-256 digest of the payload that the node signed
+]
+
+; This is what gets sealed. It never crosses the cable in any other way.
+admission = [
+  root: bstr .cbor root,
+  head: bstr .cbor credential,            ; that of the Head
+  credential: bstr .cbor credential,      ; that of the node
+  first-key: [
+    profile: 0,                           ; nona-0
+    name: bstr .size 2,
+    key: bstr .size 32,
+  ],
+  address: bstr .size 6 / bstr .size 18,  ; IPv4 or IPv6, and the UDP port, its higher byte first
+  network: null / wifi,
+]
+
+wifi = [
+  1,
+  name: bstr .size (1..32),
+  password: bstr .size (0..64),
+]
+
+stored = [2]
+
+; Section 3.5. The reason is a number from the table in chapter 0, section 2.2.
+refusal = [1 / 2, reason: 1..65535]

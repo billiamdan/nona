@@ -2,6 +2,8 @@
 
 **Status:** Accepted (the set of links) · Proposed (the contract and the order) · **Date:** 2026-12-12 · **Decided by:** the owner, in the design questions; contract and order proposed by the assistant
 
+> **Note, 2 January 2027.** Over the USB cable a node joins with lines of text and not by this contract ([ADR-0051](0051-how-a-node-joins.md)). USB serial as a link of its own comes in Phase 3.
+
 ## Context
 
 Extensions are not tied to one hardware architecture, so the protocol cannot be shaped by one radio. The owner was asked which links belong in the first milestones and chose all four classes: Wi-Fi and IP; ESP-NOW or Bluetooth LE; LoRa and other sub-GHz radio; wired serial, RS-485 and CAN.

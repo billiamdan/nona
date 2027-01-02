@@ -4,6 +4,8 @@
 
 > **Note, 29 December 2026.** In the first trials of Phase 1 the M5Stack StickS3 may join in this way as well, but only with keys for one day ([ADR-0050](0050-the-first-real-node.md)).
 
+> **Note, 2 January 2027.** The real ceremony has its chapter now ([ADR-0051](0051-how-a-node-joins.md)), which answers open questions 55 and 59. The way through the pipe goes when both programs follow that chapter, in step 8 of [Phase 1](../roadmap.md#phase-1-the-first-real-node).
+
 The exit demo of Phase 0 needs a node that belongs to a realm. [ADR-0021](0021-onboarding.md) describes the ceremony by which real nodes join, over the USB cable. It has no chapter in the specification yet.
 
 ## Context

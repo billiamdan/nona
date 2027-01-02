@@ -11,6 +11,7 @@ Nona did not write these. Each file is a selection, brought into a form with one
 | [wycheproof-ecdh-secp256r1.txt](wycheproof-ecdh-secp256r1.txt) | [Wycheproof](https://github.com/C2SP/wycheproof), file `testvectors_v1/ecdh_secp256r1_ecpoint_test.json` | 317 of the 355 cases for the key exchange on P-256: those that differ in what Nona sends | Apache-2.0 ([LICENSE-APACHE](../../../../LICENSE-APACHE)) |
 | [wycheproof-ecdsa-secp256r1.txt](wycheproof-ecdsa-secp256r1.txt) | [Wycheproof](https://github.com/C2SP/wycheproof), file `testvectors_v1/ecdsa_secp256r1_sha256_p1363_test.json` | All 262 cases for signatures on P-256 with SHA-256 | Apache-2.0 ([LICENSE-APACHE](../../../../LICENSE-APACHE)) |
 | [cose-wg-es256.txt](cose-wg-es256.txt) | [Examples of the COSE working group](https://github.com/cose-wg/Examples) | 11 right signatures with ES256 on P-256, each with what it covers. They are from the folders `RFC8152`, `ecdsa-examples`, `sign-tests` and `sign1-tests`, which have more | In the public domain ([The Unlicense](https://unlicense.org)) |
+| [cose-wg-ecdh-es.txt](cose-wg-ecdh-es.txt) | The same, folder `ecdh-direct-examples` | The three keys that are derived there with ECDH-ES and HKDF with SHA-256 on P-256 | The same |
 
 Shorter examples stand in the modules of [cases](../cases/), each with the document that it is from: those of RFC 5869, 6979, 7252, 7641, 7959, 8392, 8613 and 9529, of draft-ietf-lake-edhoc-psk-11, and those of NIST for SHA-256 (FIPS 180-4).
 

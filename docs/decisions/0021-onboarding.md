@@ -8,6 +8,8 @@
 
 > **Note, 29 December 2026.** The owner has decided two things about this ceremony ([ADR-0050](0050-the-first-real-node.md)). In step 2 the node also signs a number that the Head has never used before, and so shows that it has the private key. And a reset by hand is enough when a node changes its owner, which answers open question 2. The first shared key and the link settings cross the cable readable in Phase 1. So the messages are not the same for a radio, and chapter 5 of the specification will say what holds for the cable only.
 
+> **Note, 2 January 2027.** [Chapter 5 of the specification](../../spec/05-joining.md) is written, and [ADR-0051](0051-how-a-node-joins.md) has the reasons. The messages are for the cable only. What the node gets is sealed, so the first shared key and the password do not cross the cable readable, as the note before this one says. The first lease and the first rule table come with their chapters, in Phase 2. A reset also clears the memory.
+
 ## Context
 
 A blank node has to receive a credential, the settings of its link and its first rules, from an owner who is sure it is the right device. Existing ceremonies each deliver part of this. Matter starts from a printed passcode, runs a password-authenticated exchange, attests the device and issues its certificate. HomeKit does the same from an eight-digit code. ESP-IDF's provisioning offers such an exchange over Bluetooth or a temporary access point, for network settings. None hands a headless microcontroller a perimeter credential, its network settings and its first rules in one authenticated flow over whichever link is at hand.

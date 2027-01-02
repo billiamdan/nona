@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Unlicense
+#
+# Examples of the COSE working group for ECDH-ES with HKDF and SHA-256 on the curve P-256.
+# From https://github.com/cose-wg/Examples, as of commit 53c9d634333bb4f529d78f5980fffa2667ee2c12.
+# The authors have dedicated them to the public domain.
+#
+# Changed on 2 January 2027: one example in a line, all hexadecimal digits in lower case, of the keys
+# only what is needed here. Each of the three is for another method, so what is derived is a key for
+# AES-GCM with 128 and with 256 bits, and one for HMAC with SHA-512. The messages are left out.
+#
+#   FILE PRIVATE_KEY EPHEMERAL_X CONTEXT SECRET KEY
+#
+ecdh-direct-examples/p256-hkdf-256-01 aff907c99f9ad3aae6c4cdf21122bce2bd68b5283e6907154ad911840fa208cf 98f50a4ff6c05861c8860d13a638ea56c3f5ad7590bbfbf054e1c7b4d91d6280 840183f6f6f683f6f6f682188044a1013818 4b31712e096e5f20b4ecf9790fd8cc7c8b7e2c8ad90bda81cb224f62c0e7b9a6 56074d506729ca40c4b4fe50c6439893
+ecdh-direct-examples/p256-hkdf-256-02 aff907c99f9ad3aae6c4cdf21122bce2bd68b5283e6907154ad911840fa208cf 98f50a4ff6c05861c8860d13a638ea56c3f5ad7590bbfbf054e1c7b4d91d6280 840383f6f6f683f6f6f68219010044a1013818 4b31712e096e5f20b4ecf9790fd8cc7c8b7e2c8ad90bda81cb224f62c0e7b9a6 29caa7326b683a73c98777707866d8838a3adc3e3f46c180c54c5aaf01f1cc0c
+ecdh-direct-examples/p256-hkdf-256-03 aff907c99f9ad3aae6c4cdf21122bce2bd68b5283e6907154ad911840fa208cf 98f50a4ff6c05861c8860d13a638ea56c3f5ad7590bbfbf054e1c7b4d91d6280 840783f6f6f683f6f6f68219020044a1013818 4b31712e096e5f20b4ecf9790fd8cc7c8b7e2c8ad90bda81cb224f62c0e7b9a6 69220077533e89bda8da04814accb4703e8c9b009033c8f6a7e65dbb3bca621b2cf279c6842998cb2b4d2bbad2e6652824f424d7b7004cc2d6a7384086cf5ff8
