@@ -2694,10 +2694,11 @@ fn after_a_restart_nobody_waits_long() {
 }
 
 /// The computer of the Head has lost its address for a while, or its Wi-Fi was off. Both programs go on,
-/// and nothing gets through. The guide says that whatever somebody asks for works again at once when it
-/// is back, however long that was. The two still have their session, unless the node has just begun to
-/// make another one. What the node reports by itself can take much longer, and this does not look at
-/// that.
+/// and nothing gets through. When it is back, whatever somebody asks for works again within ten seconds,
+/// and mostly at once, however long that was. The two still have their session, unless the node has just
+/// begun to make another one. What the node reports by itself can take much longer, and this does not
+/// look at that. In a real network the computer also has to find the other one again, and there is
+/// nothing like that here.
 #[test]
 #[ignore = "needs the C core in build/firmware-core"]
 fn after_an_outage_everything_goes_on() {

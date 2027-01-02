@@ -33,11 +33,12 @@ const HOW_TO_FIND: &str = if cfg!(target_os = "macos") {
 };
 
 /// On macOS each app needs a permission for the local network, and without it a datagram still gets
-/// in, but no answer gets out. The system says the same about a node that is off.
-const PERMISSION: &str = "Either nobody is there now, or macOS does not let this program into the \
-                          local network. If nona nodes shows that no node can be reached, open System \
-                          Settings > Privacy & Security > Local Network, and switch on the app in \
-                          which nonad runs";
+/// in, but no answer gets out. The system says the same about a node that is off. After it has looked
+/// for one in vain, it says "Host is down" for twenty seconds.
+const PERMISSION: &str = "Either nobody is there now, or the network has only just come back, or macOS \
+                          does not let this program into it. Wait a minute, and ask your nodes \
+                          something. If none of them answers, open System Settings > Privacy & \
+                          Security > Local Network, and switch on the app in which nonad runs";
 const ONLY_HERE: &str = "nonad listens at 127.0.0.1, where it reaches only programs on this \
                          computer. Start it with --address if a node is on another one";
 
