@@ -17,6 +17,8 @@
 > **Note, 29 December 2026.** What version 1 of the protocol promises is decided: the number of a version never stands for two different things, and a Head speaks only the newest version ([ADR-0050](0050-the-first-real-node.md)). The same record allows the compiler for the chip in CI.
 >
 > **Note, 29 December 2026.** A seventh check joined the others, with a CI job of its own: `python3 firmware/limits.py` holds Nona's own C code for the ESP32-S3 against limits for flash, memory and stack ([quality bar](../quality-bar.md#the-limits-for-the-chip)). Of ESP-IDF it needs only the compiler.
+>
+> **Note, 2 January 2027.** The folder `attacker` joined the layout. It holds a single file in Python, which plays an attacker in the network between a Head and its nodes ([ADR-0056](0056-a-head-listens-at-one-stated-address.md)). No node runs it. The fifth check plays it against the real programs, so that check needs Python 3.9 or later now, as the sixth one does.
 
 ## Context
 

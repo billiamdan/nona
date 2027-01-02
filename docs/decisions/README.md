@@ -6,7 +6,7 @@ One short record per decision. Why this practice exists: [ADR-0001](0001-record-
 - **Proposed** records are recommendations that follow from those decisions and from the research. Work proceeds on them, and they await the owner's review.
 - Many records are both: the owner decided the principle and the mechanics are proposed. The status column says which part is which.
 
-Numbering restarted at 0001 on 12 December 2026. The records 0000 to 0023 of the earlier single-apartment design were removed; [ADR-0002](0002-restart-as-a-perimeter-project.md) says what became of each.
+Numbering restarted at 0001 on 12 December 2026. The records 0000 to 0023 of the earlier single-apartment design were removed; [ADR-0002](0002-restart-as-a-perimeter-project.md) says what became of each. A number is given when work on it begins, so others can be missing for a while.
 
 ## The owner's decisions
 
@@ -67,6 +67,7 @@ Numbering restarted at 0001 on 12 December 2026. The records 0000 to 0023 of the
 | [0042](0042-errors-and-the-version.md) | An error is a number, and a node states its version in its descriptor | Proposed |
 | [0043](0043-limits-of-the-session-profiles.md) | The IETF route holds, and both session profiles get limits from measurements, in place of the provisional ones in 0027 | Proposed |
 | [0048](0048-how-nonad-works.md) | One thread of `nonad` decides, one gate looks at what somebody wants, and nothing is repeated without a proof | Proposed |
+| [0056](0056-a-head-listens-at-one-stated-address.md) | A Head listens at the one address that its owner has stated, and a program plays the attacker there | Proposed |
 
 ## Adding a record
 

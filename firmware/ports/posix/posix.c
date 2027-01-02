@@ -53,31 +53,108 @@ uint16_t nona_posix_port_of(const nona_address *address)
     return ntohs(to_socket_address(address).sin_port);
 }
 
-int nona_posix_open(uint16_t *port)
+bool nona_posix_is_local(const nona_address *address)
 {
+    return address->bytes[0] == IN_LOOPBACKNET;
+}
+
+/* Whether this can be the address of a single computer. The broadcast address of a network looks like
+ * any other, so this does not notice that one. */
+static bool is_of_one(const struct sockaddr_in *ip)
+{
+    const in_addr_t address = ntohl(ip->sin_addr.s_addr);
+    return address != INADDR_ANY && address != INADDR_BROADCAST && !IN_MULTICAST(address);
+}
+
+bool nona_posix_read_address(const char *text, nona_address *address)
+{
+    char number[INET_ADDRSTRLEN];
+    struct sockaddr_in ip = {0};
+    const size_t size = strcspn(text, ":");
+    if (size >= sizeof number) {
+        return false;
+    }
+    memcpy(number, text, size);
+    number[size] = '\0';
+    if (text[size] == ':') {
+        const char *digits = text + size + 1;
+        char *end;
+        const unsigned long port = strtoul(digits, &end, 10);
+        if (*digits < '0' || *digits > '9' || *end != '\0' || port == 0 || port > UINT16_MAX) {
+            return false;
+        }
+        ip.sin_port = htons((uint16_t)port);
+    }
+    if (inet_pton(AF_INET, number, &ip.sin_addr) != 1 || !is_of_one(&ip)) {
+        return false;
+    }
+    *address = from_socket_address(&ip);
+    return true;
+}
+
+void nona_posix_write_address(const nona_address *address, char text[NONA_POSIX_ADDRESS_SIZE])
+{
+    const uint8_t *ip = address->bytes;
+    snprintf(text, NONA_POSIX_ADDRESS_SIZE, "%u.%u.%u.%u:%u", ip[0], ip[1], ip[2], ip[3],
+             nona_posix_port_of(address));
+}
+
+static bool listen_at(int socket, struct sockaddr_in *ip)
+{
+    socklen_t size = sizeof *ip;
+    return bind(socket, (const struct sockaddr *)ip, sizeof *ip) == 0 &&
+           getsockname(socket, (struct sockaddr *)ip, &size) == 0;
+}
+
+/* At the broadcast address of a network a program can listen. But it can send nothing from there,
+ * not even to there. */
+static bool can_send_from(struct sockaddr_in ip)
+{
+    const int probe = socket(AF_INET, SOCK_DGRAM, 0);
+    ip.sin_port = 0;
+    const bool is_sent = probe >= 0 && listen_at(probe, &ip) &&
+                         sendto(probe, "", 0, 0, (const struct sockaddr *)&ip, sizeof ip) == 0;
+    const int why = errno;
+    if (probe >= 0) {
+        close(probe);
+    }
+    errno = why;
+    return is_sent;
+}
+
+int nona_posix_open(nona_address *address)
+{
+    struct sockaddr_in ip = to_socket_address(address);
+    if (!is_of_one(&ip)) {
+        errno = EADDRNOTAVAIL;
+        return -1;
+    }
     const int new_socket = socket(AF_INET, SOCK_DGRAM, 0);
-    const nona_address address = nona_posix_local_address(*port);
-    struct sockaddr_in ip = to_socket_address(&address);
-    socklen_t size = sizeof ip;
-    if (new_socket < 0 || bind(new_socket, (const struct sockaddr *)&ip, sizeof ip) != 0 ||
-        getsockname(new_socket, (struct sockaddr *)&ip, &size) != 0) {
+    if (new_socket < 0 || !listen_at(new_socket, &ip) || !can_send_from(ip)) {
+        const int why = errno;
         if (new_socket >= 0) {
             close(new_socket);
         }
+        errno = why;
         return -1;
     }
-    *port = ntohs(ip.sin_port);
+    *address = from_socket_address(&ip);
     return new_socket;
 }
 
 bool nona_posix_send(int socket, const nona_address *to, nona_bytes datagram)
 {
     if (to->size != ADDRESS_SIZE) {
+        errno = EINVAL;
         return false;
     }
     const struct sockaddr_in ip = to_socket_address(to);
-    return sendto(socket, datagram.data, datagram.size, 0, (const struct sockaddr *)&ip,
-                  sizeof ip) == (ssize_t)datagram.size;
+    if (!is_of_one(&ip)) {
+        errno = EACCES; /* as the system says for a broadcast address */
+        return false;
+    }
+    return sendto(socket, datagram.data, datagram.size, MSG_DONTWAIT,
+                  (const struct sockaddr *)&ip, sizeof ip) == (ssize_t)datagram.size;
 }
 
 bool nona_posix_receive(int socket, nona_buffer buffer, nona_address *from, nona_bytes *datagram)
@@ -85,12 +162,16 @@ bool nona_posix_receive(int socket, nona_buffer buffer, nona_address *from, nona
     struct sockaddr_in ip;
     socklen_t size = sizeof ip;
     ssize_t received;
+    bool counts;
+    int most = 32; /* or somebody could hold the node up with datagrams that do not count */
     do {
         received = recvfrom(socket, buffer.data, buffer.size, MSG_DONTWAIT,
                             (struct sockaddr *)&ip, &size);
         /* The system also reports here that an earlier datagram has found nobody. */
-    } while (received < 0 && (errno == ECONNREFUSED || errno == EINTR));
-    if (received < 0 || size != sizeof ip) {
+        counts = received < 0 ? errno != ECONNREFUSED && errno != EINTR
+                              : is_of_one(&ip) && ip.sin_port != 0;
+    } while (!counts && --most > 0);
+    if (!counts || received < 0 || size != sizeof ip) {
         return false;
     }
     *from = from_socket_address(&ip);

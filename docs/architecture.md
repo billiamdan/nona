@@ -244,7 +244,7 @@ One owner's sites share a root, so their Heads replicate one log and can take ov
 
 Everything that holds a key or makes a decision is inside `nonad`. Models, speech services, bridges and the web interface's static files are replaceable processes around it, and they reach nodes only through the gate. A Head is defined by this core, not by its model, so a second Head can be a small board that runs the core alone.
 
-So far there are the sessions over UDP, a first gate that is a function in the code, a registry and a log on one Head, and the command line. The owner's tool `nona` reaches `nonad` over a file that only the owner can open ([ADR-0045](decisions/0045-how-nona-talks-to-nonad.md)). [ADR-0048](decisions/0048-how-nonad-works.md) says how `nonad` works.
+So far there are the sessions over UDP, a first gate that is a function in the code, a registry and a log on one Head, and the command line. `nonad` listens at the one address that its owner has stated, and otherwise only on its own computer ([ADR-0056](decisions/0056-a-head-listens-at-one-stated-address.md), *proposed*). The owner's tool `nona` reaches `nonad` over a file that only the owner can open ([ADR-0045](decisions/0045-how-nona-talks-to-nonad.md)). [ADR-0048](decisions/0048-how-nonad-works.md) says how `nonad` works.
 
 ## 18. Inside an Extension
 
@@ -300,6 +300,7 @@ The same core, built for a development machine with the POSIX port, is the simul
 | The carrier between two sites | Each site by itself | Requests across sites, grants in use, log replication until the carrier returns |
 | A node's home Head | The node's rule table, fail-safe rules included. After the lease runs out, another Head of the realm takes over if frames can reach the node | Remote control of that node until takeover |
 | A Head is started again | The rule tables. Every node makes a new session, most of them within 20 seconds. One that has just made another before needs up to a minute and a half | Remote control until then |
+| The computer of a Head is without its address for a while, or gets another one | The rule tables | Remote control until the same address is back. If it is another one, the owner starts the Head again with that, and every node makes a new session. One that has got another address as well does not find its Head any more. So far only the simulated node can be told where that is, with `--head` ([open question 80](open-questions.md#to-find-out)) |
 | A Head is brought back from a backup | The nodes that have made no handshake since the backup | The others have a newer shared key than the Head. Until step 8 of the [session layer](roadmap.md#building-the-session-layer) each of them has to be connected with the cable once. The Head has also forgotten what was withdrawn since then |
 | Every Head at a site | The rule tables of that site's nodes | Everything else at that site |
 | The AI services | Manual control, schedules, rules, the app | Requests in plain language that code cannot match |

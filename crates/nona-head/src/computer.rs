@@ -6,8 +6,8 @@
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
-use std::net::{SocketAddr, UdpSocket};
-use std::sync::mpsc::SyncSender;
+use std::net::SocketAddr;
+use std::sync::mpsc::{SyncSender, sync_channel};
 use std::time::SystemTime;
 
 use nona_head::Surroundings;
@@ -15,6 +15,8 @@ use nona_local::Secret;
 use nona_local::files::{Folder, Trouble};
 use nona_local::random::Random;
 use nona_local::talk::Reply;
+
+use crate::network::Network;
 
 /// The file with the log, and the one before it.
 const LOG: &str = "log";
@@ -24,11 +26,13 @@ const OLD_LOG: &str = "log.old";
 const LONGEST_LOG: u64 = 10 << 20;
 /// Nobody gets to see more of a file at once than so many bytes at its end.
 const MOST_SHOWN: u64 = 1 << 20;
+/// So many lines can wait for the terminal. If there are more, the next ones are only in the log.
+const MOST_COMPLAINTS: usize = 50;
 
 pub(crate) struct Computer {
     files: Folder,
     random: Random,
-    udp: UdpSocket,
+    network: Network,
     log: File,
     /// How long it is, and how long it may be.
     log_size: u64,
@@ -36,11 +40,13 @@ pub(crate) struct Computer {
     most_shown: u64,
     /// It has said in the terminal that something cannot be stored.
     has_complained: bool,
+    /// The way to the terminal, as soon as the Head runs.
+    terminal: Option<SyncSender<String>>,
     clients: HashMap<u64, SyncSender<Reply>>,
 }
 
 impl Computer {
-    pub fn new(files: Folder, udp: UdpSocket) -> Result<Self, String> {
+    pub fn new(files: Folder, network: Network) -> Result<Self, String> {
         let log = files
             .append(LOG)
             .map_err(|error| format!("the log: {error}"))?;
@@ -50,10 +56,11 @@ impl Computer {
             longest_log: LONGEST_LOG,
             most_shown: MOST_SHOWN,
             has_complained: false,
+            terminal: None,
             log,
             random: random.map_err(|error| format!("the random numbers: {error}"))?,
             files,
-            udp,
+            network,
             clients: HashMap::new(),
         })
     }
@@ -66,6 +73,35 @@ impl Computer {
     /// Nobody waits there any more.
     pub fn leaves(&mut self, client: u64) {
         self.clients.remove(&client);
+    }
+
+    /// From now on the Head runs. Somebody can stop the terminal, and then a program that writes there
+    /// stands still. So a thread of its own does that now, and not the Head. Until here nobody would
+    /// wait for that thread, and the reason for a failed start could get lost.
+    pub fn runs(&mut self) {
+        let (sender, lines) = sync_channel::<String>(MOST_COMPLAINTS);
+        std::thread::spawn(move || lines.iter().for_each(|line| complain(&line)));
+        self.terminal = Some(sender);
+    }
+
+    fn says_in_terminal(&self, line: String) {
+        match &self.terminal {
+            Some(terminal) => _ = terminal.try_send(line),
+            None => complain(&line),
+        }
+    }
+
+    /// Looks now and then whether it can still be reached.
+    pub fn looks_after_network(&mut self) {
+        let line = self.network.looks_now_and_then(nona_clock::now());
+        self.says_about_network(line);
+    }
+
+    fn says_about_network(&mut self, line: Option<String>) {
+        if let Some(line) = line {
+            self.log(&line);
+            self.says_in_terminal(line);
+        }
     }
 }
 
@@ -98,8 +134,8 @@ impl Surroundings for Computer {
     }
 
     fn send(&mut self, to: SocketAddr, datagram: &[u8]) {
-        // If nobody is there, the system may say so. That proves nothing, and it goes out again.
-        _ = self.udp.send_to(datagram, to);
+        let line = self.network.send(nona_clock::now(), to, datagram);
+        self.says_about_network(line);
     }
 
     fn tell(&mut self, client: u64, reply: Reply) -> bool {
@@ -167,9 +203,9 @@ impl Computer {
             Err(trouble @ Trouble::NothingChanged(_)) => {
                 let line = format!("{file}: {trouble}");
                 self.log(&line);
-                // Once in the terminal, too. More could block the Head if nobody reads there.
+                // Once in the terminal, too. There can be one for every write.
                 if !std::mem::replace(&mut self.has_complained, true) {
-                    complain(&line);
+                    self.says_in_terminal(line);
                 }
                 false
             }
@@ -224,20 +260,20 @@ fn time_of_day(seconds: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::net::{Ipv4Addr, UdpSocket};
+    use std::net::{Ipv4Addr, SocketAddrV4};
 
     use nona_head::Surroundings as _;
     use nona_local::files::Folder;
 
-    use super::{Computer, LOG, OLD_LOG, time_of_day};
+    use super::{Computer, LOG, Network, OLD_LOG, time_of_day};
 
     #[test]
     fn the_log_does_not_grow_without_end() {
         let name = format!("nona-log-{}", std::process::id());
         let path = std::env::temp_dir().join(name);
         let open = || {
-            let udp = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-            let mut it = Computer::new(Folder::open(&path, &[]).unwrap(), udp).unwrap();
+            let network = Network::open(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)).unwrap();
+            let mut it = Computer::new(Folder::open(&path, &[]).unwrap(), network).unwrap();
             it.longest_log = 1000;
             it
         };
@@ -281,6 +317,39 @@ mod tests {
         std::fs::remove_dir(path.join(OLD_LOG)).unwrap();
         computer.log("the first one");
         assert!(size(LOG) < 100 && size(OLD_LOG) < 1100);
+        std::fs::remove_dir_all(&path).unwrap();
+    }
+
+    /// If nothing can go out, people have to find a line about it, or nobody would see why no node
+    /// answers.
+    #[test]
+    fn a_failure_of_the_network_gets_into_the_log_and_the_terminal() {
+        let name = format!("nona-network-{}", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        let here = SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0);
+        let network = Network::open(here).unwrap();
+        let own = network.address().into();
+        let mut computer = Computer::new(Folder::open(&path, &[]).unwrap(), network).unwrap();
+        let (terminal, shown) = std::sync::mpsc::sync_channel(10);
+        computer.terminal = Some(terminal);
+        computer.send(own, b"it works");
+        computer.looks_after_network();
+        assert!(computer.last_lines(10).is_empty());
+        computer.send(own, &[0; 70_000]);
+        computer.network.loses_its_address();
+        computer.looks_after_network();
+        let lines = computer.last_lines(10);
+        assert_eq!(lines.len(), 2);
+        assert!(lines[0].contains("cannot send to 127.0.0.1:"), "{lines:?}");
+        assert!(
+            lines[1].contains("any more, so no node reaches"),
+            "{lines:?}"
+        );
+        // The same lines, and only the time is missing.
+        for line in lines {
+            let shown = shown.try_recv().expect("it is in the terminal as well");
+            assert!(line.ends_with(&shown), "{line}: {shown}");
+        }
         std::fs::remove_dir_all(&path).unwrap();
     }
 

@@ -14,6 +14,10 @@ research_notes/**/*.bin
 # What Python keeps beside its programs
 __pycache__/
 
+# What was recorded in a network shows who talks there, and when
+*.pcap
+*.pcapng
+
 # Keys and credentials never belong in the repository
 *.key
 *.pem

@@ -37,13 +37,14 @@ Software for assembling a secure, lean and extendable smart environment. A few *
 | [spec/](spec/README.md) | The protocol specification and its test vectors: the contract between the implementations. With them are the [programs](spec/vectors/programs/README.md) that make the vectors |
 | [crates/](crates/) | The Rust workspace: `nona-cbor` (the encoding), `nona-coap` (messages), `nona-crypto` (the borrowed cryptography), `nona-oscore` (the protection of messages), `nona-peer` (the conversation with another node), `nona-edhoc` and `nona-handshake` (how two nodes come to a key), `nona-credential` (signed records and what a node is), `nona-capability` (what a node offers, and how a Head asks for it), `nona-proto` (wire types), `nona-head` (the daemon `nonad`), `nona-cli` (the tool `nona`), and what those two need of the computer: `nona-local` and `nona-clock` |
 | [firmware/](firmware/README.md) | The C firmware: portable `core`, the program around it in `extension`, platform `ports`, `boards`, and `measure`, a program that measures the core on a chip |
+| [attacker/](attacker/attacker.py) | A program that plays an attacker in the network between a Head and its nodes: it records, searches, and sends everything again. No part of what a node runs |
 | [fuzz/](fuzz/run.py) | A fuzzer that gives the same input to both sides. No part of what a node runs |
 | [docs/](docs/) | Brief, architecture, threat model, roadmap, decision records, open questions |
 | [reports/](reports/), [research_notes/](research_notes/README.md) | The research behind the decisions |
 
 ## Build and test
 
-You need the Rust toolchain named in `rust-toolchain.toml`, a C compiler and CMake, and Python 3.9 or later for the first line. The ciphers are borrowed: Cargo fetches those of the Rust side from RustCrypto, and CMake fetches those of the C side from Mbed TLS, in the versions pinned here ([ADR-0030](docs/decisions/0030-symmetric-cryptography.md), [ADR-0035](docs/decisions/0035-public-key-cryptography.md), [ADR-0038](docs/decisions/0038-signatures-on-the-head.md)). So the first build needs the internet.
+You need the Rust toolchain named in `rust-toolchain.toml`, a C compiler and CMake, and Python 3.9 or later for the first line and the last one. The ciphers are borrowed: Cargo fetches those of the Rust side from RustCrypto, and CMake fetches those of the C side from Mbed TLS, in the versions pinned here ([ADR-0030](docs/decisions/0030-symmetric-cryptography.md), [ADR-0035](docs/decisions/0035-public-key-cryptography.md), [ADR-0038](docs/decisions/0038-signatures-on-the-head.md)). So the first build needs the internet.
 
 ```bash
 python3 spec/vectors/programs/make.py --check
@@ -54,7 +55,7 @@ cmake -S firmware/core -B build/firmware-core && cmake --build build/firmware-co
 cargo test --workspace -- --ignored
 ```
 
-The first line makes the test vectors once more and compares them with the files ([ADR-0039](docs/decisions/0039-the-programs-behind-the-test-vectors.md)). The last line gives the same messages to the Rust side and to the C side and compares what they say. Then a node and a Head, each from one of the two sides, talk to each other over UDP, from a shared key to a followed value. And it plays [the demo](docs/demo.md) with the real programs. It needs the C core, which the line before it builds.
+The first line makes the test vectors once more and compares them with the files ([ADR-0039](docs/decisions/0039-the-programs-behind-the-test-vectors.md)). The last line gives the same messages to the Rust side and to the C side and compares what they say. Then a node and a Head, each from one of the two sides, talk to each other over UDP, from a shared key to a followed value. And it plays [the demo](docs/demo.md) with the real programs, and an attacker who sends all of it again. It needs the C core, which the line before it builds.
 
 CI also compiles the C code for the ESP32-S3 and compares it with limits for flash, memory and stack. That takes the compiler of the chip, and [firmware/README.md](firmware/README.md#limits-for-the-chip) says how.
 
