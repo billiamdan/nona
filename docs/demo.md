@@ -178,7 +178,7 @@ Leave the node running, press Ctrl-C in terminal 1, and start the Head there. Pu
 nonad --address 192.0.2.7
 ```
 
-Now it listens at this address and at no other one. It calls the node from there, and after a minute and a half at most the two work together again. The node is still on your computer, so nothing goes through the air. Nobody has tried it with two computers yet.
+Now it listens at this address and at no other one. It calls the node from there, and after a minute and a half at most the two work together again. The node is still on your computer, so nothing goes through the air. It works with the node on a second Mac as well. Somebody tried that on 2 January 2027, and [ADR-0056](decisions/0056-a-head-listens-at-one-stated-address.md) says what came out.
 
 If you also start the node again before the two have found each other, it has another port. Then neither of them knows where the other one is. Start the node like this then, again with your address in the place of 192.0.2.7:
 
@@ -186,7 +186,7 @@ If you also start the node again before the two have found each other, it has an
 simulated-node "$NONA_FOLDER/lamp" --firmware 3 --head 192.0.2.7:5683
 ```
 
-If the address goes away, because the Wi-Fi is off, for example, `nonad` says so, and it says when it is back. So far only tests have played that. What you ask for works again at once then. But if nobody asks for anything, it can take a quarter of an hour until the Head hears again what the node reports by itself. A single `nona read` ends that. If your computer gets another address, start `nonad` again with that.
+If the address goes away, because the Wi-Fi is off, for example, `nonad` says so, and it says when it is back. What you ask for works again then, mostly at once. But if the node is on another computer and you ask while the network is only just coming back, it can take more than half a minute: macOS does not look for another computer again for twenty seconds after it has found nobody there. And if nobody asks for anything, it can take a quarter of an hour until the Head hears again what the node reports by itself. A `nona read` ends that. If your computer gets another address, start `nonad` again with that.
 
 **From now on everybody in your network can send something to the Head.** The [threat model](threat-model.md#1-a-hostile-device-on-the-lan) says what they can do and what they cannot. Without `--address` only your computer reaches it again.
 
@@ -225,7 +225,7 @@ rm -f recording.pcap
 | `nonad does not run for the realm in …` | Terminal 1 has no Head, or this terminal does not know the folder. Say the line with `export` again |
 | `the UDP port 5683: Address already in use` | Another program has the port. Start the Head with `nonad --port 5700`, each time, and before you admit the node |
 | `this computer does not have the address …` | You have mistyped it, or the computer has another one by now. The line says how to find the right one |
-| `cannot send to …: No route to host` | This comes only with a node that is not on your computer. It is off, or macOS does not let the Head into your network. If `nona nodes` shows that no node can be reached, open System Settings > Privacy & Security > Local Network, and switch on the app in which `nonad` runs |
+| `cannot send to …: No route to host` | This comes only with a node that is not on your computer. It is off, or your network has only just come back, or macOS does not let the Head into it. Wait a minute, and ask your nodes something. If none of them answers, open System Settings > Privacy & Security > Local Network, and switch on the app in which `nonad` runs |
 | `the node has ended` when you admit it | The line above that says why. If the node belongs to a realm already and you want to begin again with it, throw it out with `nona withdraw lamp` and erase its folder: `rm -r "$NONA_FOLDER/lamp"`. Then it is another node for the Head, and you can admit it |
 | `nothing waits for an approval there` | The Head has not looked at the new firmware yet. Wait ten seconds, or up to a minute if the node was off for a while |
 | `the node has other firmware by now` | The same. Wait ten seconds |
