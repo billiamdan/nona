@@ -45,6 +45,7 @@ FILES = {
     "03-node.txt": "node",
     "03-head.txt": "head",
     "04-descriptors.txt": "descriptors",
+    "05-joining.txt": "joining",
 }
 
 # What else belongs in the folder of the vectors.

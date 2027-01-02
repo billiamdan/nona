@@ -7,7 +7,7 @@ Files that both implementations must agree with, byte for byte: the Rust Head in
 | [00-encoding.txt](00-encoding.txt) | [0, section 1](../00-conventions.md) | About 400 messages in and outside the strict form: every example of RFC 8949, Appendices A and F; one value in every encoding CBOR allows; structures of OSCORE, EDHOC and CWT; and the edges of Nona's own rules |
 | [01-signatures.txt](01-signatures.txt) | [1, section 1.4](../01-credentials.md) | The borrowed signatures: RFC 6979, the examples of RFC 8392 and of the COSE working group, every case of Wycheproof for ECDSA on P-256 with SHA-256, and public keys that are none |
 | [01-credentials.txt](01-credentials.txt) | [1, sections 1 to 4 and 6](../01-credentials.md) | Roots, credentials and the small credentials of a handshake. Most of them have to be refused, and many of these are signed properly |
-| [01-making.txt](01-making.txt) | [1, sections 1.4 and 3](../01-credentials.md) | How signatures and credentials are made, byte for byte. Only the Rust side reads this file, because a node makes none |
+| [01-making.txt](01-making.txt) | [1, sections 1.4 and 3](../01-credentials.md) | How signatures and credentials are made, byte for byte. So far only the Rust side reads this file, because no program of a node signs anything yet |
 | [02-cryptography.txt](02-cryptography.txt) | [2, sections 1.1 and 3.3](../02-session.md) | The borrowed algorithms: the vectors of RFC 5869, RFC 3610 and NIST, the key derivations of RFC 8613, and ciphertexts with one bit changed. Then the key exchange on P-256, with the cases of Wycheproof and public keys that are none |
 | [02-coap.txt](02-coap.txt) | [2, section 1.9](../02-session.md) | CoAP messages without their transport header, readable and not |
 | [02-oscore.txt](02-oscore.txt) | [2, section 1](../02-session.md) | Stories of one or two nodes: those of RFC 8613, Appendix C, then hostile messages, restarts and limits |
@@ -19,6 +19,7 @@ Files that both implementations must agree with, byte for byte: the Rust Head in
 | [03-node.txt](03-node.txt) | [3](../03-node-interface.md) | Stories about a node: what it is asked, what its board does then, what it answers, and when it reports something |
 | [03-head.txt](03-head.txt) | [3](../03-node-interface.md), and [4, section 5](../04-descriptor.md) | What a Head sends, what it makes of the answer, what is new about an event, and what is different in another descriptor. Only the Rust side reads this file, because no node asks another one |
 | [04-descriptors.txt](04-descriptors.txt) | [4](../04-descriptor.md) | Descriptors with everything that they say, and others that have to be refused |
+| [05-joining.txt](05-joining.txt) | [5](../05-joining.md) | Lines at the cable, whole and broken, the messages of both sides, good ones and hostile ones, the seal of an admission, and stories of a node and its Head. No implementation reads this file yet. That comes with step 6 of [Phase 1](../../docs/roadmap.md#phase-1-the-first-real-node) |
 
 In every file a line that begins with `#` is a comment, bytes are in hexadecimal, and `-` stands for no bytes. The last line, `cases` and a number, says how many cases there are, so that a test notices when it skipped one.
 
@@ -295,6 +296,44 @@ In `03-head.txt` a Head has stored the descriptor of one node. WHAT is `read`, `
 | `node-refuses CODE REASON` | The node does not do it. The reason has the name from chapter 0, or it is a number that is not in the table there. If there is none, nothing stands behind the code |
 
 Every line about a Head can also end in `refused` and a name. Then nothing goes out, or the answer is not used.
+
+## Notation of 05-joining.txt
+
+One case per line again. SIDE is `node` or `computer`, MESSAGE is what stands in a line between its mark and its check, and NETWORK is the name and the password of a Wi-Fi network with a colon between them, or `none`. In place of what is listed here a line can end in `refused` and a name.
+
+| Line | What is done | What comes out |
+|---|---|---|
+| `line SIDE BYTES` | This side gets these characters | One result for each line that has an end and is not empty: its message, or the name of a refusal without the word `refused`. `-` if there is none |
+| `write SIDE MESSAGE` | It writes a line | The characters, with an end in front and one behind |
+| `digits ID` | The ID is shown | Its first 16 digits in groups of four |
+| `here MESSAGE` | The computer gets the answer to the first question | `is STAGE KEY NEEDS`, or `version` and the number of another version |
+| `question HEAD NUMBER` | The Head with this ID writes the second question | MESSAGE |
+| `proof KEY HEAD NUMBER MESSAGE` | This Head has asked with this NUMBER, and gets the answer. KEY was in the answer before | `is HASH FRESH DIGEST`: the hash of the descriptor, the fresh public key of the node, and the digest of the payload that it has signed. Or `reason` and its number if the node cannot do it |
+| `admission ROOT HEAD CREDENTIAL NAME KEY ADDRESS NETWORK` | An admission is written. HEAD is the credential of the Head, NAME and KEY are the first shared key | ADMISSION, which is not sealed yet |
+| `check-admission ID NEEDS ADMISSION` | The node with this ID checks it. NEEDS is 1 if it needs settings for its network, and otherwise 0 | `is HEAD NAME KEY ADDRESS NETWORK`, where HEAD is the ID of the Head |
+| `seal FRESH DIGEST RANDOM NONCE ADMISSION` | The computer seals it for the proof with this fresh key and this digest. RANDOM is its one-time private key. Some of these are only bytes, and no admission | MESSAGE |
+| `open RANDOM DIGEST MESSAGE` | A node opens it. RANDOM is the fresh private key of its newest proof, and DIGEST belongs to the same proof | `is ADMISSION` |
+| `stored MESSAGE` | The computer gets the answer to the admission | `yes`, or `reason` and its number |
+
+The stories at the end have these lines as well. A NODE and a HEAD there are names. The HEAD is the whole computer, with the program at the cable.
+
+| Line | What happens | What comes out |
+|---|---|---|
+| `node NODE KEY DESCRIPTOR NEEDS` | A node that belongs to no realm. KEY is what its private key is made from | `ok` |
+| `draws NODE RANDOM` | These are the next random bytes that it draws, for the fresh private key of its next proof. If they are none, that proof fails | `ok` |
+| `ask NODE MESSAGE` | It gets a question | The MESSAGE of its answer, or `nothing`. It signs without the additional data of RFC 6979 |
+| `network NODE STAGE` | Its last try to get into the network has ended at this stage | `ok` |
+| `shaken-hands NODE` | It has stored the key from its first handshake | `ok` |
+| `starts NODE` | It has lost its power and starts again | `ok` |
+| `unreadable NODE PART` | It cannot read this part of its storage any more: its private `key`, its `admission`, the `next-key` that has come from its handshake, or only the `session` beside that, which also covers the number of the session | `ok` |
+| `fails NODE PART` | From now on its `cryptography` cannot do its work, or its `storage` takes nothing. With `report` the storage takes everything, and says that it has failed | `ok` |
+| `works NODE` | All of that works again | `ok` |
+| `reset NODE KEY` | It was reset by hand, and has made another key pair from KEY | `ok` |
+| `head HEAD KEY ROOT CREDENTIAL ADDRESS` | A Head that knows no node. KEY is the private one with which it signs records | `ok` |
+| `admit HEAD KEY TAGS RANDOM NAME KEY NETWORK` | The owner agrees to the node with the public KEY. RANDOM goes into the signature, as in `01-making.txt`. NAME and the second KEY are what the Head takes for the first shared key if it has none of this node | ADMISSION. A line `seal` comes after it |
+| `message-3 HEAD ID NAME KEY NAME KEY` | The Head has accepted message 3 in the name of this node. The first of these keys was used for it, and the second one is the next | `ok` |
+| `first-message HEAD ID` | It has accepted the first message under that session | `ok` |
+| `withdraw HEAD ID` | The owner withdraws this node | `ok` |
 
 ## Where the expected results come from
 

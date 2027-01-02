@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""Asks the CDDL tool of the author of CDDL about what stands in the vectors of chapters 1, 3 and 4.
+"""Asks the CDDL tool of the author of CDDL about the vectors of chapters 1, 3, 4 and 5.
 
     gem install cddl
     python3 spec/vectors/programs/check_cddl.py [--jobs JOBS] [CHAPTER ...]
 
 It makes no vectors and does not run in CI, because it needs that tool.
 
-The CDDL file of each chapter has to allow exactly those roots, keys, credentials, descriptors and
-payloads that have the right form by the model. Some rules cannot be said in CDDL, so nothing is
-expected here about them. In chapter 1: that no key stands there twice, how many tags there can be,
-and how long something can be. In chapter 4: those that section 4 lists behind the table, and the
-registries. Whatever is not in the strict form of chapter 0 is left out, for the same reason.
+The CDDL file of each chapter has to allow exactly those roots, keys, credentials, descriptors,
+payloads and messages that have the right form by the model. Some rules cannot be said in CDDL, so
+nothing is expected here about them. In chapter 1: that no key stands there twice, how many tags
+there can be, and how long something can be. In chapter 4: those that section 4 lists behind the
+table, and the registries. Whatever is not in the strict form of chapter 0 is left out, for the same
+reason.
 """
 
 import argparse
@@ -25,15 +26,17 @@ import tempfile
 
 sys.dont_write_bytecode = True
 
-from model import cbor, coap, credential, descriptor
-from model.forms import is_int
+from cases.offers import SIMULATED, descriptor as offer
+from model import cbor, coap, credential, descriptor, joining
+from model.forms import is_bytes, is_int, is_map, need
 from model.refusals import Refused, Unreadable
 
 SPEC = pathlib.Path(__file__).resolve().parents[2]
 FILES = {
-    "1": "01-credentials.cddl",
-    "3": "03-node-interface.cddl",
-    "4": "04-descriptor.cddl",
+    "1": ["01-credentials.cddl"],
+    "3": ["03-node-interface.cddl"],
+    "4": ["04-descriptor.cddl"],
+    "5": ["05-joining.cddl", "01-credentials.cddl", "04-descriptor.cddl"],
 }
 
 
@@ -169,6 +172,132 @@ def parts_of(data):
     return [cbor.write({**whole, 2: {number: one}}) for number, one in capabilities.items()]
 
 
+# Chapter 5
+
+
+def of_chapter_5():
+    """Each message of the file, on both sides, and each admission, and whether it has the right
+    form."""
+    for words, results in questions("05-joining.txt"):
+        if words[0] in ("check-admission", "seal"):
+            data = in_bytes(words[-1])
+            if is_strict_all_through(data, packed_in_admission):
+                yield "admission", data, is_right_admission(data)
+        if words[0] not in ("here", "proof", "open", "stored", "ask"):
+            continue
+        for word in (words[-1], *(results if words[0] == "ask" else [])):
+            if not re.fullmatch("-|[0-9a-f]+", word):
+                continue
+            message = with_a_short_offer(in_bytes(word))
+            if is_strict_all_through(message, packed_in_message):
+                yield "ask", message, is_right_ask(message)
+                yield "reply", message, is_right_reply(message)
+
+
+def in_bytes(word):
+    return bytes.fromhex(word) if word != "-" else b""
+
+
+def with_a_short_offer(message):
+    """The descriptor of the stick has too many capabilities for the tool, see above."""
+    try:
+        parts = cbor.read_item(message)
+    except Refused:
+        return message
+    has_offer = type(parts) is list and len(parts) > 1 and type(parts[1]) is bytes
+    if has_offer and len(parts[1]) > 200 and has_form("descriptor", parts[1]):
+        return cbor.write([parts[0], offer(SIMULATED), *parts[2:]])
+    return message
+
+
+def is_strict_all_through(data, packed_in):
+    """Whether it is, and also everything that is packed in it."""
+    try:
+        parts = cbor.read_item(data)
+    except Refused:
+        return False
+    packed = packed_in(parts) if type(parts) is list else []
+    return all(is_strict("credential", one) for one in packed if type(one) is bytes)
+
+
+def packed_in_admission(parts):
+    return parts[:3]
+
+
+def packed_in_message(parts):
+    """The key in the answer to the first question, the descriptor and the proof in that to the
+    second one, or both headers of what is sealed."""
+    if not parts or type(parts[0]) is not int:
+        return []
+    if parts[0] == joining.WHO:
+        return in_a_list(parts[3:4])
+    if parts[0] == joining.PROVE:
+        proofs = in_a_list(parts[2:3])
+        return [*parts[1:2], *proofs] if proofs else []
+    sealed = in_a_list(parts[1:2])
+    recipients = in_a_list(sealed[3:4])
+    return [*sealed[:1], *(one[0] for one in recipients if type(one) is list and one)]
+
+
+def in_a_list(place):
+    """What stands in the list at this place, if there is one."""
+    return place[0] if place and type(place[0]) is list else []
+
+
+def accepts(read, *words):
+    """Whether the model finds nothing wrong with the form. A point off the curve has the right one
+    as well."""
+    try:
+        read(*words)
+    except Refused as refusal:
+        return str(refusal) == "bad-key"
+    return True
+
+
+def is_right_ask(message):
+    parts = cbor.read_item(message)
+    if type(parts) is not list or not parts or type(parts[0]) is not int:
+        return False
+    if parts[0] == joining.WHO:
+        return len(parts) == 1
+    if parts[0] == joining.PROVE:
+        return len(parts) == 3 and all(type(one) is bytes and len(one) == 32 for one in parts[1:])
+    return accepts(joining.read_sealed, message)
+
+
+def is_right_admission(data):
+    if not accepts(joining.read_admission, data):
+        return False
+    it = joining.read_admission(data)
+    return has_form("root", it.root) and all(
+        has_form("credential", one) for one in (it.head, it.credential)
+    )
+
+
+def is_right_reply(message):
+    parts = cbor.read_item(message)
+    if message == joining.STORED or any(
+        joining.reason_in(kind, message) for kind in (joining.PROVE, joining.ADMIT)
+    ):
+        return True
+    if type(parts) is not list or len(parts) != 3 or type(parts[1]) is not bytes:
+        return accepts(joining.read_here, message)
+    _, descriptor_of_it, proofs = parts
+    is_proof = type(parts[0]) is int and parts[0] == joining.PROVE and type(proofs) is list
+    if not is_proof or len(proofs) != 1 or type(proofs[0]) is not bytes:
+        return False
+    return has_form("descriptor", descriptor_of_it) and accepts(read_joining, proofs[0])
+
+
+def read_joining(data):
+    record = credential.read_record(data)
+    algorithms = {algorithm for _, algorithm, _ in record.signatures}
+    need(record.kind == joining.KIND and algorithms == {credential.ESP256}, "kind")
+    content = cbor.read_item(record.payload)
+    need(is_map(content, 1, 2, 3, 4, 5), "bad-content")
+    need(all(is_bytes(value, 32) for value in content.values()), "bad-content")
+
+
 def leave_out_what_no_cddl_can_say():
     credential.are_all_different = lambda keys: True
     credential.MOST_TAGS = 1024
@@ -201,11 +330,11 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawTextHelpFormatter
     )
-    parser.add_argument("chapters", nargs="*", metavar="CHAPTER", help="1, 3 or 4; all if none")
+    parser.add_argument("chapters", nargs="*", metavar="CHAPTER", help="1, 3, 4 or 5; all if none")
     parser.add_argument("--jobs", type=int, default=os.cpu_count(), help="how many at once")
     wanted = parser.parse_args()
     leave_out_what_no_cddl_can_say()
-    of = {"1": of_chapter_1, "3": of_chapter_3, "4": of_chapter_4}
+    of = {"1": of_chapter_1, "3": of_chapter_3, "4": of_chapter_4, "5": of_chapter_5}
     unknown = set(wanted.chapters) - set(of)
     if unknown:
         parser.error(f"there is no file for chapter {' '.join(sorted(unknown))}")
@@ -219,7 +348,7 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         folder = pathlib.Path(folder)
         for chapter, kind, _ in asked:
-            text = (SPEC / FILES[chapter]).read_text()
+            text = "\n".join((SPEC / file).read_text() for file in FILES[chapter])
             (folder / f"{kind}.cddl").write_text(f"start = {kind}\n{text}")
         for number, (_, _, data) in enumerate(asked):
             (folder / f"{number}.cbor").write_bytes(data)

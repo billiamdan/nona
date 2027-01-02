@@ -612,7 +612,7 @@ That there are limits is the owner's decision. The assistant proposes the number
 
 The files in [spec/vectors](../spec/vectors/README.md) are the measure for both sides, so it matters where they come from. [Programs in Python](../spec/vectors/programs/README.md) make them ([ADR-0039](decisions/0039-the-programs-behind-the-test-vectors.md)). They state what has to come out, and a model of the rules has to come to the same. The model follows the text of the chapters. It shares no code with the Rust or the C side and takes no answer from them.
 
-- **In CI,** the programs make all fifteen files once more, with 14,732 cases, and compare them with those in the repository to the last byte. That takes about eleven seconds. The check itself was tried by hand: one byte changed at five places or more in each file, a file cut, lengthened or taken away, and one without a program. It noticed all of that.
+- **In CI,** the programs make all sixteen files once more, with 16,069 cases, and compare them with those in the repository to the last byte. That takes about fifteen seconds. The check itself was tried by hand: one byte changed at five places or more in each file, a file cut, lengthened or taken away, and one without a program. It noticed all of that.
 - **By hand,** on 26 December 2026, the model was compared with the C side where no vector goes:
   - 54,000 random conversations with 21.7 million steps, honest and hostile ones. In 20,000 of them somebody also has the key, and says what no node of Nona would say;
   - 4,000 recorded stories about handshakes, with 952,989 steps;
@@ -646,10 +646,26 @@ For chapter 1 these are 549 changes. Nobody can see the 19 that the vectors do n
 
 For chapters 3 and 4 these are 1,306 changes, and 60 larger ones that somebody chose. At first the vectors missed 32 that somebody could have seen. They were about 20 rules, among them that a property of tier 3 needs a proof, that a critical option is refused also when the descriptor is asked for, and that an event is not reported because it gets older. A node in C with a fault against one of these rules passed every vector. There are 85 more cases since. Nobody can see the 35 changes that the vectors do not notice now.
 
+For chapter 5 these are 472 changes, 118 of them in the part about the seal. Nobody can see the 10 that the vectors do not notice. **No code follows this chapter yet.** Both libraries learn it in step 6 of [Phase 1](roadmap.md#phase-1-the-first-real-node), and then this page gets a column for joining. What there is already is a [model](../crates/nona-credential/tests/joining.rs) of its rules, which CI plays through in every order of events ([ADR-0051](decisions/0051-how-a-node-joins.md)).
+
+**Programs by other people have looked at chapter 5 as well,** by hand on 2 January 2027:
+
+- [check_cddl.py](../spec/vectors/programs/check_cddl.py) asked the CDDL tool of the author of CDDL 931 questions about its messages. The file with the structures allows exactly the 230 that have the right form. For one answer, with eight descriptions of data in one action, the tool finds no end.
+- [check_cose.py](../spec/vectors/programs/check_cose.py) gave every sealed admission of the vectors to two COSE libraries, pycose 1.1.0 and python-cwt 4.0.0. Both opened all 91. python-cwt wants both coordinates of the one-time key, so the program writes them out for it. They refused the 23 messages that a node refuses because of another key, another digest or a changed byte. They were not asked about messages in a wrong form, because COSE allows more than the chapter.
+- The key for the seal comes out as in three published examples of the COSE working group. The programs compare that whenever they make the file.
+
+**Other instances of the assistant read chapter 5,** three before the admission got its seal, in four rounds, and three after that. In between four more read it, and another four worked out the seal: one proposed it, one attacked it, one counted what it costs, and one judged.
+
+- **Each time one of them wrote a program from the text alone.** The second one took its cryptography from another library, and agreed with all 1,280 lines that the vectors had by then at its first run. In the 80,281 random questions that could be compared, it and the model gave the same answers. It also planted 125 faults in its own program. The vectors did not notice 13 of them, and have 57 more cases since. Three are left, about a computer that seals what it never gets to seal.
+- **Each time one of them tried to break the rules.** The second one found nothing against the seal. But in some orders of events the owner would have heard something wrong, for example that a node needs a reset that had just joined. For that this reader made another model, which has the computer at the cable in it. With the corrected rules it finds nothing in 1.2 million worlds.
+- **Each time one of them did not know the project.** The second one found that the chapter promised too much about people who can do more at the cable than listen. It says now what they get.
+
+By hand, a program on top of the Rust libraries also judged the 677 lines that begin with `here`, `question`, `proof`, `check-admission`, `seal` and `open` as the vectors do.
+
 ## What this does not show
 
 - **Both sides were written by the same hands,** with the same assistant, and read by another instance of it. So was the model behind the vectors. The comparison between them finds slips, not shared misreadings. The published vectors and the libraries by other people are the evidence against those.
 - **The tests have not run on a microcontroller.** On 27 December 2026 the C code ran on an ESP32-S3 for the first time, to be [measured](../research_notes/Session%20layer%20on%20the%20ESP32-S3/measurements.md). It gave the bytes of the test vectors for a whole handshake and for one question with its answer. That is one story, and not the thousands of cases of the vectors. On the chip the cryptography comes from another build of Mbed TLS.
 - **It says nothing about time.** That a borrowed cipher takes the same time for every key is a claim of its authors. On newer ARM processors that also needs a switch ([open question 51](open-questions.md#to-find-out)). Whether it holds for AES on the chip of a node is open ([open question 64](open-questions.md#to-find-out)).
-- **Some of it others cannot repeat yet.** The programs that planted the faults are not in the repository, and neither are the hostile node, the program that compared the stack of each function with the machine code, and those that compared the model behind the vectors with the C side.
+- **Some of it others cannot repeat yet.** The programs that planted the faults are not in the repository, and neither are the hostile node, the program that compared the stack of each function with the machine code, those that compared the model behind the vectors with the C side, and the programs of those who have read chapter 5.
 - **Tests show faults, not their absence, and a proof ends where its claims end.** Nothing proves that the readers accept the right messages. The vectors and the libraries by other people speak for that.

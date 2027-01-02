@@ -216,7 +216,7 @@ def make_root(publics):
 def make_head(private_keys, randoms, realm, public, tags, epoch, publics):
     """The private keys are those of the root. So this reader has their public keys as its root."""
     about = {1: realm, 2: HEAD, 3: write_tags(tags), 4: epoch, 5: list(map(write_key, publics))}
-    data = _signed(private_keys, randoms, {8: {1: write_key(public)}, -65537: about})
+    data = make_record(KIND, private_keys, randoms, {8: {1: write_key(public)}, -65537: about})
     root = public_keys_of(private_keys)
     check(Reader(Root(root, digest(cbor.write(root)))), data)
     return data
@@ -226,7 +226,7 @@ def make_admitted(private_keys, randoms, realm, public, tags, signer, end=None):
     """The private keys are those for records of the Head with this ID. Only a Client has an end."""
     about = {1: realm, 2: EXTENSION if end is None else CLIENT, 3: write_tags(tags), 6: signer}
     claims = {8: {1: write_key(public)}, -65537: about} | ({} if end is None else {4: end})
-    data = _signed(private_keys, randoms, claims)
+    data = make_record(KIND, private_keys, randoms, claims)
     head = Credential(signer, HEAD, [], {}, realm, keys=public_keys_of(private_keys))
     check(Reader(Root([], realm), time=0), data, head)
     return data
@@ -241,8 +241,9 @@ def write_tags(tags):
     return {tag: True for tag in tags}
 
 
-def _signed(private_keys, randoms, claims):
-    header, own, payload = map(cbor.write, ({16: KIND}, {1: ESP256}, claims))
+def make_record(kind, private_keys, randoms, content):
+    """A signed record of any kind, section 1."""
+    header, own, payload = map(cbor.write, ({16: kind}, {1: ESP256}, content))
     message = signed_bytes(header, own, payload)
     signatures = [
         [own, {}, ecdsa.sign(private_key, message, random)]

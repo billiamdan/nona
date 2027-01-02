@@ -2,6 +2,8 @@
 
 **Status:** Accepted (the seven points under "The owner's decisions"), Proposed (the rest) · **Date:** 2026-12-29 · **Decided by:** the owner, in two question dialogs of 29 December 2026; the rest is proposed by the assistant and awaits the owner's review
 
+> **Note, 2 January 2027.** [Chapter 5](../../spec/05-joining.md) says how a node joins and how it is reset, and [ADR-0051](0051-how-a-node-joins.md) why in this way. Open questions 55 and 59 have their answers. **The cable is not trusted after all.** The owner has decided that the password and the first shared key are hidden on it, so the first point under "Consequences" does not hold for a node that joins by chapter 5. Until step 8 of Phase 1 the stick joins in the simple way of [ADR-0047](0047-the-simulated-node-joins-through-a-pipe.md). There the password still crosses the cable readable, and nobody may record it.
+
 Phase 1 makes the M5Stack StickS3 the first real node. Before it began, the assistant looked into four areas and made a plan: how a node joins, the board and its software, what changes at the Head, and what has to be true before a real key lies on a device. The owner has decided the seven points below. This record amends [ADR-0021](0021-onboarding.md) and [ADR-0042](0042-errors-and-the-version.md), proposes an exception to [ADR-0008](0008-threats-in-scope.md), and answers open question 2. The notes behind it are not in the repository. What a step rests on comes with that step. Here a node is the device that joins, and the Head is the program on the computer that commands it. In a handshake the two agree on a fresh key. The other words are explained in the [architecture](../architecture.md#2-vocabulary).
 
 ## Context

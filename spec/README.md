@@ -1,6 +1,6 @@
 # The Nona specification
 
-**Status (27 December 2026):** an outline, and these parts are written: the encoding, in [chapter 0](00-conventions.md); signed records and credentials, in [chapter 1](01-credentials.md); the protection of messages, their transport and the handshake, in [chapter 2](02-session.md); how a node is asked, in [chapter 3](03-node-interface.md); and how it describes itself, in [chapter 4](04-descriptor.md). Protocol version 0 means that nothing is stable.
+**Status (2 January 2027):** an outline, and these parts are written: the encoding, in [chapter 0](00-conventions.md); signed records and credentials, in [chapter 1](01-credentials.md); the protection of messages, their transport and the handshake, in [chapter 2](02-session.md); how a node is asked, in [chapter 3](03-node-interface.md); how it describes itself, in [chapter 4](04-descriptor.md); and how it joins and is reset, in [chapter 5](05-joining.md). Protocol version 0 means that nothing is stable.
 
 This folder is the contract between the implementations: the Rust Head in [crates/](../crates/) and the C firmware in [firmware/](../firmware/README.md). Neither is the reference. A change to anything that crosses a wire or is signed starts here, with test vectors, and then reaches both ([ADR-0015](../docs/decisions/0015-rust-head-c-firmware.md)).
 
@@ -17,7 +17,7 @@ A thin layer over IETF standards ([ADR-0014](../docs/decisions/0014-protocol-str
 | 2 | [Session](02-session.md) | The protection of messages with OSCORE, and what a node does after a restart (written); their transport with CoAP: repeating, following, large bodies (written); the EDHOC profile `nona-0`, the shared key and its replacement, who begins a handshake and when (written); the profile `nona-1`; state across sleep | Phase 0 |
 | 3 | [Node interface](03-node-interface.md) | The resources of a node and their payloads; when it reports something; commands that have to prove that they are new; when a Head begins anew with a node (written, as far as Phases 0 and 1 need it) | Phase 0 |
 | 4 | [Descriptor](04-descriptor.md) | Properties, actions, events, risk tiers, facts about the node; the registry of semantic types; what a Head does with another descriptor (written, as far as Phases 0 and 1 need it) | Phase 0 |
-| 5 | Onboarding | The ceremony's messages, over the USB cable first; reset | Phase 1 |
+| 5 | [Joining and reset](05-joining.md) | How a node joins over the USB cable, and how it is reset (written, as far as Phase 1 needs it). Without a cable | Phase 1 |
 | 6 | Lease | The lease record; renewal, handover, takeover | Phase 2 |
 | 7 | Rule table | The rule format, its limits, its versioning and signature | Phase 2 |
 | 8 | Update | The manifest; confirmation and rollback | Phase 2 |
@@ -50,7 +50,7 @@ A thin layer over IETF standards ([ADR-0014](../docs/decisions/0014-protocol-str
 | RFC 9668 | Using EDHOC with CoAP and OSCORE |
 | RFC 9529 | Traces of EDHOC, for the parts that every method shares |
 | RFC 8949, RFC 8742, RFC 8610 | CBOR, sequences of CBOR items, and CDDL |
-| RFC 9052, RFC 9053 | COSE: signatures on credentials and records |
+| RFC 9052, RFC 9053 | COSE: signatures on credentials and records, and the seal of an admission |
 | RFC 9864, RFC 9596 | COSE: the number of an algorithm that also names the curve, and the parameter that says of which kind a record is |
 | RFC 6979 | The one-time number in a signature |
 | RFC 8392, RFC 8747 | CBOR Web Tokens and their proof-of-possession keys: the credential format |
